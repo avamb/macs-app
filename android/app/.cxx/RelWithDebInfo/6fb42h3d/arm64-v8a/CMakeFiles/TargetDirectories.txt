@@ -1,0 +1,2 @@
+/Users/sam/Documents/AppDev/mcp-git-repo/SkripovTeam/ArenaSoldOut/mobile/android/app/.cxx/RelWithDebInfo/6fb42h3d/arm64-v8a/CMakeFiles/edit_cache.dir
+/Users/sam/Documents/AppDev/mcp-git-repo/SkripovTeam/ArenaSoldOut/mobile/android/app/.cxx/RelWithDebInfo/6fb42h3d/arm64-v8a/CMakeFiles/rebuild_cache.dir

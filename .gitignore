@@ -1,0 +1,41 @@
+# Flutter build artifacts
+build/
+.dart_tool/
+.packages
+
+# Plugin artifacts
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# iOS build artifacts (НЕ игнорируем всю папку Runner!)
+ios/Runner.xcworkspace/
+ios/Runner.xcodeproj/project.xcworkspace/
+ios/Runner.xcodeproj/xcuserdata/
+ios/Pods/
+ios/Podfile.lock
+ios/.symlinks/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+ios/Flutter/App.framework/
+ios/Flutter/Flutter.framework/
+ios/Flutter/Flutter.podspec
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+# Android build artifacts
+android/.gradle/
+android/app/build/
+android/app/.cxx/
+android/app/intermediates/
+android/app/outputs/
+
+# Gradle
+.gradle/
+local.properties
+
+# Dart tool
+.dart_tool/
