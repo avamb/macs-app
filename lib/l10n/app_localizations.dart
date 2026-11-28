@@ -715,6 +715,103 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sample ticket'**
   String get demoSample;
+
+  /// No description provided for @settingsScanTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanner test'**
+  String get settingsScanTest;
+
+  /// No description provided for @scanTestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanner test'**
+  String get scanTestTitle;
+
+  /// No description provided for @scanTestAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads'**
+  String get scanTestAccepted;
+
+  /// No description provided for @scanTestLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Last reads'**
+  String get scanTestLast;
+
+  /// No description provided for @scanTestNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at a code.'**
+  String get scanTestNothing;
+
+  /// No description provided for @scanTestReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get scanTestReset;
+
+  /// No description provided for @scanTestTorch.
+  ///
+  /// In en, this message translates to:
+  /// **'Torch'**
+  String get scanTestTorch;
+
+  /// No description provided for @scanTestCopyReport.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy report'**
+  String get scanTestCopyReport;
+
+  /// No description provided for @scanTestReportCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Report copied'**
+  String get scanTestReportCopied;
+
+  /// No description provided for @scanTestUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanner test is not available on this platform.'**
+  String get scanTestUnavailable;
+
+  /// No description provided for @scanTestClassValid.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid EAN-13'**
+  String get scanTestClassValid;
+
+  /// No description provided for @scanTestClassBadChecksum.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong check digit'**
+  String get scanTestClassBadChecksum;
+
+  /// No description provided for @scanTestClassTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'Truncated'**
+  String get scanTestClassTruncated;
+
+  /// No description provided for @scanTestClassOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other code'**
+  String get scanTestClassOther;
+
+  /// No description provided for @scanTestStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Unique {unique} · {perMinute} per min · median {median} ms · p95 {p95} ms'**
+  String scanTestStats(
+      String unique, String perMinute, String median, String p95);
+
+  /// No description provided for @scanTestCameraError.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera error: {error}'**
+  String scanTestCameraError(String error);
 }
 
 class _AppLocalizationsDelegate

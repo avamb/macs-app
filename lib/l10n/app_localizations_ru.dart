@@ -368,4 +368,58 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get demoSample => 'Образец билета';
+
+  @override
+  String get settingsScanTest => 'Тест сканера';
+
+  @override
+  String get scanTestTitle => 'Тест сканера';
+
+  @override
+  String get scanTestAccepted => 'Чтений';
+
+  @override
+  String get scanTestLast => 'Последние чтения';
+
+  @override
+  String get scanTestNothing => 'Наведите камеру на код.';
+
+  @override
+  String get scanTestReset => 'Сброс';
+
+  @override
+  String get scanTestTorch => 'Фонарик';
+
+  @override
+  String get scanTestCopyReport => 'Скопировать отчёт';
+
+  @override
+  String get scanTestReportCopied => 'Отчёт скопирован';
+
+  @override
+  String get scanTestUnavailable =>
+      'Тест сканера недоступен на этой платформе.';
+
+  @override
+  String get scanTestClassValid => 'Верный EAN-13';
+
+  @override
+  String get scanTestClassBadChecksum => 'Неверная контрольная цифра';
+
+  @override
+  String get scanTestClassTruncated => 'Обрезанный';
+
+  @override
+  String get scanTestClassOther => 'Другой код';
+
+  @override
+  String scanTestStats(
+      String unique, String perMinute, String median, String p95) {
+    return 'Уникальных $unique · $perMinute в мин · медиана $median мс · p95 $p95 мс';
+  }
+
+  @override
+  String scanTestCameraError(String error) {
+    return 'Ошибка камеры: $error';
+  }
 }

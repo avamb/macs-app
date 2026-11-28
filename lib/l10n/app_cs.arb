@@ -101,5 +101,44 @@
   "demoWrongSession": "Jiné představení",
   "demoWrongGate": "Jiný vchod",
   "demoNotOpen": "Vchod není otevřen",
-  "demoSample": "Ukázková vstupenka"
+  "demoSample": "Ukázková vstupenka",
+  "settingsScanTest": "Test čtečky",
+  "scanTestTitle": "Test čtečky",
+  "scanTestAccepted": "Přečteno",
+  "scanTestLast": "Poslední čtení",
+  "scanTestNothing": "Zamiřte kameru na kód.",
+  "scanTestReset": "Vynulovat",
+  "scanTestTorch": "Svítilna",
+  "scanTestCopyReport": "Zkopírovat zprávu",
+  "scanTestReportCopied": "Zpráva zkopírována",
+  "scanTestUnavailable": "Test čtečky není na této platformě dostupný.",
+  "scanTestClassValid": "Platný EAN-13",
+  "scanTestClassBadChecksum": "Chybná kontrolní číslice",
+  "scanTestClassTruncated": "Zkrácený",
+  "scanTestClassOther": "Jiný kód",
+  "scanTestStats": "Unikátních {unique} · {perMinute} za min · medián {median} ms · p95 {p95} ms",
+  "@scanTestStats": {
+    "placeholders": {
+      "unique": {
+        "type": "String"
+      },
+      "perMinute": {
+        "type": "String"
+      },
+      "median": {
+        "type": "String"
+      },
+      "p95": {
+        "type": "String"
+      }
+    }
+  },
+  "scanTestCameraError": "Chyba kamery: {error}",
+  "@scanTestCameraError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

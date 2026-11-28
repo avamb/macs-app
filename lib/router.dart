@@ -9,6 +9,7 @@ import 'features/controllers/controllers_screen.dart';
 import 'features/guests/guests_screen.dart';
 import 'features/pairing/pairing_screen.dart';
 import 'features/scan/scan_screen.dart';
+import 'features/scantest/scan_test_screen.dart';
 import 'features/sessions/sessions_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/shell/home_shell.dart';
@@ -16,9 +17,11 @@ import 'features/summary/summary_screen.dart';
 
 /// Where a device may go. Returns null to stay, or the location to move to.
 /// Pure, so the role rules are testable without a widget tree.
-String? redirectFor(DeviceInfo? device, String location) {
+String? redirectFor(DeviceInfo? device, String location,
+    {bool demo = false}) {
   if (device == null) return location == '/pair' ? null : '/pair';
   if (location == '/pair') return '/sessions';
+  if (location == '/scan-test' && !demo) return '/sessions';
   if (location.startsWith('/controllers') && !device.canSeeControllers) {
     return '/sessions';
   }
@@ -35,8 +38,9 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/sessions',
     refreshListenable: refresh,
-    redirect: (context, state) =>
-        redirectFor(ref.read(deviceProvider), state.uri.path),
+    redirect: (context, state) => redirectFor(
+        ref.read(deviceProvider), state.uri.path,
+        demo: ref.read(demoModeProvider)),
     routes: [
       GoRoute(path: '/pair', builder: (_, __) => const PairingScreen()),
       ShellRoute(
@@ -61,6 +65,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/session/:id/scan',
         builder: (_, s) => ScanScreen(sessionId: s.pathParameters['id']!),
       ),
+      GoRoute(path: '/scan-test', builder: (_, __) => const ScanTestScreen()),
       GoRoute(
         path: '/session/:id/guests',
         builder: (_, s) => GuestsScreen(sessionId: s.pathParameters['id']!),

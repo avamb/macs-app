@@ -367,4 +367,58 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get demoSample => 'Ukázková vstupenka';
+
+  @override
+  String get settingsScanTest => 'Test čtečky';
+
+  @override
+  String get scanTestTitle => 'Test čtečky';
+
+  @override
+  String get scanTestAccepted => 'Přečteno';
+
+  @override
+  String get scanTestLast => 'Poslední čtení';
+
+  @override
+  String get scanTestNothing => 'Zamiřte kameru na kód.';
+
+  @override
+  String get scanTestReset => 'Vynulovat';
+
+  @override
+  String get scanTestTorch => 'Svítilna';
+
+  @override
+  String get scanTestCopyReport => 'Zkopírovat zprávu';
+
+  @override
+  String get scanTestReportCopied => 'Zpráva zkopírována';
+
+  @override
+  String get scanTestUnavailable =>
+      'Test čtečky není na této platformě dostupný.';
+
+  @override
+  String get scanTestClassValid => 'Platný EAN-13';
+
+  @override
+  String get scanTestClassBadChecksum => 'Chybná kontrolní číslice';
+
+  @override
+  String get scanTestClassTruncated => 'Zkrácený';
+
+  @override
+  String get scanTestClassOther => 'Jiný kód';
+
+  @override
+  String scanTestStats(
+      String unique, String perMinute, String median, String p95) {
+    return 'Unikátních $unique · $perMinute za min · medián $median ms · p95 $p95 ms';
+  }
+
+  @override
+  String scanTestCameraError(String error) {
+    return 'Chyba kamery: $error';
+  }
 }

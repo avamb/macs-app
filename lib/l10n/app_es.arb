@@ -101,5 +101,44 @@
   "demoWrongSession": "Otra sesión",
   "demoWrongGate": "Otro acceso",
   "demoNotOpen": "Acceso cerrado",
-  "demoSample": "Entrada de muestra"
+  "demoSample": "Entrada de muestra",
+  "settingsScanTest": "Prueba del escáner",
+  "scanTestTitle": "Prueba del escáner",
+  "scanTestAccepted": "Lecturas",
+  "scanTestLast": "Últimas lecturas",
+  "scanTestNothing": "Apunta la cámara a un código.",
+  "scanTestReset": "Reiniciar",
+  "scanTestTorch": "Linterna",
+  "scanTestCopyReport": "Copiar informe",
+  "scanTestReportCopied": "Informe copiado",
+  "scanTestUnavailable": "La prueba del escáner no está disponible en esta plataforma.",
+  "scanTestClassValid": "EAN-13 válido",
+  "scanTestClassBadChecksum": "Dígito de control incorrecto",
+  "scanTestClassTruncated": "Truncado",
+  "scanTestClassOther": "Otro código",
+  "scanTestStats": "Únicos {unique} · {perMinute} por min · mediana {median} ms · p95 {p95} ms",
+  "@scanTestStats": {
+    "placeholders": {
+      "unique": {
+        "type": "String"
+      },
+      "perMinute": {
+        "type": "String"
+      },
+      "median": {
+        "type": "String"
+      },
+      "p95": {
+        "type": "String"
+      }
+    }
+  },
+  "scanTestCameraError": "Error de cámara: {error}",
+  "@scanTestCameraError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

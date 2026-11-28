@@ -101,5 +101,44 @@
   "demoWrongSession": "Другой сеанс",
   "demoWrongGate": "Другой вход",
   "demoNotOpen": "Вход не открыт",
-  "demoSample": "Образец билета"
+  "demoSample": "Образец билета",
+  "settingsScanTest": "Тест сканера",
+  "scanTestTitle": "Тест сканера",
+  "scanTestAccepted": "Чтений",
+  "scanTestLast": "Последние чтения",
+  "scanTestNothing": "Наведите камеру на код.",
+  "scanTestReset": "Сброс",
+  "scanTestTorch": "Фонарик",
+  "scanTestCopyReport": "Скопировать отчёт",
+  "scanTestReportCopied": "Отчёт скопирован",
+  "scanTestUnavailable": "Тест сканера недоступен на этой платформе.",
+  "scanTestClassValid": "Верный EAN-13",
+  "scanTestClassBadChecksum": "Неверная контрольная цифра",
+  "scanTestClassTruncated": "Обрезанный",
+  "scanTestClassOther": "Другой код",
+  "scanTestStats": "Уникальных {unique} · {perMinute} в мин · медиана {median} мс · p95 {p95} мс",
+  "@scanTestStats": {
+    "placeholders": {
+      "unique": {
+        "type": "String"
+      },
+      "perMinute": {
+        "type": "String"
+      },
+      "median": {
+        "type": "String"
+      },
+      "p95": {
+        "type": "String"
+      }
+    }
+  },
+  "scanTestCameraError": "Ошибка камеры: {error}",
+  "@scanTestCameraError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

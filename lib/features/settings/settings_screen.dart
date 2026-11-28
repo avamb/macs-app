@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../data/providers.dart';
 import '../../domain/models.dart';
@@ -74,6 +75,13 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          if (ref.watch(demoModeProvider))
+            ListTile(
+              leading: const Icon(Icons.qr_code_scanner),
+              title: Text(l.settingsScanTest),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/scan-test'),
+            ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
             child: Text(l.settingsMyDevices, style: text.titleMedium),

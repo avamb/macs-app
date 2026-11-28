@@ -365,4 +365,58 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get demoSample => 'Entrada de muestra';
+
+  @override
+  String get settingsScanTest => 'Prueba del escáner';
+
+  @override
+  String get scanTestTitle => 'Prueba del escáner';
+
+  @override
+  String get scanTestAccepted => 'Lecturas';
+
+  @override
+  String get scanTestLast => 'Últimas lecturas';
+
+  @override
+  String get scanTestNothing => 'Apunta la cámara a un código.';
+
+  @override
+  String get scanTestReset => 'Reiniciar';
+
+  @override
+  String get scanTestTorch => 'Linterna';
+
+  @override
+  String get scanTestCopyReport => 'Copiar informe';
+
+  @override
+  String get scanTestReportCopied => 'Informe copiado';
+
+  @override
+  String get scanTestUnavailable =>
+      'La prueba del escáner no está disponible en esta plataforma.';
+
+  @override
+  String get scanTestClassValid => 'EAN-13 válido';
+
+  @override
+  String get scanTestClassBadChecksum => 'Dígito de control incorrecto';
+
+  @override
+  String get scanTestClassTruncated => 'Truncado';
+
+  @override
+  String get scanTestClassOther => 'Otro código';
+
+  @override
+  String scanTestStats(
+      String unique, String perMinute, String median, String p95) {
+    return 'Únicos $unique · $perMinute por min · mediana $median ms · p95 $p95 ms';
+  }
+
+  @override
+  String scanTestCameraError(String error) {
+    return 'Error de cámara: $error';
+  }
 }

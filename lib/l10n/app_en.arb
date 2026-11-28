@@ -222,5 +222,44 @@
   "demoWrongSession": "Other session",
   "demoWrongGate": "Other entrance",
   "demoNotOpen": "Entrance not open",
-  "demoSample": "Sample ticket"
+  "demoSample": "Sample ticket",
+  "settingsScanTest": "Scanner test",
+  "scanTestTitle": "Scanner test",
+  "scanTestAccepted": "Reads",
+  "scanTestLast": "Last reads",
+  "scanTestNothing": "Point the camera at a code.",
+  "scanTestReset": "Reset",
+  "scanTestTorch": "Torch",
+  "scanTestCopyReport": "Copy report",
+  "scanTestReportCopied": "Report copied",
+  "scanTestUnavailable": "Scanner test is not available on this platform.",
+  "scanTestClassValid": "Valid EAN-13",
+  "scanTestClassBadChecksum": "Wrong check digit",
+  "scanTestClassTruncated": "Truncated",
+  "scanTestClassOther": "Other code",
+  "scanTestStats": "Unique {unique} · {perMinute} per min · median {median} ms · p95 {p95} ms",
+  "@scanTestStats": {
+    "placeholders": {
+      "unique": {
+        "type": "String"
+      },
+      "perMinute": {
+        "type": "String"
+      },
+      "median": {
+        "type": "String"
+      },
+      "p95": {
+        "type": "String"
+      }
+    }
+  },
+  "scanTestCameraError": "Camera error: {error}",
+  "@scanTestCameraError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

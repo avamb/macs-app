@@ -360,4 +360,57 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get demoSample => 'כרטיס לדוגמה';
+
+  @override
+  String get settingsScanTest => 'בדיקת סורק';
+
+  @override
+  String get scanTestTitle => 'בדיקת סורק';
+
+  @override
+  String get scanTestAccepted => 'קריאות';
+
+  @override
+  String get scanTestLast => 'קריאות אחרונות';
+
+  @override
+  String get scanTestNothing => 'כוונו את המצלמה אל קוד.';
+
+  @override
+  String get scanTestReset => 'איפוס';
+
+  @override
+  String get scanTestTorch => 'פנס';
+
+  @override
+  String get scanTestCopyReport => 'העתקת דוח';
+
+  @override
+  String get scanTestReportCopied => 'הדוח הועתק';
+
+  @override
+  String get scanTestUnavailable => 'בדיקת הסורק אינה זמינה בפלטפורמה זו.';
+
+  @override
+  String get scanTestClassValid => 'EAN-13 תקין';
+
+  @override
+  String get scanTestClassBadChecksum => 'ספרת ביקורת שגויה';
+
+  @override
+  String get scanTestClassTruncated => 'קטוע';
+
+  @override
+  String get scanTestClassOther => 'קוד אחר';
+
+  @override
+  String scanTestStats(
+      String unique, String perMinute, String median, String p95) {
+    return 'ייחודיים $unique · $perMinute לדקה · חציון $median מ״ש · p95 $p95 מ״ש';
+  }
+
+  @override
+  String scanTestCameraError(String error) {
+    return 'שגיאת מצלמה: $error';
+  }
 }

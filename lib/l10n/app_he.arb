@@ -101,5 +101,44 @@
   "demoWrongSession": "מופע אחר",
   "demoWrongGate": "כניסה אחרת",
   "demoNotOpen": "הכניסה לא פתוחה",
-  "demoSample": "כרטיס לדוגמה"
+  "demoSample": "כרטיס לדוגמה",
+  "settingsScanTest": "בדיקת סורק",
+  "scanTestTitle": "בדיקת סורק",
+  "scanTestAccepted": "קריאות",
+  "scanTestLast": "קריאות אחרונות",
+  "scanTestNothing": "כוונו את המצלמה אל קוד.",
+  "scanTestReset": "איפוס",
+  "scanTestTorch": "פנס",
+  "scanTestCopyReport": "העתקת דוח",
+  "scanTestReportCopied": "הדוח הועתק",
+  "scanTestUnavailable": "בדיקת הסורק אינה זמינה בפלטפורמה זו.",
+  "scanTestClassValid": "EAN-13 תקין",
+  "scanTestClassBadChecksum": "ספרת ביקורת שגויה",
+  "scanTestClassTruncated": "קטוע",
+  "scanTestClassOther": "קוד אחר",
+  "scanTestStats": "ייחודיים {unique} · {perMinute} לדקה · חציון {median} מ״ש · p95 {p95} מ״ש",
+  "@scanTestStats": {
+    "placeholders": {
+      "unique": {
+        "type": "String"
+      },
+      "perMinute": {
+        "type": "String"
+      },
+      "median": {
+        "type": "String"
+      },
+      "p95": {
+        "type": "String"
+      }
+    }
+  },
+  "scanTestCameraError": "שגיאת מצלמה: {error}",
+  "@scanTestCameraError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }
