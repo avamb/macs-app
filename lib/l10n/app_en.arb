@@ -16,6 +16,16 @@
   "tabPast": "Past",
   "searchSessionsHint": "Search by name or venue",
   "sessionsEmpty": "No sessions here.",
+  "sessionsReceivedAt": "No connection. List received at {time}",
+  "@sessionsReceivedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionCancelled": "Cancelled",
+  "sessionsHasMore": "Showing the 200 sessions closest to today.",
   "sessionEnteredOfTotal": "{entered} of {total} entered",
   "@sessionEnteredOfTotal": {
     "placeholders": {

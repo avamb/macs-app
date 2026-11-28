@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:arenasoldout_macs/app.dart';
+import 'package:arenasoldout_macs/data/api_repositories.dart';
 import 'package:arenasoldout_macs/data/memory_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
@@ -39,6 +40,8 @@ Future<ProviderContainer> pumpApp(
   });
   await tester.pumpWidget(ProviderScope(
     overrides: [
+      sessionsCacheStoreProvider
+          .overrideWithValue(MemorySessionsCacheStore()),
       memoryStoreProvider.overrideWith(
           (ref) => MemoryStore(now: () => fixedNow, pairedAs: device)),
       demoModeProvider.overrideWithValue(demo),

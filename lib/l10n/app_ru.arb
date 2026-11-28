@@ -16,6 +16,16 @@
   "tabPast": "Прошедшие",
   "searchSessionsHint": "Поиск по названию или площадке",
   "sessionsEmpty": "Здесь нет сеансов.",
+  "sessionsReceivedAt": "Нет связи. Список получен в {time}",
+  "@sessionsReceivedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionCancelled": "Отменён",
+  "sessionsHasMore": "Показаны 200 сеансов, ближайших к сегодняшнему дню.",
   "sessionEnteredOfTotal": "Вошли {entered} из {total}",
   "scanTitle": "Сканирование",
   "scanCameraPlaceholder": "Здесь будет изображение камеры. В этой сборке камера не подключена.",

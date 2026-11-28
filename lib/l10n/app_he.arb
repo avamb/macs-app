@@ -16,6 +16,16 @@
   "tabPast": "עברו",
   "searchSessionsHint": "חיפוש לפי שם או אולם",
   "sessionsEmpty": "אין כאן מופעים.",
+  "sessionsReceivedAt": "אין חיבור. הרשימה התקבלה ב-{time}",
+  "@sessionsReceivedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionCancelled": "בוטל",
+  "sessionsHasMore": "מוצגים 200 המופעים הקרובים ביותר להיום.",
   "sessionEnteredOfTotal": "נכנסו {entered} מתוך {total}",
   "scanTitle": "סריקה",
   "scanCameraPlaceholder": "תצוגת המצלמה תופיע כאן. בגרסה זו המצלמה אינה מחוברת.",

@@ -200,6 +200,24 @@ abstract class AppLocalizations {
   /// **'No sessions here.'**
   String get sessionsEmpty;
 
+  /// No description provided for @sessionsReceivedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. List received at {time}'**
+  String sessionsReceivedAt(String time);
+
+  /// No description provided for @sessionCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get sessionCancelled;
+
+  /// No description provided for @sessionsHasMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the 200 sessions closest to today.'**
+  String get sessionsHasMore;
+
   /// No description provided for @sessionEnteredOfTotal.
   ///
   /// In en, this message translates to:

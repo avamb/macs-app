@@ -1210,7 +1210,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'Eva');
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
-      final body = jsonDecode(rig.calls.single.body) as Map;
+      final body = jsonDecode(rig.calls.first.body) as Map;
       expect(body['code'], 'ABCD2345');
       expect(body['controller_name'], 'Eva');
       expect(c.read(deviceProvider)!.role, DeviceRole.controller);
@@ -1225,7 +1225,7 @@ void main() {
           links: links.stream);
       links.add(Uri.parse('https://api.arenasoldout.com/scan/pair#abcd2345'));
       await tester.pumpAndSettle();
-      expect((jsonDecode(rig.calls.single.body) as Map)['code'], 'ABCD2345');
+      expect((jsonDecode(rig.calls.first.body) as Map)['code'], 'ABCD2345');
       expect(c.read(deviceProvider), isNotNull);
     });
 
@@ -1235,10 +1235,8 @@ void main() {
           paired: [tokens('o1')]);
       expect(c.read(deviceProvider), isNotNull);
       expect(find.byType(NavigationBar), findsOneWidget);
-      expect(rig.calls.map((r) => r.url.path), ['/v1/scanner-app/me']);
-      // sessions have no server route yet: a sentence, not a crash
-      expect(find.text('This will appear with the next server update.'),
-          findsOneWidget);
+      expect(rig.calls.map((r) => r.url.path),
+          containsAll(['/v1/scanner-app/me', '/v1/scanner-app/sessions']));
     });
 
     testWidgets('a revoked device lands on pairing with the reason',

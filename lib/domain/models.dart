@@ -37,6 +37,11 @@ class EventSession {
     required this.startsAt,
     required this.entered,
     required this.total,
+    this.endsAt,
+    this.doorsOpenAt,
+    this.venueTimezone = '',
+    this.status = 'scheduled',
+    this.controlOnly = false,
   });
 
   final String id;
@@ -45,6 +50,32 @@ class EventSession {
   final DateTime startsAt;
   final int entered;
   final int total;
+
+  final DateTime? endsAt;
+  final DateTime? doorsOpenAt;
+
+  /// IANA name of the venue's zone; empty (demo data) means the phone's.
+  final String venueTimezone;
+
+  /// `scheduled`, `completed` or `cancelled`.
+  final String status;
+  final bool controlOnly;
+
+  bool get isCancelled => status == 'cancelled';
+}
+
+/// The sessions list as the screen shows it.
+class SessionsSnapshot {
+  const SessionsSnapshot(this.sessions,
+      {this.receivedAt, this.fromCache = false, this.hasMore = false});
+  final List<EventSession> sessions;
+
+  /// When the phone got this list (null for in-memory data).
+  final DateTime? receivedAt;
+
+  /// The server could not be reached; this is the last list received.
+  final bool fromCache;
+  final bool hasMore;
 }
 
 enum SessionBucket { today, upcoming, past }

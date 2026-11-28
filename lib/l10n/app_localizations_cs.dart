@@ -59,6 +59,17 @@ class AppLocalizationsCs extends AppLocalizations {
   String get sessionsEmpty => 'Žádná představení.';
 
   @override
+  String sessionsReceivedAt(String time) {
+    return 'Bez připojení. Seznam přijat v $time';
+  }
+
+  @override
+  String get sessionCancelled => 'Zrušeno';
+
+  @override
+  String get sessionsHasMore => 'Zobrazeno 200 představení nejbližších dnešku.';
+
+  @override
   String sessionEnteredOfTotal(int entered, int total) {
     return 'Vstoupilo $entered z $total';
   }

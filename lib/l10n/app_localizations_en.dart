@@ -59,6 +59,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionsEmpty => 'No sessions here.';
 
   @override
+  String sessionsReceivedAt(String time) {
+    return 'No connection. List received at $time';
+  }
+
+  @override
+  String get sessionCancelled => 'Cancelled';
+
+  @override
+  String get sessionsHasMore => 'Showing the 200 sessions closest to today.';
+
+  @override
   String sessionEnteredOfTotal(int entered, int total) {
     return '$entered of $total entered';
   }

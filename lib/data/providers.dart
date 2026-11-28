@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 import '../api/pair_code.dart';
 import '../domain/models.dart';
+import '../util/venue_time.dart';
 import 'api_repositories.dart';
 import 'memory_repositories.dart';
 import 'repositories.dart';
@@ -58,9 +59,17 @@ final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
   ref.onDispose(repo.dispose);
   return repo;
 });
-final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) => _demo(ref)
-    ? MemorySessionsRepository(ref.watch(memoryStoreProvider))
-    : UnavailableSessionsRepository());
+/// Where the last received sessions list is kept; tests override.
+final sessionsCacheStoreProvider = Provider<SessionsCacheStore>((ref) =>
+    kIsWeb ? MemorySessionsCacheStore() : SecureSessionsCacheStore());
+
+final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) {
+  if (_demo(ref)) return MemorySessionsRepository(ref.watch(memoryStoreProvider));
+  final repo = ApiSessionsRepository(
+      ref.watch(apiClientProvider), ref.watch(sessionsCacheStoreProvider));
+  ref.onDispose(repo.dispose);
+  return repo;
+});
 final scanRepositoryProvider = Provider<ScanRepository>((ref) => _demo(ref)
     ? MemoryScanRepository(ref.watch(memoryStoreProvider))
     : UnavailableScanRepository());
@@ -229,8 +238,18 @@ class SoundController extends Notifier<bool> {
 final soundProvider =
     NotifierProvider<SoundController, bool>(SoundController.new);
 
+final sessionsSnapshotProvider = FutureProvider.autoDispose<SessionsSnapshot>(
+    (ref) async {
+  // Rebuilt on every device change, so a switch of the organization in use
+  // re-reads the list for that organization (never the previous one's).
+  ref.watch(deviceProvider);
+  final repo = ref.watch(sessionsRepositoryProvider);
+  if (repo is ApiSessionsRepository) return repo.snapshot();
+  return SessionsSnapshot(await repo.list());
+});
+
 final sessionsProvider = FutureProvider.autoDispose<List<EventSession>>(
-    (ref) => ref.watch(sessionsRepositoryProvider).list());
+    (ref) async => (await ref.watch(sessionsSnapshotProvider.future)).sessions);
 
 final sessionProvider = FutureProvider.autoDispose
     .family<EventSession?, String>(
@@ -253,10 +272,18 @@ final passesProvider = FutureProvider.autoDispose<List<ScannerPass>>(
 final myDevicesProvider = FutureProvider.autoDispose<List<ScannerDevice>>(
     (ref) => ref.watch(deviceRepositoryProvider).myDevices());
 
-/// Session bucket relative to [now] (calendar days, local time).
+/// Session bucket relative to [now]: calendar days of the VENUE's zone
+/// (the phone's zone when the session names none, as in demo data).
+/// A session that began on an earlier day but ends today or later (a show
+/// running past midnight) is still today.
 SessionBucket bucketOf(EventSession s, DateTime now) {
-  final d = DateTime(s.startsAt.year, s.startsAt.month, s.startsAt.day);
-  final today = DateTime(now.year, now.month, now.day);
+  final d = venueDay(s.startsAt, s.venueTimezone);
+  final today = venueDay(now, s.venueTimezone);
   if (d == today) return SessionBucket.today;
-  return d.isAfter(today) ? SessionBucket.upcoming : SessionBucket.past;
+  if (d.isAfter(today)) return SessionBucket.upcoming;
+  final end = s.endsAt;
+  if (end != null && !venueDay(end, s.venueTimezone).isBefore(today)) {
+    return SessionBucket.today;
+  }
+  return SessionBucket.past;
 }

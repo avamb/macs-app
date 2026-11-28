@@ -59,6 +59,18 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionsEmpty => 'Здесь нет сеансов.';
 
   @override
+  String sessionsReceivedAt(String time) {
+    return 'Нет связи. Список получен в $time';
+  }
+
+  @override
+  String get sessionCancelled => 'Отменён';
+
+  @override
+  String get sessionsHasMore =>
+      'Показаны 200 сеансов, ближайших к сегодняшнему дню.';
+
+  @override
   String sessionEnteredOfTotal(int entered, int total) {
     return 'Вошли $entered из $total';
   }

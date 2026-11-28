@@ -57,6 +57,17 @@ class AppLocalizationsHe extends AppLocalizations {
   String get sessionsEmpty => 'אין כאן מופעים.';
 
   @override
+  String sessionsReceivedAt(String time) {
+    return 'אין חיבור. הרשימה התקבלה ב-$time';
+  }
+
+  @override
+  String get sessionCancelled => 'בוטל';
+
+  @override
+  String get sessionsHasMore => 'מוצגים 200 המופעים הקרובים ביותר להיום.';
+
+  @override
   String sessionEnteredOfTotal(int entered, int total) {
     return 'נכנסו $entered מתוך $total';
   }

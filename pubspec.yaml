@@ -23,6 +23,7 @@ dependencies:
   http: ^1.6.0
   flutter_secure_storage: ^11.2.0
   app_links: ^7.0.0
+  timezone: ^0.10.0
 
 dev_dependencies:
   flutter_test:

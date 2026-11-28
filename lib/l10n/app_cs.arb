@@ -16,6 +16,16 @@
   "tabPast": "Proběhlá",
   "searchSessionsHint": "Hledat podle názvu nebo místa",
   "sessionsEmpty": "Žádná představení.",
+  "sessionsReceivedAt": "Bez připojení. Seznam přijat v {time}",
+  "@sessionsReceivedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionCancelled": "Zrušeno",
+  "sessionsHasMore": "Zobrazeno 200 představení nejbližších dnešku.",
   "sessionEnteredOfTotal": "Vstoupilo {entered} z {total}",
   "scanTitle": "Skenování",
   "scanCameraPlaceholder": "Zde se zobrazí kamera. V této verzi není připojena.",

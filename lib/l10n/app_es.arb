@@ -16,6 +16,16 @@
   "tabPast": "Pasadas",
   "searchSessionsHint": "Buscar por nombre o recinto",
   "sessionsEmpty": "No hay sesiones aquí.",
+  "sessionsReceivedAt": "Sin conexión. Lista recibida a las {time}",
+  "@sessionsReceivedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sessionCancelled": "Cancelada",
+  "sessionsHasMore": "Se muestran las 200 sesiones más cercanas a hoy.",
   "sessionEnteredOfTotal": "Han entrado {entered} de {total}",
   "scanTitle": "Escaneo",
   "scanCameraPlaceholder": "Aquí aparecerá la cámara. En esta versión no está conectada.",

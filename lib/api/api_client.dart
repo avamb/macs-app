@@ -219,6 +219,7 @@ class ApiClient {
   /// another organization by itself.
   Future<void> forget(String orgId) async {
     if (!_state.orgs.containsKey(orgId)) return;
+    _notifyErased(orgId);
     final orgs = {..._state.orgs}..remove(orgId);
     if (!_loaded) _forgottenUnloaded.add(orgId);
     _backoff.remove(orgId);
@@ -250,6 +251,7 @@ class ApiClient {
     final t = _state.orgs[orgId];
     if (t == null) return;
     final wasSelected = _state.selected == orgId;
+    _notifyErased(orgId);
     final orgs = {..._state.orgs}..remove(orgId);
     if (!_loaded) _forgottenUnloaded.add(orgId);
     _backoff.remove(orgId);
@@ -259,6 +261,26 @@ class ApiClient {
       _revoked.add(RevokedEvent(orgId, t.orgName, wasSelected: wasSelected));
     }
     await written;
+  }
+
+  final List<void Function(String orgId)> _erasedListeners = [];
+
+  /// [listener] is told whenever an organization's tokens are erased
+  /// (disconnect, forget, revocation), so data kept next to them goes too.
+  /// Returns a function that removes the listener.
+  void Function() addErasedListener(void Function(String orgId) listener) {
+    _erasedListeners.add(listener);
+    return () => _erasedListeners.remove(listener);
+  }
+
+  void _notifyErased(String orgId) {
+    for (final l in List.of(_erasedListeners)) {
+      try {
+        l(orgId);
+      } catch (_) {
+        // a listener must never block the erasure
+      }
+    }
   }
 
   String _newPairingId() =>
@@ -347,6 +369,18 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     String? orgId,
+  }) async =>
+      _decode(await authedResponse(method, path, body: body, orgId: orgId));
+
+  /// Same sign-in and renewal rules as [authed], but hands back the whole
+  /// response (headers too). [headers] are extra request headers; with
+  /// `If-None-Match` a 304 comes back as a normal response (empty body).
+  Future<http.Response> authedResponse(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    String? orgId,
+    Map<String, String>? headers,
   }) async {
     _flushIfDirty();
     final org = orgId ?? _state.selected;
@@ -371,8 +405,8 @@ class ApiClient {
       }
     }
     try {
-      return _decode(await _send(method, path,
-          body: body, bearer: tokens.accessToken));
+      return await _send(method, path,
+          body: body, bearer: tokens.accessToken, headers: headers);
     } on ApiException catch (e) {
       if (e.status != 401) rethrow;
     }
@@ -382,8 +416,8 @@ class ApiClient {
     final retryWith =
         latest.accessToken != tokens.accessToken ? latest : await _refresh(org);
     try {
-      return _decode(await _send(method, path,
-          body: body, bearer: retryWith.accessToken));
+      return await _send(method, path,
+          body: body, bearer: retryWith.accessToken, headers: headers);
     } on ApiException catch (e) {
       if (e.status == 401) {
         // A second 401 right after renewing means the device is gone, unless
@@ -475,6 +509,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     String? bearer,
+    Map<String, String>? headers,
   }) async {
     if (_closed) throw const NetworkException('client closed');
     final abort = Completer<void>();
@@ -483,6 +518,7 @@ class ApiClient {
     req.headers['Accept'] = 'application/json';
     req.headers['X-Client-Channel'] = _channel;
     if (bearer != null) req.headers['Authorization'] = 'Bearer $bearer';
+    if (headers != null) req.headers.addAll(headers);
     if (body != null) {
       req.headers['Content-Type'] = 'application/json';
       req.body = jsonEncode(body);
@@ -498,6 +534,8 @@ class ApiClient {
       if (!abort.isCompleted) abort.complete();
     }
     if (res.statusCode >= 200 && res.statusCode < 300) return res;
+    // 304 answers only a request that sent If-None-Match (conditional GET).
+    if (res.statusCode == 304 && headers?['If-None-Match'] != null) return res;
     throw _errorOf(res);
   }
 
