@@ -19,6 +19,11 @@ import 'features/summary/summary_screen.dart';
 /// Pure, so the role rules are testable without a widget tree.
 String? redirectFor(DeviceInfo? device, String location,
     {bool demo = false}) {
+  // An app link that reached the router as a route: pairing is handled by
+  // the link listener, the route only has to land somewhere sensible.
+  if (location.startsWith('/scan/pair')) {
+    return device == null ? '/pair' : '/sessions';
+  }
   if (device == null) return location == '/pair' ? null : '/pair';
   if (location == '/pair') return '/sessions';
   if (location == '/scan-test' && !demo) return '/sessions';

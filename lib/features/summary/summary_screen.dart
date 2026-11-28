@@ -24,6 +24,7 @@ class SummaryScreen extends ConsumerWidget {
       body: summary.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(
+            error: e,
             onRetry: () => ref.invalidate(summaryProvider(sessionId))),
         data: (s) => ListView(
           padding: const EdgeInsets.all(16),

@@ -140,5 +140,27 @@
         "type": "String"
       }
     }
-  }
+  },
+  "pairErrorCodeNotFound": "El código no funcionó. Pide un enlace nuevo.",
+  "pairErrorPassFull": "Este pase ya está en uso en todos sus dispositivos. Pide al organizador que libere un lugar.",
+  "pairErrorTooMany": "Demasiados intentos. Espera un poco e inténtalo de nuevo.",
+  "pairErrorTooManyWait": "Demasiados intentos. Inténtalo de nuevo en {seconds} s.",
+  "@pairErrorTooManyWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "pairErrorNetwork": "No hay conexión con el servidor. Revisa la conexión e inténtalo de nuevo.",
+  "pairControllerNameLabel": "Tu nombre (para los controladores, opcional)",
+  "pairRevoked": "Este teléfono se desconectó. Vuelve a conectarlo con un enlace o código nuevo.",
+  "notAvailableYet": "Aparecerá con la próxima actualización del servidor.",
+  "pairErrorBadResponse": "El servidor envió una respuesta que la aplicación no puede leer. Inténtalo más tarde.",
+  "pairRevokedBy": "La organización {org} desconectó este teléfono. Vuelve a conectarlo con un enlace o código nuevo.",
+  "pairOtherOrgsTitle": "Este teléfono sigue conectado a:",
+  "pairOpenOrg": "Abrir {org}",
+  "pairAnotherTitle": "¿Conectar otra organización?",
+  "pairAnotherBody": "Este teléfono ya está conectado. El enlace añade otra organización; la actual se queda.",
+  "pairAnotherConfirm": "Conectar"
 }

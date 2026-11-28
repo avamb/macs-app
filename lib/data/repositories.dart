@@ -4,15 +4,80 @@ library;
 
 import '../domain/models.dart';
 
+/// Why a pairing attempt did not succeed. Each one has its own sentence.
+enum PairFailure {
+  invalid,
+  codeNotFound,
+  passFull,
+  tooManyAttempts,
+  network,
+
+  /// The server answered, but not with what the contract promises.
+  badResponse,
+}
+
+class PairException implements Exception {
+  const PairException(this.failure, {this.retryAfter});
+  final PairFailure failure;
+
+  /// For [PairFailure.tooManyAttempts]: how long the server asks to wait.
+  final Duration? retryAfter;
+
+  @override
+  String toString() => 'PairException($failure)';
+}
+
+/// The device changed behind the UI's back (a revocation, a refreshed `me`).
+class DeviceChange {
+  const DeviceChange(this.device, {this.revoked = false, this.revokedOrgName});
+  final DeviceInfo? device;
+
+  /// The server revoked the device that was in use: show the reason.
+  final bool revoked;
+
+  /// The organization that revoked it, for the sentence on the pairing screen.
+  final String? revokedOrgName;
+}
+
+/// An organization this phone is connected to.
+class PairedOrganization {
+  const PairedOrganization(this.id, this.name);
+  final String id;
+  final String name;
+}
+
+/// Raised by repositories whose server routes do not exist yet.
+class NotAvailableYetException implements Exception {
+  const NotAvailableYetException();
+  @override
+  String toString() => 'NotAvailableYetException';
+}
+
 abstract class DeviceRepository {
   /// The paired device, or null while the phone is not connected.
   DeviceInfo? get current;
 
-  /// Accepts a link (`...?code=XXXXXXXX`) or a bare 8-character code.
-  /// Returns null when it is not valid.
-  Future<DeviceInfo?> pair(String linkOrCode);
+  /// Accepts a link (`https://host/scan/pair#CODE`) or a bare 8-character
+  /// code. Returns null when it cannot be a code; throws [PairException]
+  /// when the server refuses it. [controllerName] is for a pass.
+  Future<DeviceInfo?> pair(String linkOrCode, {String? controllerName});
 
+  /// Disconnects this phone and erases its local data, even when the
+  /// server could not be reached.
   Future<void> unpair();
+
+  /// Asks the server who this device is; keeps the cached answer on a
+  /// network error.
+  Future<void> refresh();
+
+  /// Changes of [current] that the UI did not cause.
+  Stream<DeviceChange> get changes;
+
+  /// Every organization the phone holds tokens for, the one in use too.
+  List<PairedOrganization> get pairedOrganizations;
+
+  /// Chosen by the person (never automatically); returns the device.
+  Future<DeviceInfo?> selectOrganization(String id);
 
   /// Devices bound to the same pass as this phone.
   Future<List<ScannerDevice>> myDevices();

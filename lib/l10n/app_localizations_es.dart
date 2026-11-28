@@ -419,4 +419,64 @@ class AppLocalizationsEs extends AppLocalizations {
   String scanTestCameraError(String error) {
     return 'Error de cámara: $error';
   }
+
+  @override
+  String get pairErrorCodeNotFound =>
+      'El código no funcionó. Pide un enlace nuevo.';
+
+  @override
+  String get pairErrorPassFull =>
+      'Este pase ya está en uso en todos sus dispositivos. Pide al organizador que libere un lugar.';
+
+  @override
+  String get pairErrorTooMany =>
+      'Demasiados intentos. Espera un poco e inténtalo de nuevo.';
+
+  @override
+  String pairErrorTooManyWait(int seconds) {
+    return 'Demasiados intentos. Inténtalo de nuevo en $seconds s.';
+  }
+
+  @override
+  String get pairErrorNetwork =>
+      'No hay conexión con el servidor. Revisa la conexión e inténtalo de nuevo.';
+
+  @override
+  String get pairControllerNameLabel =>
+      'Tu nombre (para los controladores, opcional)';
+
+  @override
+  String get pairRevoked =>
+      'Este teléfono se desconectó. Vuelve a conectarlo con un enlace o código nuevo.';
+
+  @override
+  String get notAvailableYet =>
+      'Aparecerá con la próxima actualización del servidor.';
+
+  @override
+  String get pairErrorBadResponse =>
+      'El servidor envió una respuesta que la aplicación no puede leer. Inténtalo más tarde.';
+
+  @override
+  String pairRevokedBy(String org) {
+    return 'La organización $org desconectó este teléfono. Vuelve a conectarlo con un enlace o código nuevo.';
+  }
+
+  @override
+  String get pairOtherOrgsTitle => 'Este teléfono sigue conectado a:';
+
+  @override
+  String pairOpenOrg(String org) {
+    return 'Abrir $org';
+  }
+
+  @override
+  String get pairAnotherTitle => '¿Conectar otra organización?';
+
+  @override
+  String get pairAnotherBody =>
+      'Este teléfono ya está conectado. El enlace añade otra organización; la actual se queda.';
+
+  @override
+  String get pairAnotherConfirm => 'Conectar';
 }

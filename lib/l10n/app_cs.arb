@@ -140,5 +140,27 @@
         "type": "String"
       }
     }
-  }
+  },
+  "pairErrorCodeNotFound": "Kód nefunguje. Požádejte o nový odkaz.",
+  "pairErrorPassFull": "Propustka je už obsazena na všech zařízeních. Požádejte organizátora o uvolnění místa.",
+  "pairErrorTooMany": "Příliš mnoho pokusů. Chvíli počkejte a zkuste to znovu.",
+  "pairErrorTooManyWait": "Příliš mnoho pokusů. Zkuste to znovu za {seconds} s.",
+  "@pairErrorTooManyWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "pairErrorNetwork": "Server není dostupný. Zkontrolujte připojení a zkuste to znovu.",
+  "pairControllerNameLabel": "Vaše jméno (pro kontrolory, nepovinné)",
+  "pairRevoked": "Tento telefon byl odpojen. Připojte jej znovu novým odkazem nebo kódem.",
+  "notAvailableYet": "Objeví se s příští aktualizací serveru.",
+  "pairErrorBadResponse": "Server poslal odpověď, kterou aplikace nedokáže přečíst. Zkuste to později.",
+  "pairRevokedBy": "Organizace {org} odpojila tento telefon. Připojte jej znovu novým odkazem nebo kódem.",
+  "pairOtherOrgsTitle": "Telefon je stále připojen k:",
+  "pairOpenOrg": "Otevřít {org}",
+  "pairAnotherTitle": "Připojit další organizaci?",
+  "pairAnotherBody": "Telefon je už připojen. Odkaz přidá další organizaci, současná zůstane.",
+  "pairAnotherConfirm": "Připojit"
 }

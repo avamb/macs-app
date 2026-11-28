@@ -422,4 +422,62 @@ class AppLocalizationsRu extends AppLocalizations {
   String scanTestCameraError(String error) {
     return 'Ошибка камеры: $error';
   }
+
+  @override
+  String get pairErrorCodeNotFound => 'Код не подошёл. Попросите новую ссылку.';
+
+  @override
+  String get pairErrorPassFull =>
+      'Пропуск уже занят на всех устройствах. Попросите организатора освободить место.';
+
+  @override
+  String get pairErrorTooMany =>
+      'Слишком много попыток. Подождите немного и повторите.';
+
+  @override
+  String pairErrorTooManyWait(int seconds) {
+    return 'Слишком много попыток. Повторите через $seconds с.';
+  }
+
+  @override
+  String get pairErrorNetwork =>
+      'Нет связи с сервером. Проверьте соединение и повторите.';
+
+  @override
+  String get pairControllerNameLabel =>
+      'Ваше имя (для контролёров, необязательно)';
+
+  @override
+  String get pairRevoked =>
+      'Этот телефон отключён. Подключите его снова по новой ссылке или коду.';
+
+  @override
+  String get notAvailableYet => 'Появится со следующим обновлением сервера.';
+
+  @override
+  String get pairErrorBadResponse =>
+      'Сервер прислал ответ, который приложение не может прочитать. Повторите позже.';
+
+  @override
+  String pairRevokedBy(String org) {
+    return 'Организация «$org» отключила этот телефон. Подключите его снова по новой ссылке или коду.';
+  }
+
+  @override
+  String get pairOtherOrgsTitle => 'Телефон по-прежнему подключён к:';
+
+  @override
+  String pairOpenOrg(String org) {
+    return 'Открыть $org';
+  }
+
+  @override
+  String get pairAnotherTitle => 'Подключить ещё одну организацию?';
+
+  @override
+  String get pairAnotherBody =>
+      'Телефон уже подключён. Ссылка добавит ещё одну организацию, текущая останется.';
+
+  @override
+  String get pairAnotherConfirm => 'Подключить';
 }

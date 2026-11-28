@@ -191,7 +191,7 @@ class MemoryDeviceRepository implements DeviceRepository {
   DeviceInfo? get current => _store.device;
 
   @override
-  Future<DeviceInfo?> pair(String linkOrCode) async {
+  Future<DeviceInfo?> pair(String linkOrCode, {String? controllerName}) async {
     final raw = linkOrCode.trim();
     final code =
         (Uri.tryParse(raw)?.queryParameters['code'] ?? raw).toUpperCase();
@@ -212,6 +212,18 @@ class MemoryDeviceRepository implements DeviceRepository {
 
   @override
   Future<void> unpair() async => _store.device = null;
+
+  @override
+  Future<void> refresh() async {}
+
+  @override
+  Stream<DeviceChange> get changes => const Stream.empty();
+
+  @override
+  List<PairedOrganization> get pairedOrganizations => const [];
+
+  @override
+  Future<DeviceInfo?> selectOrganization(String id) async => _store.device;
 
   @override
   Future<List<ScannerDevice>> myDevices() async => _store._passes.first.devices;

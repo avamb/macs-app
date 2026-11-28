@@ -24,7 +24,7 @@ void main() {
           (tester) async {
         await pumpApp(tester, locale: Locale(lang), textScale: scale);
         expect(tester.takeException(), isNull);
-        expect(find.byType(TextField), findsOneWidget);
+        expect(find.byType(TextField), findsNWidgets(2));
       });
 
       for (final e in screens.entries) {

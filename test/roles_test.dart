@@ -98,12 +98,12 @@ void main() {
   testWidgets('unpaired phone lands on pairing and can pair', (tester) async {
     await pumpApp(tester);
     expect(find.text('Connect this phone'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'bad');
+    await tester.enterText(find.byType(TextField).first, 'bad');
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(find.text('This link or code is not valid.'), findsOneWidget);
     await tester.enterText(
-        find.byType(TextField), 'https://x.example/p?code=ORG00001');
+        find.byType(TextField).first, 'https://x.example/p?code=ORG00001');
     await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(find.text('Connect this phone'), findsNothing);

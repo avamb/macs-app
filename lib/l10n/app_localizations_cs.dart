@@ -421,4 +421,62 @@ class AppLocalizationsCs extends AppLocalizations {
   String scanTestCameraError(String error) {
     return 'Chyba kamery: $error';
   }
+
+  @override
+  String get pairErrorCodeNotFound => 'Kód nefunguje. Požádejte o nový odkaz.';
+
+  @override
+  String get pairErrorPassFull =>
+      'Propustka je už obsazena na všech zařízeních. Požádejte organizátora o uvolnění místa.';
+
+  @override
+  String get pairErrorTooMany =>
+      'Příliš mnoho pokusů. Chvíli počkejte a zkuste to znovu.';
+
+  @override
+  String pairErrorTooManyWait(int seconds) {
+    return 'Příliš mnoho pokusů. Zkuste to znovu za $seconds s.';
+  }
+
+  @override
+  String get pairErrorNetwork =>
+      'Server není dostupný. Zkontrolujte připojení a zkuste to znovu.';
+
+  @override
+  String get pairControllerNameLabel =>
+      'Vaše jméno (pro kontrolory, nepovinné)';
+
+  @override
+  String get pairRevoked =>
+      'Tento telefon byl odpojen. Připojte jej znovu novým odkazem nebo kódem.';
+
+  @override
+  String get notAvailableYet => 'Objeví se s příští aktualizací serveru.';
+
+  @override
+  String get pairErrorBadResponse =>
+      'Server poslal odpověď, kterou aplikace nedokáže přečíst. Zkuste to později.';
+
+  @override
+  String pairRevokedBy(String org) {
+    return 'Organizace $org odpojila tento telefon. Připojte jej znovu novým odkazem nebo kódem.';
+  }
+
+  @override
+  String get pairOtherOrgsTitle => 'Telefon je stále připojen k:';
+
+  @override
+  String pairOpenOrg(String org) {
+    return 'Otevřít $org';
+  }
+
+  @override
+  String get pairAnotherTitle => 'Připojit další organizaci?';
+
+  @override
+  String get pairAnotherBody =>
+      'Telefon je už připojen. Odkaz přidá další organizaci, současná zůstane.';
+
+  @override
+  String get pairAnotherConfirm => 'Připojit';
 }

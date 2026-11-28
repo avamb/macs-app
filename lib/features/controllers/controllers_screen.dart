@@ -19,7 +19,7 @@ class ControllersScreen extends ConsumerWidget {
       body: passes.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) =>
-            ErrorView(onRetry: () => ref.invalidate(passesProvider)),
+            ErrorView(error: e, onRetry: () => ref.invalidate(passesProvider)),
         data: (list) => ListView(
           padding: const EdgeInsets.all(12),
           children: [for (final p in list) _PassCard(pass: p)],

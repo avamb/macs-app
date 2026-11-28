@@ -812,6 +812,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Camera error: {error}'**
   String scanTestCameraError(String error);
+
+  /// No description provided for @pairErrorCodeNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'The code did not work. Ask for a new link.'**
+  String get pairErrorCodeNotFound;
+
+  /// No description provided for @pairErrorPassFull.
+  ///
+  /// In en, this message translates to:
+  /// **'This pass is already in use on all its devices. Ask the organizer to free a place.'**
+  String get pairErrorPassFull;
+
+  /// No description provided for @pairErrorTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Wait a little and try again.'**
+  String get pairErrorTooMany;
+
+  /// No description provided for @pairErrorTooManyWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Try again in {seconds} s.'**
+  String pairErrorTooManyWait(int seconds);
+
+  /// No description provided for @pairErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server. Check the connection and try again.'**
+  String get pairErrorNetwork;
+
+  /// No description provided for @pairControllerNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Your name (for controllers, optional)'**
+  String get pairControllerNameLabel;
+
+  /// No description provided for @pairRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone was disconnected. Connect it again with a new link or code.'**
+  String get pairRevoked;
+
+  /// No description provided for @notAvailableYet.
+  ///
+  /// In en, this message translates to:
+  /// **'This will appear with the next server update.'**
+  String get notAvailableYet;
+
+  /// No description provided for @pairErrorBadResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The server sent an answer the app cannot read. Try again later.'**
+  String get pairErrorBadResponse;
+
+  /// No description provided for @pairRevokedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'The organization {org} disconnected this phone. Connect it again with a new link or code.'**
+  String pairRevokedBy(String org);
+
+  /// No description provided for @pairOtherOrgsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is still connected to:'**
+  String get pairOtherOrgsTitle;
+
+  /// No description provided for @pairOpenOrg.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {org}'**
+  String pairOpenOrg(String org);
+
+  /// No description provided for @pairAnotherTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect another organization?'**
+  String get pairAnotherTitle;
+
+  /// No description provided for @pairAnotherBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone is already connected. The link adds one more organization; the current one stays.'**
+  String get pairAnotherBody;
+
+  /// No description provided for @pairAnotherConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get pairAnotherConfirm;
 }
 
 class _AppLocalizationsDelegate

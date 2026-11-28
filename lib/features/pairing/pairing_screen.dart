@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../data/providers.dart';
+import '../../data/repositories.dart';
 import '../../l10n/app_localizations.dart';
 
 class PairingScreen extends ConsumerStatefulWidget {
@@ -14,33 +15,77 @@ class PairingScreen extends ConsumerStatefulWidget {
 
 class _PairingScreenState extends ConsumerState<PairingScreen> {
   final _controller = TextEditingController();
-  bool _failed = false;
+  final _name = TextEditingController();
+  PairError? _error;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // A link opened at a cold start may have arrived before this screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _takePending(ref.read(pendingPairCodeProvider));
+    });
+  }
 
   @override
   void dispose() {
     _controller.dispose();
+    _name.dispose();
     super.dispose();
+  }
+
+  /// A code from an opened link: fill it in and exchange it at once.
+  void _takePending(String? code) {
+    if (code == null) return;
+    ref.read(pendingPairCodeProvider.notifier).set(null);
+    _controller.text = code;
+    if (!_busy) _submit();
   }
 
   Future<void> _submit() async {
     setState(() {
       _busy = true;
-      _failed = false;
+      _error = null;
     });
-    final ok = await ref.read(deviceProvider.notifier).pair(_controller.text);
-    if (!mounted) return;
-    // On success the router moves on by itself.
-    setState(() {
-      _busy = false;
-      _failed = !ok;
-    });
+    PairError? err;
+    try {
+      err = await ref
+          .read(deviceProvider.notifier)
+          .pair(_controller.text, controllerName: _name.text);
+    } catch (_) {
+      err = const PairError(PairFailure.network);
+    } finally {
+      // On success the router moves on by itself; the button is never left
+      // disabled.
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = err;
+        });
+      }
+    }
+  }
+
+  Future<void> _open(String orgId) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(deviceProvider.notifier).selectOrganization(orgId);
+    } catch (_) {
+      // stays on this screen
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
+    ref.listen(pendingPairCodeProvider, (_, code) => _takePending(code));
+    final revoked = ref.watch(revokedNoticeProvider);
+    final others = ref.watch(pairedOrganizationsProvider);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -65,16 +110,49 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 8),
                   Text(l.pairSubtitle),
+                  if (revoked != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                        revoked.orgName.trim().isEmpty
+                            ? l.pairRevoked
+                            : l.pairRevokedBy(revoked.orgName),
+                        style: TextStyle(color: scheme.error)),
+                  ],
+                  if (others.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(l.pairOtherOrgsTitle),
+                    const SizedBox(height: 8),
+                    for (final o in others)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: OutlinedButton(
+                          key: ValueKey('open-org-${o.id}'),
+                          onPressed: _busy ? null : () => _open(o.id),
+                          child: Text(l.pairOpenOrg(
+                              o.name.trim().isEmpty ? o.id : o.name)),
+                        ),
+                      ),
+                  ],
                   const SizedBox(height: 24),
                   TextField(
                     controller: _controller,
                     autocorrect: false,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(),
+                    textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: l.pairFieldLabel,
-                      errorText: _failed ? l.pairErrorInvalid : null,
+                      errorText:
+                          _error == null ? null : pairErrorText(l, _error!),
+                      errorMaxLines: 3,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _name,
+                    maxLength: 80,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submit(),
+                    decoration:
+                        InputDecoration(labelText: l.pairControllerNameLabel),
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
@@ -96,5 +174,26 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
         ),
       ),
     );
+  }
+}
+
+/// The sentence for each way a pairing can fail.
+String pairErrorText(AppLocalizations l, PairError e) {
+  switch (e.failure) {
+    case PairFailure.invalid:
+      return l.pairErrorInvalid;
+    case PairFailure.codeNotFound:
+      return l.pairErrorCodeNotFound;
+    case PairFailure.passFull:
+      return l.pairErrorPassFull;
+    case PairFailure.tooManyAttempts:
+      final s = e.retryAfter?.inSeconds;
+      return s == null || s <= 0
+          ? l.pairErrorTooMany
+          : l.pairErrorTooManyWait(s);
+    case PairFailure.network:
+      return l.pairErrorNetwork;
+    case PairFailure.badResponse:
+      return l.pairErrorBadResponse;
   }
 }

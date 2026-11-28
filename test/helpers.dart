@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:arenasoldout_macs/app.dart';
 import 'package:arenasoldout_macs/data/memory_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
@@ -24,6 +26,7 @@ Future<ProviderContainer> pumpApp(
   Size size = const Size(360, 740),
   String? go,
   bool demo = false,
+  DataSource source = DataSource.demo,
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = size;
@@ -39,6 +42,8 @@ Future<ProviderContainer> pumpApp(
       memoryStoreProvider.overrideWith(
           (ref) => MemoryStore(now: () => fixedNow, pairedAs: device)),
       demoModeProvider.overrideWithValue(demo),
+      dataSourceProvider.overrideWithValue(source),
+      incomingLinksProvider.overrideWithValue(const Stream<Uri>.empty()),
       ...overrides,
     ],
     child: const ArenaApp(),

@@ -413,4 +413,58 @@ class AppLocalizationsHe extends AppLocalizations {
   String scanTestCameraError(String error) {
     return 'שגיאת מצלמה: $error';
   }
+
+  @override
+  String get pairErrorCodeNotFound => 'הקוד לא התקבל. בקשו קישור חדש.';
+
+  @override
+  String get pairErrorPassFull =>
+      'הכרטיס כבר בשימוש בכל המכשירים שלו. בקשו מהמארגן לפנות מקום.';
+
+  @override
+  String get pairErrorTooMany => 'יותר מדי ניסיונות. המתינו מעט ונסו שוב.';
+
+  @override
+  String pairErrorTooManyWait(int seconds) {
+    return 'יותר מדי ניסיונות. נסו שוב בעוד $seconds שנ\'.';
+  }
+
+  @override
+  String get pairErrorNetwork => 'אין חיבור לשרת. בדקו את החיבור ונסו שוב.';
+
+  @override
+  String get pairControllerNameLabel => 'השם שלכם (לבודקים, לא חובה)';
+
+  @override
+  String get pairRevoked => 'הטלפון נותק. חברו אותו שוב עם קישור או קוד חדשים.';
+
+  @override
+  String get notAvailableYet => 'יופיע בעדכון השרת הבא.';
+
+  @override
+  String get pairErrorBadResponse =>
+      'השרת שלח תשובה שהאפליקציה לא יכולה לקרוא. נסו שוב מאוחר יותר.';
+
+  @override
+  String pairRevokedBy(String org) {
+    return 'הארגון $org ניתק את הטלפון. חברו אותו שוב עם קישור או קוד חדשים.';
+  }
+
+  @override
+  String get pairOtherOrgsTitle => 'הטלפון עדיין מחובר אל:';
+
+  @override
+  String pairOpenOrg(String org) {
+    return 'פתיחת $org';
+  }
+
+  @override
+  String get pairAnotherTitle => 'לחבר ארגון נוסף?';
+
+  @override
+  String get pairAnotherBody =>
+      'הטלפון כבר מחובר. הקישור יוסיף ארגון נוסף, הנוכחי יישאר.';
+
+  @override
+  String get pairAnotherConfirm => 'חיבור';
 }

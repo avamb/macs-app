@@ -94,6 +94,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
             child: guests.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => ErrorView(
+                  error: e,
                   onRetry: () =>
                       ref.invalidate(guestsProvider(widget.sessionId))),
               data: (all) {

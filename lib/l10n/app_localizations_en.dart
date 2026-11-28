@@ -418,4 +418,62 @@ class AppLocalizationsEn extends AppLocalizations {
   String scanTestCameraError(String error) {
     return 'Camera error: $error';
   }
+
+  @override
+  String get pairErrorCodeNotFound =>
+      'The code did not work. Ask for a new link.';
+
+  @override
+  String get pairErrorPassFull =>
+      'This pass is already in use on all its devices. Ask the organizer to free a place.';
+
+  @override
+  String get pairErrorTooMany =>
+      'Too many attempts. Wait a little and try again.';
+
+  @override
+  String pairErrorTooManyWait(int seconds) {
+    return 'Too many attempts. Try again in $seconds s.';
+  }
+
+  @override
+  String get pairErrorNetwork =>
+      'Could not reach the server. Check the connection and try again.';
+
+  @override
+  String get pairControllerNameLabel => 'Your name (for controllers, optional)';
+
+  @override
+  String get pairRevoked =>
+      'This phone was disconnected. Connect it again with a new link or code.';
+
+  @override
+  String get notAvailableYet => 'This will appear with the next server update.';
+
+  @override
+  String get pairErrorBadResponse =>
+      'The server sent an answer the app cannot read. Try again later.';
+
+  @override
+  String pairRevokedBy(String org) {
+    return 'The organization $org disconnected this phone. Connect it again with a new link or code.';
+  }
+
+  @override
+  String get pairOtherOrgsTitle => 'This phone is still connected to:';
+
+  @override
+  String pairOpenOrg(String org) {
+    return 'Open $org';
+  }
+
+  @override
+  String get pairAnotherTitle => 'Connect another organization?';
+
+  @override
+  String get pairAnotherBody =>
+      'This phone is already connected. The link adds one more organization; the current one stays.';
+
+  @override
+  String get pairAnotherConfirm => 'Connect';
 }

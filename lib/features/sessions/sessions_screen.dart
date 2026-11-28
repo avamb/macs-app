@@ -52,7 +52,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
               child: sessions.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) =>
-                    ErrorView(onRetry: () => ref.invalidate(sessionsProvider)),
+                    ErrorView(
+                        error: e,
+                        onRetry: () => ref.invalidate(sessionsProvider)),
                 data: (all) {
                   final matching = all
                       .where((s) =>
