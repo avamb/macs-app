@@ -60,6 +60,39 @@ class NotAvailableYetException implements Exception {
   String toString() => 'NotAvailableYetException';
 }
 
+/// A scan got no answer (no connection, timeout, 5xx, 429, a broken body).
+/// The screen says "not confirmed - scan again"; it is never a refusal and
+/// never a pass.
+class ScanNotConfirmedException implements Exception {
+  const ScanNotConfirmedException();
+  @override
+  String toString() => 'ScanNotConfirmedException';
+}
+
+/// The server answered 403 `scanner_app.pass_closed`.
+class PassClosedException implements Exception {
+  const PassClosedException();
+  @override
+  String toString() => 'PassClosedException';
+}
+
+enum UndoRefusal { tooLate, notYours, nothingToUndo, other }
+
+/// The server refused to undo an entry.
+class UndoRefusedException implements Exception {
+  const UndoRefusedException(this.refusal);
+  final UndoRefusal refusal;
+  @override
+  String toString() => 'UndoRefusedException($refusal)';
+}
+
+/// `override_not_allowed`: this device may not decide against the server.
+class OverrideNotAllowedException implements Exception {
+  const OverrideNotAllowedException();
+  @override
+  String toString() => 'OverrideNotAllowedException';
+}
+
 abstract class DeviceRepository {
   /// The paired device, or null while the phone is not connected.
   DeviceInfo? get current;
@@ -104,10 +137,25 @@ abstract class ScanRepository {
       {bool checkOnly = false});
 
   /// The scanner's answer to a yellow result: let the ticket in or refuse it.
-  /// The decision is queued and uploaded like any other scan.
+  /// Throws [OverrideNotAllowedException] when the server will not take it.
   Future<void> decide(String sessionId, String code, {required bool admit});
 
   Future<ScanStatus> status(String sessionId);
+
+  /// The last entry admitted on this phone for [sessionId], while it can
+  /// still be undone (null otherwise).
+  LastAdmission? lastAdmission(String sessionId);
+
+  /// Undoes the entry the person confirmed: [scanId] is the one of the
+  /// [LastAdmission] shown. When that is no longer the last admitted entry,
+  /// nothing is sent and [UndoRefusedException] (`nothingToUndo`) is thrown.
+  /// Otherwise throws it with the server's reason, or
+  /// [ScanNotConfirmedException] when it got no answer.
+  Future<void> undoLast(String sessionId, String scanId);
+
+  /// Reads the session's counters from the server again (best effort, never
+  /// throws). The status shows whichever is newer: this or a scan answer.
+  Future<void> refreshCounters(String sessionId);
 
   /// Uploads the queued scans now. Does nothing while there is no connection.
   Future<void> syncNow();

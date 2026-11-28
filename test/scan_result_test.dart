@@ -112,6 +112,24 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
     'Unknown code',
     Icons.help_outline,
   ),
+  RefusalReason.exitDisabled: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.exitDisabled),
+    'Exit is not enabled for this session',
+    Icons.logout,
+  ),
+  RefusalReason.notInside: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.notInside),
+    'This ticket has not entered',
+    Icons.login,
+  ),
+  RefusalReason.other: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.other),
+    'Refused by the server',
+    Icons.report_gmailerrorred,
+  ),
 };
 
 void main() {

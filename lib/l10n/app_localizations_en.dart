@@ -571,4 +571,70 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scanCameraRetry => 'Try the camera again';
+
+  @override
+  String get reasonExitDisabled => 'Exit is not enabled for this session';
+
+  @override
+  String get reasonNotInside => 'This ticket has not entered';
+
+  @override
+  String get reasonOther => 'Refused by the server';
+
+  @override
+  String get scanNotConfirmedTitle => 'NOT CONFIRMED';
+
+  @override
+  String get scanNotConfirmedBody =>
+      'No connection. The scan was not confirmed. Scan again.';
+
+  @override
+  String get scanNotConfirmedAgain => 'Scan again';
+
+  @override
+  String get passClosedTitle => 'This pass is closed';
+
+  @override
+  String get passClosedBody =>
+      'Scanning is switched off for this pass. Ask the organizer if you still need access.';
+
+  @override
+  String get passClosedBanner => 'This pass is closed. Scanning is off.';
+
+  @override
+  String undoLast(String label) {
+    return 'Last: $label admitted';
+  }
+
+  @override
+  String get undoButton => 'Undo';
+
+  @override
+  String get undoConfirmTitle => 'Undo this entry?';
+
+  @override
+  String undoConfirmBody(String label) {
+    return '$label will be marked as not entered.';
+  }
+
+  @override
+  String get undoConfirmYes => 'Undo entry';
+
+  @override
+  String get undoDone => 'Entry undone.';
+
+  @override
+  String get undoTooLate => 'Too late to undo this entry.';
+
+  @override
+  String get undoNotYours => 'This entry was made by another scanner.';
+
+  @override
+  String get undoNothing => 'Nothing to undo.';
+
+  @override
+  String get undoOther => 'Could not undo this entry.';
+
+  @override
+  String get overrideNotAllowed => 'This device may not decide on this ticket.';
 }

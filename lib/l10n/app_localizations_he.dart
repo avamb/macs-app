@@ -559,4 +559,69 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get scanCameraRetry => 'נסו שוב את המצלמה';
+
+  @override
+  String get reasonExitDisabled => 'היציאה אינה מופעלת באירוע זה';
+
+  @override
+  String get reasonNotInside => 'הכרטיס הזה לא נכנס';
+
+  @override
+  String get reasonOther => 'השרת דחה את הכרטיס';
+
+  @override
+  String get scanNotConfirmedTitle => 'לא אושר';
+
+  @override
+  String get scanNotConfirmedBody => 'אין חיבור. הסריקה לא אושרה. סרקו שוב.';
+
+  @override
+  String get scanNotConfirmedAgain => 'סרקו שוב';
+
+  @override
+  String get passClosedTitle => 'ההרשאה נסגרה';
+
+  @override
+  String get passClosedBody =>
+      'הסריקה כבויה עבור הרשאה זו. אם עדיין נדרשת לכם גישה, פנו למארגן.';
+
+  @override
+  String get passClosedBanner => 'ההרשאה נסגרה. הסריקה כבויה.';
+
+  @override
+  String undoLast(String label) {
+    return 'אחרון: $label אושרה כניסה';
+  }
+
+  @override
+  String get undoButton => 'ביטול';
+
+  @override
+  String get undoConfirmTitle => 'לבטל את הכניסה?';
+
+  @override
+  String undoConfirmBody(String label) {
+    return 'הכרטיס $label יסומן כלא נכנס.';
+  }
+
+  @override
+  String get undoConfirmYes => 'ביטול כניסה';
+
+  @override
+  String get undoDone => 'הכניסה בוטלה.';
+
+  @override
+  String get undoTooLate => 'מאוחר מדי לבטל כניסה זו.';
+
+  @override
+  String get undoNotYours => 'הכניסה הזו נרשמה על ידי סורק אחר.';
+
+  @override
+  String get undoNothing => 'אין מה לבטל.';
+
+  @override
+  String get undoOther => 'לא ניתן היה לבטל את הכניסה.';
+
+  @override
+  String get overrideNotAllowed => 'המכשיר הזה אינו רשאי להחליט לגבי הכרטיס.';
 }

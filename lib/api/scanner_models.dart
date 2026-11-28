@@ -4,6 +4,9 @@ library;
 import '../domain/models.dart';
 import 'token_store.dart';
 
+/// 403: the pass of this device is closed (appendix B.1).
+const kPassClosed = 'scanner_app.pass_closed';
+
 /// One session object of `/v1/scanner-app/sessions[/{id}]` (appendix B).
 /// Unknown fields are ignored; a missing required one is a [FormatException].
 EventSession parseSession(Object? raw) {
@@ -60,6 +63,9 @@ class ScannerMe {
     required this.kind,
     required this.permissions,
     this.passLabel,
+    this.passClosed = false,
+    this.passClosedAt,
+    this.uploadUntil,
   });
 
   factory ScannerMe.fromJson(Map<String, dynamic> j) {
@@ -75,6 +81,9 @@ class ScannerMe {
       kind: j['kind'] == 'pass' ? 'pass' : 'organizer',
       permissions: [for (final p in (j['permissions'] as List? ?? [])) '$p'],
       passLabel: pass == null ? null : '${pass['label'] ?? ''}',
+      passClosed: pass != null && pass['state'] == 'closed',
+      passClosedAt: _time(pass?['closed_at']),
+      uploadUntil: _time(pass?['upload_until']),
     );
   }
 
@@ -87,6 +96,11 @@ class ScannerMe {
   final String kind;
   final List<String> permissions;
   final String? passLabel;
+
+  /// `pass.state` is `closed` (spec 69, B.1): scanning is off.
+  final bool passClosed;
+  final DateTime? passClosedAt;
+  final DateTime? uploadUntil;
 
   bool get isPass => kind == 'pass';
 
@@ -103,6 +117,174 @@ class ScannerMe {
       role: isPass ? DeviceRole.controller : DeviceRole.organizer,
       guestListAllowed: false,
       canSeeGuestNames: !isPass,
+      passClosed: passClosed,
+    );
+  }
+}
+
+DateTime? _time(Object? v) => v is String ? DateTime.tryParse(v) : null;
+
+String? _text(Object? v) =>
+    v is String && v.trim().isNotEmpty ? v.trim() : null;
+
+int? _int(Object? v) => v is num ? v.toInt() : null;
+
+/// The counters of the ticket's session after a scan (appendix B.3).
+class ScanCounters {
+  const ScanCounters(this.sessionId, this.total, this.entered);
+  final String sessionId;
+  final int total;
+  final int entered;
+}
+
+/// One entry of `results` of `POST /v1/scanner-app/scans` (appendix B.3).
+/// Unknown fields are ignored; the shape is only checked where the app must
+/// not guess (the verdict).
+class ScanAnswer {
+  const ScanAnswer({
+    required this.scanId,
+    required this.admitted,
+    this.reason,
+    this.marked = false,
+    this.replayed = false,
+    this.conflict = false,
+    this.ticket,
+    this.firstEntry,
+    this.allowedGates = const [],
+    this.opensAt,
+    this.counters,
+    this.serverTime,
+  });
+
+  final String scanId;
+  final bool admitted;
+
+  /// The server's `reason` string as sent (null when none).
+  final String? reason;
+  final bool marked;
+  final bool replayed;
+  final bool conflict;
+  final Map<String, dynamic>? ticket;
+  final Map<String, dynamic>? firstEntry;
+  final List<String> allowedGates;
+  final DateTime? opensAt;
+  final ScanCounters? counters;
+  final DateTime? serverTime;
+
+  /// Takes the result for [scanId] out of a 200 body. A [FormatException]
+  /// when there is no entry for that id (never the first one), or when the
+  /// verdict is neither `admitted` nor `refused`: such an answer must show
+  /// neither green nor red.
+  factory ScanAnswer.fromBody(Map<String, dynamic> body, String scanId) {
+    final list = body['results'];
+    if (list is! List || list.isEmpty) {
+      throw const FormatException('"results" is missing or empty');
+    }
+    Map<String, dynamic>? pick;
+    for (final r in list) {
+      if (r is Map && r['scan_id'] == scanId) {
+        pick = r.cast<String, dynamic>();
+        break;
+      }
+    }
+    // No entry for the sent scan_id: this is not an answer to our question.
+    if (pick == null) throw const FormatException('no result for this scan_id');
+    final verdict = pick['verdict'];
+    if (verdict != 'admitted' && verdict != 'refused') {
+      throw const FormatException('unknown verdict');
+    }
+    final c = pick['counters'];
+    ScanCounters? counters;
+    if (c is Map) {
+      final sid = _text(c['session_id']);
+      final total = _int(c['tickets_total']);
+      final entered = _int(c['entered']);
+      if (sid != null && total != null && entered != null) {
+        counters = ScanCounters(sid, total, entered);
+      }
+    }
+    final t = pick['ticket'];
+    final fe = pick['first_entry'];
+    final gates = pick['allowed_gates'];
+    return ScanAnswer(
+      scanId: scanId,
+      admitted: verdict == 'admitted',
+      reason: _text(pick['reason']),
+      marked: pick['marked'] == true,
+      replayed: pick['replayed'] == true,
+      conflict: pick['conflict'] == true,
+      ticket: t is Map ? t.cast<String, dynamic>() : null,
+      firstEntry: fe is Map ? fe.cast<String, dynamic>() : null,
+      allowedGates: [
+        if (gates is List)
+          for (final g in gates)
+            if (_text(g) != null) _text(g)!,
+      ],
+      opensAt: _time(pick['opens_at']),
+      counters: counters,
+      serverTime: _time(body['server_time']),
+    );
+  }
+
+  /// The ticket number shown on the screen, when the card has one.
+  String? get ticketNumber => _text(ticket?['number']);
+
+  /// The reasons of appendix B.3 as the screens know them. A reason this app
+  /// does not know is [RefusalReason.other].
+  static RefusalReason reasonOf(String? reason) => switch (reason) {
+        'not_found' => RefusalReason.unknown,
+        'already_used' => RefusalReason.alreadyUsed,
+        'refunded' => RefusalReason.refunded,
+        'cancelled' => RefusalReason.cancelled,
+        'wrong_gate' => RefusalReason.wrongGate,
+        'doors_not_open' => RefusalReason.gateNotOpen,
+        'sample' => RefusalReason.sample,
+        'exit_disabled' => RefusalReason.exitDisabled,
+        'not_inside' => RefusalReason.notInside,
+        _ => RefusalReason.other,
+      };
+
+  /// What the scan screen shows. [code] is the scanned string.
+  ScanResult toResult({required String code}) {
+    final t = ticket;
+    Guest? guest;
+    int? n;
+    int? m;
+    if (t != null) {
+      guest = Guest(
+        ticketId: _text(t['ticket_id']) ?? '',
+        code: code,
+        orderNo: '${t['order_number'] ?? ''}',
+        // Only an organizer's device (or a pass that may) gets a name.
+        name: _text(t['holder_name']) ?? '',
+        category: _text(t['category']) ?? '',
+        seat: _text(t['seat']),
+        vip: t['vip'] == true,
+        message: _text(t['message']),
+      );
+      final pos = t['order_position'];
+      if (pos is Map) {
+        n = _int(pos['index']);
+        m = _int(pos['total']);
+      }
+    }
+    final fe = firstEntry;
+    return ScanResult(
+      verdict: admitted ? ScanVerdict.admitted : ScanVerdict.refused,
+      reason: admitted ? null : reasonOf(reason),
+      guest: guest,
+      code: code,
+      enteredAt: _time(fe?['at']),
+      enteredGate: _text(fe?['gate']),
+      enteredBy: _text(fe?['controller_name']),
+      gate: allowedGates.isEmpty ? null : allowedGates.join(', '),
+      opensAt: opensAt,
+      ticketInOrder: n,
+      ticketsInOrder: m,
+      scanId: scanId,
+      ticketNumber: ticketNumber,
+      replayed: replayed,
+      conflict: conflict,
     );
   }
 }

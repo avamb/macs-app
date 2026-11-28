@@ -68,6 +68,18 @@ class _FailingScan implements ScanRepository {
 
   @override
   Future<ScanStatus> status(String sessionId) => inner.status(sessionId);
+
+  @override
+  LastAdmission? lastAdmission(String sessionId) =>
+      inner.lastAdmission(sessionId);
+
+  @override
+  Future<void> undoLast(String sessionId, String scanId) =>
+      inner.undoLast(sessionId, scanId);
+
+  @override
+  Future<void> refreshCounters(String sessionId) =>
+      inner.refreshCounters(sessionId);
 }
 
 const _loadErrorText = 'Could not load. Check the connection and try again.';

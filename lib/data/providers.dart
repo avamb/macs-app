@@ -63,16 +63,33 @@ final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
 final sessionsCacheStoreProvider = Provider<SessionsCacheStore>((ref) =>
     kIsWeb ? MemorySessionsCacheStore() : SecureSessionsCacheStore());
 
+/// The phone-to-server clock offset, shared by the sessions list and scans.
+final serverClockProvider = Provider<ServerClock>((ref) => ServerClock());
+
+/// A route answered 403 `scanner_app.pass_closed`: the device re-reads `me`
+/// and the screens switch to the closed-pass state.
+Future<void> _passClosed(Ref ref, String? orgId) async {
+  final d = ref.read(deviceRepositoryProvider);
+  if (d is ApiDeviceRepository) await d.passClosedSeen(orgId);
+}
+
 final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) {
   if (_demo(ref)) return MemorySessionsRepository(ref.watch(memoryStoreProvider));
   final repo = ApiSessionsRepository(
-      ref.watch(apiClientProvider), ref.watch(sessionsCacheStoreProvider));
+      ref.watch(apiClientProvider), ref.watch(sessionsCacheStoreProvider),
+      clock: ref.watch(serverClockProvider),
+      onPassClosed: (org) => _passClosed(ref, org));
   ref.onDispose(repo.dispose);
   return repo;
 });
-final scanRepositoryProvider = Provider<ScanRepository>((ref) => _demo(ref)
-    ? MemoryScanRepository(ref.watch(memoryStoreProvider))
-    : UnavailableScanRepository());
+final scanRepositoryProvider = Provider<ScanRepository>((ref) {
+  if (_demo(ref)) return MemoryScanRepository(ref.watch(memoryStoreProvider));
+  final repo = ApiScanRepository(ref.watch(apiClientProvider),
+      clock: ref.watch(serverClockProvider),
+      onPassClosed: (org) => _passClosed(ref, org));
+  ref.onDispose(repo.dispose);
+  return repo;
+});
 final guestsRepositoryProvider = Provider<GuestsRepository>((ref) => _demo(ref)
     ? MemoryGuestsRepository(ref.watch(memoryStoreProvider))
     : UnavailableGuestsRepository());
@@ -202,6 +219,13 @@ class DeviceController extends Notifier<DeviceInfo?> {
         await ref.read(deviceRepositoryProvider).selectOrganization(id);
     if (info != null) ref.read(revokedNoticeProvider.notifier).set(null);
     state = info;
+  }
+
+  /// A route said the pass is closed and the screen in front must stop at
+  /// once; the next re-read of `me` sets the state straight again.
+  void markPassClosed() {
+    final d = state;
+    if (d != null && !d.passClosed) state = d.copyWith(passClosed: true);
   }
 
   /// The person disconnects the phone: no "revoked" sentence afterwards.

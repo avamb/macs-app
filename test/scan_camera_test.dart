@@ -44,6 +44,12 @@ class RecordingScan implements ScanRepository {
       entered: 0, total: 1, connection: LinkState.online, unsynced: 0);
   @override
   Future<void> syncNow() async {}
+  @override
+  LastAdmission? lastAdmission(String sessionId) => null;
+  @override
+  Future<void> undoLast(String sessionId, String scanId) async {}
+  @override
+  Future<void> refreshCounters(String sessionId) async {}
   List<String> get codes => [for (final s in submits) s.code];
 }
 

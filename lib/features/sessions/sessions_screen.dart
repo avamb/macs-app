@@ -76,6 +76,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final l = AppLocalizations.of(context);
     final snapshot = ref.watch(sessionsSnapshotProvider);
     final now = ref.watch(clockProvider)();
+    final passClosed = ref.watch(deviceProvider)?.passClosed ?? false;
     // Nothing of the previous organization stays: not even its search text.
     ref.listen(currentOrganizationProvider.select((o) => o?.id), (prev, next) {
       if (prev != next && _query.isNotEmpty) {
@@ -97,6 +98,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
         ),
         body: Column(
           children: [
+            if (passClosed) const _PassClosedBanner(),
             Padding(
               padding: const EdgeInsets.all(12),
               child: TextField(
@@ -152,6 +154,36 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The pass of this device is closed: sessions can be read, not scanned.
+class _PassClosedBanner extends StatelessWidget {
+  const _PassClosedBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const ValueKey('pass-closed-banner'),
+      width: double.infinity,
+      color: scheme.errorContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline, color: scheme.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              l.passClosedBanner,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: scheme.onErrorContainer, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
       ),
     );
   }

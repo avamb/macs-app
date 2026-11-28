@@ -11,6 +11,7 @@ class DeviceInfo {
     required this.role,
     this.guestListAllowed = false,
     bool? canSeeGuestNames,
+    this.passClosed = false,
   }) : canSeeGuestNames = canSeeGuestNames ?? (role == DeviceRole.organizer);
 
   final String name;
@@ -22,6 +23,18 @@ class DeviceInfo {
   /// May the guest's name be shown on a scan result. The organizer: always;
   /// a controller: only when the pass allows it (false by default).
   final bool canSeeGuestNames;
+
+  /// The pass of this device ended or was switched off (spec 69, B.1):
+  /// scanning is off, the phone only uploads what it already holds.
+  final bool passClosed;
+
+  DeviceInfo copyWith({bool? passClosed}) => DeviceInfo(
+        name: name,
+        role: role,
+        guestListAllowed: guestListAllowed,
+        canSeeGuestNames: canSeeGuestNames,
+        passClosed: passClosed ?? this.passClosed,
+      );
 
   bool get isOrganizer => role == DeviceRole.organizer;
   bool get canSeeControllers => isOrganizer;
@@ -127,6 +140,21 @@ class Guest {
 
   bool get isActive => status == GuestStatus.valid;
 
+  /// The same guest as if nobody had entered (an entry was undone).
+  Guest notEntered() => Guest(
+        ticketId: ticketId,
+        code: code,
+        orderNo: orderNo,
+        name: name,
+        category: category,
+        seat: seat,
+        vip: vip,
+        status: status,
+        allowedGate: allowedGate,
+        opensAt: opensAt,
+        message: message,
+      );
+
   Guest copyWith({
     bool? entered,
     DateTime? enteredAt,
@@ -164,7 +192,18 @@ enum RefusalReason {
   wrongGate,
   gateNotOpen,
   sample,
+
+  /// The code is not known here (server: `not_found`).
   unknown,
+
+  /// `exit` on a session without an exit mode.
+  exitDisabled,
+
+  /// `exit` of a ticket that never entered.
+  notInside,
+
+  /// A reason this app does not know: a generic refusal, never a crash.
+  other,
 }
 
 class ScanResult {
@@ -180,9 +219,25 @@ class ScanResult {
     this.opensAt,
     this.ticketInOrder,
     this.ticketsInOrder,
+    this.scanId,
+    this.ticketNumber,
+    this.replayed = false,
+    this.conflict = false,
   });
 
   final ScanVerdict verdict;
+
+  /// The id this scan has on the server (null in demo data).
+  final String? scanId;
+
+  /// The number printed on the ticket, for the "Last: ..." strip.
+  final String? ticketNumber;
+
+  /// The server had already stored this scan and gave its first verdict.
+  final bool replayed;
+
+  /// The pass was not the first one in time (facts from the queue).
+  final bool conflict;
 
   /// Set when [verdict] is [ScanVerdict.refused].
   final RefusalReason? reason;
@@ -210,6 +265,21 @@ class ScanResult {
 
   /// A note for the scanner from the ticket or the order.
   String? get message => guest?.message;
+}
+
+/// The last entry admitted on this phone, which can still be undone.
+class LastAdmission {
+  const LastAdmission({required this.label, required this.at, this.scanId = ''});
+
+  /// Ticket number, or the scanned code when the server sent none.
+  final String label;
+  final DateTime at;
+
+  /// The scan this entry came from; "Undo" names exactly this one.
+  final String scanId;
+
+  /// How long the strip offers "Undo".
+  static const window = Duration(minutes: 15);
 }
 
 enum LinkState { online, offline, syncing }

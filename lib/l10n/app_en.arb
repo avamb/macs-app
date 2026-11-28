@@ -346,5 +346,39 @@
   "scanCameraDenied": "Camera access was refused. Allow it in the phone settings, or enter codes by hand.",
   "scanCameraFailed": "The camera could not start. You can still enter codes by hand.",
   "scanOpenSettings": "Open settings",
-  "scanCameraRetry": "Try the camera again"
+  "scanCameraRetry": "Try the camera again",
+  "reasonExitDisabled": "Exit is not enabled for this session",
+  "reasonNotInside": "This ticket has not entered",
+  "reasonOther": "Refused by the server",
+  "scanNotConfirmedTitle": "NOT CONFIRMED",
+  "scanNotConfirmedBody": "No connection. The scan was not confirmed. Scan again.",
+  "scanNotConfirmedAgain": "Scan again",
+  "passClosedTitle": "This pass is closed",
+  "passClosedBody": "Scanning is switched off for this pass. Ask the organizer if you still need access.",
+  "passClosedBanner": "This pass is closed. Scanning is off.",
+  "undoLast": "Last: {label} admitted",
+  "@undoLast": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "undoButton": "Undo",
+  "undoConfirmTitle": "Undo this entry?",
+  "undoConfirmBody": "{label} will be marked as not entered.",
+  "@undoConfirmBody": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "undoConfirmYes": "Undo entry",
+  "undoDone": "Entry undone.",
+  "undoTooLate": "Too late to undo this entry.",
+  "undoNotYours": "This entry was made by another scanner.",
+  "undoNothing": "Nothing to undo.",
+  "undoOther": "Could not undo this entry.",
+  "overrideNotAllowed": "This device may not decide on this ticket."
 }

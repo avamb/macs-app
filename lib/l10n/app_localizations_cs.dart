@@ -574,4 +574,71 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get scanCameraRetry => 'Zkusit kameru znovu';
+
+  @override
+  String get reasonExitDisabled => 'Východ není pro toto představení zapnutý';
+
+  @override
+  String get reasonNotInside => 'Tato vstupenka dosud nevstoupila';
+
+  @override
+  String get reasonOther => 'Server vstup odmítl';
+
+  @override
+  String get scanNotConfirmedTitle => 'NEPOTVRZENO';
+
+  @override
+  String get scanNotConfirmedBody =>
+      'Žádné připojení. Sken nebyl potvrzen. Naskenujte znovu.';
+
+  @override
+  String get scanNotConfirmedAgain => 'Skenovat znovu';
+
+  @override
+  String get passClosedTitle => 'Propustka je uzavřena';
+
+  @override
+  String get passClosedBody =>
+      'Skenování je pro tuto propustku vypnuté. Pokud přístup stále potřebujete, obraťte se na pořadatele.';
+
+  @override
+  String get passClosedBanner => 'Propustka je uzavřena. Skenování je vypnuté.';
+
+  @override
+  String undoLast(String label) {
+    return 'Poslední: $label, vstup povolen';
+  }
+
+  @override
+  String get undoButton => 'Vrátit';
+
+  @override
+  String get undoConfirmTitle => 'Vrátit tento vstup?';
+
+  @override
+  String undoConfirmBody(String label) {
+    return 'Vstupenka $label bude označena jako nevstoupivší.';
+  }
+
+  @override
+  String get undoConfirmYes => 'Vrátit vstup';
+
+  @override
+  String get undoDone => 'Vstup vrácen.';
+
+  @override
+  String get undoTooLate => 'Je příliš pozdě vrátit tento vstup.';
+
+  @override
+  String get undoNotYours => 'Tento vstup zaznamenal jiný skener.';
+
+  @override
+  String get undoNothing => 'Není co vracet.';
+
+  @override
+  String get undoOther => 'Vstup se nepodařilo vrátit.';
+
+  @override
+  String get overrideNotAllowed =>
+      'Toto zařízení nemůže o této vstupence rozhodovat.';
 }

@@ -72,6 +72,9 @@ class MemoryStore {
   DateTime? offlineSince;
   final List<({String code, DateTime at, bool admit})> queue = [];
 
+  /// The last entry admitted on this phone (for "Undo").
+  ({String sessionId, String ticketId, String label, DateTime at})? lastEntry;
+
   void setOffline(bool value) {
     if (value == offline) return;
     offline = value;
@@ -371,6 +374,12 @@ class MemoryScanRepository implements ScanRepository {
       enteredBy: _store.device?.name,
     );
     _store.replaceGuest(sessionId, updated);
+    _store.lastEntry = (
+      sessionId: sessionId,
+      ticketId: hit.ticketId,
+      label: code,
+      at: now,
+    );
     _store.addRecent(
       sessionId,
       RecentScan(
@@ -408,6 +417,38 @@ class MemoryScanRepository implements ScanRepository {
   @override
   Future<void> syncNow() async {
     if (!_store.offline) _store.queue.clear();
+  }
+
+  @override
+  LastAdmission? lastAdmission(String sessionId) {
+    final e = _store.lastEntry;
+    if (e == null || e.sessionId != sessionId) return null;
+    if (_store.now().difference(e.at) >= LastAdmission.window) return null;
+    return LastAdmission(label: e.label, at: e.at, scanId: e.ticketId);
+  }
+
+  @override
+  Future<void> refreshCounters(String sessionId) async {}
+
+  @override
+  Future<void> undoLast(String sessionId, String scanId) async {
+    final e = _store.lastEntry;
+    if (e == null || e.sessionId != sessionId || e.ticketId != scanId) {
+      throw const UndoRefusedException(UndoRefusal.nothingToUndo);
+    }
+    if (_store.now().difference(e.at) >= LastAdmission.window &&
+        !(_store.device?.isOrganizer ?? false)) {
+      throw const UndoRefusedException(UndoRefusal.tooLate);
+    }
+    for (final g in _store.guests(sessionId)) {
+      if (g.ticketId == e.ticketId && g.entered) {
+        _store.replaceGuest(sessionId, g.notEntered());
+        _store.lastEntry = null;
+        return;
+      }
+    }
+    _store.lastEntry = null;
+    throw const UndoRefusedException(UndoRefusal.nothingToUndo);
   }
 
   @override

@@ -84,6 +84,9 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.gateNotOpen => Icons.schedule,
         RefusalReason.sample => Icons.description_outlined,
         RefusalReason.unknown => Icons.help_outline,
+        RefusalReason.exitDisabled => Icons.logout,
+        RefusalReason.notInside => Icons.login,
+        RefusalReason.other => Icons.report_gmailerrorred,
       };
 
   static String reasonFor(
@@ -101,6 +104,9 @@ class ScanResultView extends StatefulWidget {
             formatTime(context, venueWall(r.opensAt!, venueTimezone))),
         RefusalReason.sample => l.reasonSample,
         RefusalReason.unknown => l.reasonUnknown,
+        RefusalReason.exitDisabled => l.reasonExitDisabled,
+        RefusalReason.notInside => l.reasonNotInside,
+        RefusalReason.other => l.reasonOther,
       };
 
   @override
@@ -157,7 +163,8 @@ class _ScanResultViewState extends State<ScanResultView> {
       word,
       if (reason != null) reason,
       if (decision) l.decisionHint,
-      if (guest != null && widget.canSeeGuestName) guest.name,
+      if (guest != null && widget.canSeeGuestName && guest.name.isNotEmpty)
+        guest.name,
       if (result.isVip) l.vipBadge,
       if (result.message != null) result.message!,
     ].join('. ');
@@ -258,17 +265,20 @@ class _ScanResultViewState extends State<ScanResultView> {
                 ],
                 if (guest != null) ...[
                   const SizedBox(height: 24),
-                  if (widget.canSeeGuestName) ...[
+                  if (widget.canSeeGuestName && guest.name.isNotEmpty) ...[
                     Text(guest.name,
                         style: text.headlineMedium
                             ?.copyWith(color: fg, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                   ],
-                  Text(
-                    [guest.category, if (guest.seat != null) guest.seat!]
-                        .join(' · '),
-                    style: text.titleLarge?.copyWith(color: fg),
-                  ),
+                  if (guest.category.isNotEmpty || guest.seat != null)
+                    Text(
+                      [
+                        if (guest.category.isNotEmpty) guest.category,
+                        if (guest.seat != null) guest.seat!,
+                      ].join(' · '),
+                      style: text.titleLarge?.copyWith(color: fg),
+                    ),
                 ],
                 if (result.ticketInOrder != null &&
                     result.ticketsInOrder != null) ...[
@@ -354,6 +364,62 @@ class _ScanResultViewState extends State<ScanResultView> {
     return Material(
       color: bg,
       child: closesOnTap ? InkWell(onTap: widget.onDismiss, child: body) : body,
+    );
+  }
+}
+
+/// The scan got no answer: neither green nor red. The person scans again.
+class ScanNotConfirmedView extends StatelessWidget {
+  const ScanNotConfirmedView({super.key, required this.onDismiss});
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: '${l.scanNotConfirmedTitle}. ${l.scanNotConfirmedBody}',
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.cloud_off, size: 96, color: scheme.onSurface),
+                  const SizedBox(height: 16),
+                  Text(
+                    l.scanNotConfirmedTitle,
+                    textAlign: TextAlign.center,
+                    style: text.headlineLarge?.copyWith(
+                        color: scheme.onSurface, fontWeight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l.scanNotConfirmedBody,
+                    textAlign: TextAlign.center,
+                    style: text.titleLarge?.copyWith(color: scheme.onSurface),
+                  ),
+                  const SizedBox(height: 32),
+                  FilledButton.icon(
+                    key: const ValueKey('not-confirmed-dismiss'),
+                    style:
+                        FilledButton.styleFrom(minimumSize: const Size(148, 64)),
+                    onPressed: onDismiss,
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: Text(l.scanNotConfirmedAgain),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

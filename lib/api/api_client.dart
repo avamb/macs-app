@@ -185,6 +185,9 @@ class ApiClient {
     }
     // Do not write over a storage that was never read: try once more first.
     if (!_loaded) await _tryLoad();
+    // A new device identity for an organization already held: nothing
+    // remembered for the old one may serve the new one.
+    if (_state.orgs.containsKey(tokens.orgId)) _notifyErased(tokens.orgId);
     _backoff.remove(tokens.orgId);
     await _commit(TokenState(
         orgs: {..._state.orgs, tokens.orgId: tokens}, selected: tokens.orgId));

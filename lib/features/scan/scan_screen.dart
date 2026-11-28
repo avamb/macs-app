@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/providers.dart';
+import '../../data/repositories.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../scanner/read_filter.dart';
@@ -43,6 +44,28 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   bool _submitting = false;
   bool _deciding = false;
 
+  /// The last request got no answer: "not confirmed - scan again".
+  bool _notConfirmed = false;
+
+  /// The device's pass is closed: follows the device state (`me`, or a route
+  /// that said so with 403), and goes back when the pass is back.
+  bool _deviceClosed = false;
+
+  /// The last entry admitted on this phone, offered for "Undo".
+  LastAdmission? _last;
+  Timer? _lastTimer;
+
+  /// The undo confirmation or request is open: input is ignored meanwhile.
+  bool _undoing = false;
+
+  /// Counters re-read while the screen is visible and the pass open.
+  Timer? _countersTimer;
+
+  /// `me` re-read while the closed state is shown.
+  Timer? _meTimer;
+  static const _countersEvery = Duration(seconds: 30);
+  static const _meEvery = Duration(minutes: 1);
+
   /// A typed code that could not be submitted because a request or a result
   /// was open; offered again instead of being dropped.
   String? _heldManual;
@@ -67,7 +90,27 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     });
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_onKey);
+    _deviceClosed = ref.read(deviceProvider)?.passClosed ?? false;
+    _refreshLast();
     _syncActive();
+  }
+
+  bool get _closed => _deviceClosed;
+
+  /// Reads the repository's last admission and keeps the strip's expiry.
+  void _refreshLast() {
+    _lastTimer?.cancel();
+    _lastTimer = null;
+    final last =
+        ref.read(scanRepositoryProvider).lastAdmission(widget.sessionId);
+    _last = last;
+    if (last == null) return;
+    final left = last.at
+        .add(LastAdmission.window)
+        .difference(ref.read(clockProvider)());
+    _lastTimer = Timer(left > Duration.zero ? left : Duration.zero, () {
+      if (mounted) setState(_refreshLast);
+    });
   }
 
   @override
@@ -81,12 +124,54 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _resumed = state == AppLifecycleState.resumed;
     _syncActive();
+    // Back in the foreground with the closed state shown: ask at once.
+    if (_resumed && _routeCurrent && _closed) unawaited(_rereadMe());
+  }
+
+  /// Timers run only while the screen is visible and the app resumed: the
+  /// counters while the pass is open, `me` while the closed state is shown.
+  void _syncTimers() {
+    final visible = _resumed && _routeCurrent;
+    if (visible && !_closed) {
+      _countersTimer ??=
+          Timer.periodic(_countersEvery, (_) => unawaited(_rereadCounters()));
+    } else {
+      _countersTimer?.cancel();
+      _countersTimer = null;
+    }
+    if (visible && _closed) {
+      _meTimer ??= Timer.periodic(_meEvery, (_) => unawaited(_rereadMe()));
+    } else {
+      _meTimer?.cancel();
+      _meTimer = null;
+    }
+  }
+
+  Future<void> _rereadCounters() async {
+    if (!mounted || _closed || !_resumed || !_routeCurrent) return;
+    try {
+      await ref.read(scanRepositoryProvider).refreshCounters(widget.sessionId);
+    } catch (_) {
+      // best effort
+    }
+    if (!mounted) return;
+    ref.invalidate(scanStatusProvider(widget.sessionId));
+  }
+
+  Future<void> _rereadMe() async {
+    if (!mounted) return;
+    try {
+      await ref.read(deviceRepositoryProvider).refresh();
+    } catch (_) {
+      // the device state stays as it is
+    }
   }
 
   /// The camera runs, and the screen stays awake, only while this route is
   /// the current one and the app is in the foreground.
   void _syncActive() {
-    final want = _resumed && _routeCurrent;
+    _syncTimers();
+    final want = _resumed && _routeCurrent && !_closed;
     if (_active == want) return;
     final first = _active == null;
     _active = want;
@@ -118,12 +203,20 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     HardwareKeyboard.instance.removeHandler(_onKey);
     unawaited(_readsSub?.cancel());
     unawaited(_errorsSub?.cancel());
+    _lastTimer?.cancel();
+    _countersTimer?.cancel();
+    _meTimer?.cancel();
     unawaited(_awake.disable());
     unawaited(_engine.dispose());
     super.dispose();
   }
 
-  bool get _busy => _submitting || _result != null;
+  bool get _busy =>
+      _submitting ||
+      _result != null ||
+      _notConfirmed ||
+      _closed ||
+      _undoing;
 
   void _onRead(CodeRead read) {
     if (_active != true) return;
@@ -179,6 +272,17 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       r = await ref
           .read(scanRepositoryProvider)
           .submit(widget.sessionId, code, checkOnly: checkOnly);
+    } on ScanNotConfirmedException {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _notConfirmed = true;
+      });
+      ref.invalidate(scanStatusProvider(widget.sessionId));
+      return;
+    } on PassClosedException {
+      _onPassClosed(() => _submitting = false);
+      return;
     } catch (_) {
       if (!mounted) return;
       setState(() => _submitting = false);
@@ -191,7 +295,88 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       _submitting = false;
       _result = r;
       _resultCheckOnly = checkOnly;
+      _refreshLast();
     });
+  }
+
+  /// A route said the pass is closed: scanning stops, nothing is erased.
+  void _onPassClosed([void Function()? also]) {
+    if (!mounted) return;
+    setState(() {
+      also?.call();
+      _deviceClosed = true;
+      _result = null;
+    });
+    // The device state is the truth: it closes now and opens again when a
+    // later read of `me` says the pass is back.
+    ref.read(deviceProvider.notifier).markPassClosed();
+    _syncActive();
+  }
+
+  void _message(String text, {Key? key}) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(key: key, content: Text(text)));
+  }
+
+  Future<void> _undo() async {
+    final last = _last;
+    if (last == null || _undoing || _busy) return;
+    final l = AppLocalizations.of(context);
+    // From the tap on: the dialog and the request are "busy" (camera, wedge
+    // and manual input are ignored) and a second tap does nothing.
+    setState(() => _undoing = true);
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const ValueKey('undo-confirm'),
+          title: Text(l.undoConfirmTitle),
+          content: Text(l.undoConfirmBody(last.label)),
+          actions: [
+            TextButton(
+              key: const ValueKey('undo-confirm-cancel'),
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              key: const ValueKey('undo-confirm-yes'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(l.undoConfirmYes),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      String? msg;
+      try {
+        // exactly the entry shown in the strip the person confirmed
+        await ref
+            .read(scanRepositoryProvider)
+            .undoLast(widget.sessionId, last.scanId);
+        msg = l.undoDone;
+      } on UndoRefusedException catch (e) {
+        msg = switch (e.refusal) {
+          UndoRefusal.tooLate => l.undoTooLate,
+          UndoRefusal.notYours => l.undoNotYours,
+          UndoRefusal.nothingToUndo => l.undoNothing,
+          UndoRefusal.other => l.undoOther,
+        };
+      } on PassClosedException {
+        _onPassClosed();
+        return;
+      } catch (_) {
+        // no answer: the strip stays, the person can try again
+        msg = l.undoOther;
+      }
+      if (!mounted) return;
+      ref.invalidate(scanStatusProvider(widget.sessionId));
+      setState(_refreshLast);
+      _message(msg, key: const ValueKey('undo-message'));
+    } finally {
+      _undoing = false;
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _decide(bool admit) async {
@@ -203,6 +388,19 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       await ref
           .read(scanRepositoryProvider)
           .decide(widget.sessionId, code, admit: admit);
+    } on OverrideNotAllowedException {
+      if (!mounted) return;
+      setState(() => _result = null);
+      _message(AppLocalizations.of(context).overrideNotAllowed,
+          key: const ValueKey('override-message'));
+      return;
+    } on ScanNotConfirmedException {
+      if (!mounted) return;
+      setState(() => _notConfirmed = true);
+      return;
+    } on PassClosedException {
+      _onPassClosed();
+      return;
     } catch (_) {
       if (!mounted) return;
       _showFailure();
@@ -293,6 +491,24 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final status = ref.watch(scanStatusProvider(widget.sessionId)).valueOrNull;
     final mode = ref.watch(scanModeProvider);
     final surface = Theme.of(context).colorScheme.surface;
+    ref.listen<bool>(deviceProvider.select((d) => d?.passClosed ?? false),
+        (_, closed) {
+      _deviceClosed = closed;
+      _syncActive();
+    });
+    // The server decides who may see names: outside the demo a name is shown
+    // whenever one came with the result.
+    final demoData = ref.watch(dataSourceProvider) == DataSource.demo;
+    if (_closed) {
+      return Scaffold(
+        appBar: AppBar(title: Text(session?.name ?? l.scanTitle)),
+        body: const _PassClosedView(),
+      );
+    }
+    final now = ref.watch(clockProvider)();
+    final last = _last;
+    final showUndo =
+        last != null && now.difference(last.at) < LastAdmission.window;
 
     // A yellow result must be answered with its buttons: back does not leave.
     final mustDecide =
@@ -352,6 +568,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                           onRetry: () => _cameraCall(_engine.start),
                         ),
                 ),
+                if (showUndo)
+                  Material(
+                    color: surface,
+                    child: _UndoStrip(label: last.label, onUndo: _undo),
+                  ),
                 Material(
                   color: surface,
                   child: SafeArea(
@@ -422,7 +643,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                   result: _result!,
                   onDismiss: () => setState(() => _result = null),
                   onDecide: _decide,
-                  canSeeGuestName: device?.canSeeGuestNames ?? false,
+                  canSeeGuestName:
+                      demoData ? (device?.canSeeGuestNames ?? false) : true,
                   // Only instant mode closes by itself; check only keeps
                   // every result, green included, until the controller taps.
                   autoClose: mode == ScanMode.instant && !_resultCheckOnly,
@@ -430,8 +652,76 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                   venueTimezone: session?.venueTimezone ?? '',
                 ),
               ),
+            if (_notConfirmed)
+              Positioned.fill(
+                child: ScanNotConfirmedView(
+                  key: const ValueKey('scan-not-confirmed'),
+                  onDismiss: () => setState(() => _notConfirmed = false),
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The scanner's pass is closed: nothing can be scanned or typed.
+class _PassClosedView extends StatelessWidget {
+  const _PassClosedView();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    return Center(
+      key: const ValueKey('pass-closed'),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline, size: 96),
+            const SizedBox(height: 16),
+            Text(l.passClosedTitle,
+                textAlign: TextAlign.center,
+                style:
+                    text.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            Text(l.passClosedBody,
+                textAlign: TextAlign.center, style: text.titleMedium),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Last: <ticket> admitted - Undo" for the last entry made on this phone.
+class _UndoStrip extends StatelessWidget {
+  const _UndoStrip({required this.label, required this.onUndo});
+  final String label;
+  final VoidCallback onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Padding(
+      key: const ValueKey('undo-strip'),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(l.undoLast(label),
+                style: Theme.of(context).textTheme.titleMedium),
+          ),
+          TextButton(
+            key: const ValueKey('undo-button'),
+            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
+            onPressed: onUndo,
+            child: Text(l.undoButton),
+          ),
+        ],
       ),
     );
   }

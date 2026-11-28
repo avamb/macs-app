@@ -1070,6 +1070,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Try the camera again'**
   String get scanCameraRetry;
+
+  /// No description provided for @reasonExitDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit is not enabled for this session'**
+  String get reasonExitDisabled;
+
+  /// No description provided for @reasonNotInside.
+  ///
+  /// In en, this message translates to:
+  /// **'This ticket has not entered'**
+  String get reasonNotInside;
+
+  /// No description provided for @reasonOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Refused by the server'**
+  String get reasonOther;
+
+  /// No description provided for @scanNotConfirmedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'NOT CONFIRMED'**
+  String get scanNotConfirmedTitle;
+
+  /// No description provided for @scanNotConfirmedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. The scan was not confirmed. Scan again.'**
+  String get scanNotConfirmedBody;
+
+  /// No description provided for @scanNotConfirmedAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan again'**
+  String get scanNotConfirmedAgain;
+
+  /// No description provided for @passClosedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This pass is closed'**
+  String get passClosedTitle;
+
+  /// No description provided for @passClosedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning is switched off for this pass. Ask the organizer if you still need access.'**
+  String get passClosedBody;
+
+  /// No description provided for @passClosedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'This pass is closed. Scanning is off.'**
+  String get passClosedBanner;
+
+  /// No description provided for @undoLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Last: {label} admitted'**
+  String undoLast(String label);
+
+  /// No description provided for @undoButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undoButton;
+
+  /// No description provided for @undoConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo this entry?'**
+  String get undoConfirmTitle;
+
+  /// No description provided for @undoConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} will be marked as not entered.'**
+  String undoConfirmBody(String label);
+
+  /// No description provided for @undoConfirmYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo entry'**
+  String get undoConfirmYes;
+
+  /// No description provided for @undoDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry undone.'**
+  String get undoDone;
+
+  /// No description provided for @undoTooLate.
+  ///
+  /// In en, this message translates to:
+  /// **'Too late to undo this entry.'**
+  String get undoTooLate;
+
+  /// No description provided for @undoNotYours.
+  ///
+  /// In en, this message translates to:
+  /// **'This entry was made by another scanner.'**
+  String get undoNotYours;
+
+  /// No description provided for @undoNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to undo.'**
+  String get undoNothing;
+
+  /// No description provided for @undoOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not undo this entry.'**
+  String get undoOther;
+
+  /// No description provided for @overrideNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This device may not decide on this ticket.'**
+  String get overrideNotAllowed;
 }
 
 class _AppLocalizationsDelegate

@@ -576,4 +576,71 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get scanCameraRetry => 'Запустить камеру снова';
+
+  @override
+  String get reasonExitDisabled => 'Выход для этого сеанса не включён';
+
+  @override
+  String get reasonNotInside => 'Этот билет не входил';
+
+  @override
+  String get reasonOther => 'Сервер отказал во входе';
+
+  @override
+  String get scanNotConfirmedTitle => 'НЕ ПОДТВЕРЖДЕНО';
+
+  @override
+  String get scanNotConfirmedBody =>
+      'Нет связи. Скан не подтверждён. Отсканируйте ещё раз.';
+
+  @override
+  String get scanNotConfirmedAgain => 'Сканировать снова';
+
+  @override
+  String get passClosedTitle => 'Пропуск закрыт';
+
+  @override
+  String get passClosedBody =>
+      'Сканирование для этого пропуска выключено. Если доступ ещё нужен, обратитесь к организатору.';
+
+  @override
+  String get passClosedBanner => 'Пропуск закрыт. Сканирование выключено.';
+
+  @override
+  String undoLast(String label) {
+    return 'Последний: $label, вход разрешён';
+  }
+
+  @override
+  String get undoButton => 'Отменить';
+
+  @override
+  String get undoConfirmTitle => 'Отменить этот вход?';
+
+  @override
+  String undoConfirmBody(String label) {
+    return 'Билет $label будет отмечен как не вошедший.';
+  }
+
+  @override
+  String get undoConfirmYes => 'Отменить вход';
+
+  @override
+  String get undoDone => 'Вход отменён.';
+
+  @override
+  String get undoTooLate => 'Слишком поздно отменять этот вход.';
+
+  @override
+  String get undoNotYours => 'Этот вход отметил другой сканер.';
+
+  @override
+  String get undoNothing => 'Отменять нечего.';
+
+  @override
+  String get undoOther => 'Не удалось отменить вход.';
+
+  @override
+  String get overrideNotAllowed =>
+      'Это устройство не может решать по этому билету.';
 }

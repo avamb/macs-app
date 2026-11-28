@@ -575,4 +575,72 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get scanCameraRetry => 'Probar la cámara otra vez';
+
+  @override
+  String get reasonExitDisabled => 'La salida no está activada en esta sesión';
+
+  @override
+  String get reasonNotInside => 'Esta entrada no ha entrado';
+
+  @override
+  String get reasonOther => 'Rechazada por el servidor';
+
+  @override
+  String get scanNotConfirmedTitle => 'NO CONFIRMADO';
+
+  @override
+  String get scanNotConfirmedBody =>
+      'Sin conexión. El escaneo no se confirmó. Escanea de nuevo.';
+
+  @override
+  String get scanNotConfirmedAgain => 'Escanear de nuevo';
+
+  @override
+  String get passClosedTitle => 'Este pase está cerrado';
+
+  @override
+  String get passClosedBody =>
+      'El escaneo está desactivado para este pase. Si aún necesitas acceso, consulta al organizador.';
+
+  @override
+  String get passClosedBanner =>
+      'Este pase está cerrado. El escaneo está desactivado.';
+
+  @override
+  String undoLast(String label) {
+    return 'Última: $label admitida';
+  }
+
+  @override
+  String get undoButton => 'Deshacer';
+
+  @override
+  String get undoConfirmTitle => '¿Deshacer esta entrada?';
+
+  @override
+  String undoConfirmBody(String label) {
+    return 'La entrada $label se marcará como no ingresada.';
+  }
+
+  @override
+  String get undoConfirmYes => 'Deshacer entrada';
+
+  @override
+  String get undoDone => 'Entrada deshecha.';
+
+  @override
+  String get undoTooLate => 'Es demasiado tarde para deshacer esta entrada.';
+
+  @override
+  String get undoNotYours => 'Esta entrada la registró otro escáner.';
+
+  @override
+  String get undoNothing => 'No hay nada que deshacer.';
+
+  @override
+  String get undoOther => 'No se pudo deshacer la entrada.';
+
+  @override
+  String get overrideNotAllowed =>
+      'Este dispositivo no puede decidir sobre esta entrada.';
 }
