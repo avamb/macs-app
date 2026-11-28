@@ -195,6 +195,17 @@
   "scanManualTitle": "Введите код или номер билета",
   "scanManualField": "Код или номер билета",
   "scanManualSubmit": "Проверить",
+  "orgSwitcherTitle": "Организации",
+  "orgConnectAnother": "Подключить другую организацию",
+  "scanManualBusy": "Сейчас обрабатывается другой скан, поэтому код {code} не отправлен. Он сохранён.",
+  "@scanManualBusy": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "scanManualBusyAgain": "Ввести снова",
   "scanTorch": "Фонарик",
   "scanCameraErrorTitle": "Камера недоступна",
   "scanCameraDenied": "Доступ к камере отклонён. Разрешите его в настройках телефона или вводите коды вручную.",

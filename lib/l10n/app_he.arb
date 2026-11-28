@@ -195,6 +195,17 @@
   "scanManualTitle": "הזינו קוד או מספר כרטיס",
   "scanManualField": "קוד או מספר כרטיס",
   "scanManualSubmit": "בדיקה",
+  "orgSwitcherTitle": "ארגונים",
+  "orgConnectAnother": "חיבור ארגון נוסף",
+  "scanManualBusy": "סריקה אחרת מתעבדת כרגע, ולכן הקוד {code} לא נשלח. הוא נשמר.",
+  "@scanManualBusy": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "scanManualBusyAgain": "להזין שוב",
   "scanTorch": "פנס",
   "scanCameraErrorTitle": "המצלמה אינה זמינה",
   "scanCameraDenied": "הגישה למצלמה נדחתה. אשרו אותה בהגדרות הטלפון או הזינו קודים ידנית.",

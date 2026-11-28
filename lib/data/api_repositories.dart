@@ -59,8 +59,17 @@ class ApiDeviceRepository implements DeviceRepository {
   @override
   List<PairedOrganization> get pairedOrganizations => [
         for (final o in _client.pairedOrganizations)
-          PairedOrganization(o.id, o.name)
+          PairedOrganization(o.id, o.name,
+              passLabel: _passLabelOf(o.id),
+              selected: _client.state.selected == o.id)
       ];
+
+  String? _passLabelOf(String orgId) {
+    final me = _client.state.orgs[orgId]?.me;
+    if (me == null) return null;
+    final label = ScannerMe.fromJson(me).passLabel?.trim();
+    return label == null || label.isEmpty ? null : label;
+  }
 
   @override
   Future<DeviceInfo?> selectOrganization(String id) async {

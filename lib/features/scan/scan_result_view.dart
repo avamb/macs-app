@@ -7,6 +7,7 @@ import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
+import '../../util/venue_time.dart';
 
 /// Full-screen verdict. Colour is never the only signal: every verdict and
 /// every refusal reason also has its own icon and its own words.
@@ -22,6 +23,7 @@ class ScanResultView extends StatefulWidget {
     this.canSeeGuestName = false,
     this.autoClose = true,
     this.checkOnly = false,
+    this.venueTimezone = '',
   });
 
   final ScanResult result;
@@ -41,6 +43,10 @@ class ScanResultView extends StatefulWidget {
   /// "Check only" mode: nothing was marked as entered. Every result says so,
   /// and a yellow one has no decision buttons (there is nothing to store).
   final bool checkOnly;
+
+  /// IANA zone of the session's venue; times are shown in it. Empty means
+  /// the phone's own zone.
+  final String venueTimezone;
 
   static const autoCloseDelay = Duration(milliseconds: 2500);
 
@@ -81,7 +87,8 @@ class ScanResultView extends StatefulWidget {
       };
 
   static String reasonFor(
-          BuildContext context, AppLocalizations l, ScanResult r) =>
+          BuildContext context, AppLocalizations l, ScanResult r,
+          {String venueTimezone = ''}) =>
       switch (r.reason!) {
         RefusalReason.alreadyUsed => l.reasonUsed,
         RefusalReason.refunded => l.reasonRefunded,
@@ -90,7 +97,8 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.wrongGate => l.reasonWrongGate(r.gate ?? ''),
         RefusalReason.gateNotOpen => r.opensAt == null
             ? l.reasonGateNotOpenNoTime
-            : l.reasonGateNotOpen(formatTime(context, r.opensAt!)),
+            : l.reasonGateNotOpen(
+            formatTime(context, venueWall(r.opensAt!, venueTimezone))),
         RefusalReason.sample => l.reasonSample,
         RefusalReason.unknown => l.reasonUnknown,
       };
@@ -137,7 +145,8 @@ class _ScanResultViewState extends State<ScanResultView> {
         ScanResultView.wordFor(l, result.verdict, checkOnly: checkOnly);
     final reason = result.reason == null
         ? null
-        : ScanResultView.reasonFor(context, l, result);
+        : ScanResultView.reasonFor(context, l, result,
+            venueTimezone: widget.venueTimezone);
     final guest = result.guest;
     final text = Theme.of(context).textTheme;
     final decision = result.verdict == ScanVerdict.needsDecision && !checkOnly;
@@ -235,7 +244,9 @@ class _ScanResultViewState extends State<ScanResultView> {
                 if (result.enteredAt != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    l.enteredAt(formatTime(context, result.enteredAt!)),
+                    l.enteredAt(formatTime(
+                        context,
+                        venueWall(result.enteredAt!, widget.venueTimezone))),
                     style: text.titleLarge?.copyWith(color: fg),
                   ),
                   if (result.enteredGate != null)

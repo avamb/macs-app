@@ -539,6 +539,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanManualSubmit => 'Check';
 
   @override
+  String get orgSwitcherTitle => 'Organizations';
+
+  @override
+  String get orgConnectAnother => 'Connect another organization';
+
+  @override
+  String scanManualBusy(String code) {
+    return 'Another scan is being processed, so the code $code was not sent. It is kept.';
+  }
+
+  @override
+  String get scanManualBusyAgain => 'Enter again';
+
+  @override
   String get scanTorch => 'Torch';
 
   @override

@@ -10,6 +10,7 @@ import '../../l10n/app_localizations.dart';
 import '../../util/format.dart';
 import '../../util/venue_time.dart';
 import '../common/error_view.dart';
+import '../common/organization_switcher.dart';
 
 /// How often the list is asked for again while the screen is in front.
 const kSessionsRefreshEvery = Duration(minutes: 1);
@@ -23,6 +24,7 @@ class SessionsScreen extends ConsumerStatefulWidget {
 
 class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   String _query = '';
+  final _search = TextEditingController();
   Timer? _timer;
   late final AppLifecycleListener _lifecycle;
   bool _resumed = true;
@@ -55,6 +57,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _search.dispose();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -73,12 +76,19 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final l = AppLocalizations.of(context);
     final snapshot = ref.watch(sessionsSnapshotProvider);
     final now = ref.watch(clockProvider)();
+    // Nothing of the previous organization stays: not even its search text.
+    ref.listen(currentOrganizationProvider.select((o) => o?.id), (prev, next) {
+      if (prev != next && _query.isNotEmpty) {
+        _search.clear();
+        setState(() => _query = '');
+      }
+    });
 
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(l.sessionsTitle),
+          title: OrganizationTitle(fallback: l.sessionsTitle),
           bottom: TabBar(tabs: [
             Tab(text: l.tabToday),
             Tab(text: l.tabUpcoming),
@@ -90,6 +100,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
             Padding(
               padding: const EdgeInsets.all(12),
               child: TextField(
+                controller: _search,
                 onChanged: (v) =>
                     setState(() => _query = v.trim().toLowerCase()),
                 decoration: InputDecoration(

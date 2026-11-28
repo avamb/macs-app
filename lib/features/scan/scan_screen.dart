@@ -43,6 +43,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   bool _submitting = false;
   bool _deciding = false;
 
+  /// A typed code that could not be submitted because a request or a result
+  /// was open; offered again instead of being dropped.
+  String? _heldManual;
+
   bool _resumed = true;
   bool _routeCurrent = true;
   bool? _active;
@@ -230,15 +234,34 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     }
   }
 
-  Future<void> _manualEntry() async {
+  Future<void> _manualEntry({String? initial}) async {
     final text = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => const _ManualEntrySheet(),
+      builder: (_) => _ManualEntrySheet(initial: initial ?? _heldManual ?? ''),
     );
     final code = text == null ? '' : normalizeCode(text);
     if (code.isEmpty || !mounted) return;
+    if (_busy) {
+      // A request or a result opened while the sheet was up: say so and keep
+      // the code, ready to be entered again.
+      _heldManual = code;
+      final l = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(
+          key: const ValueKey('manual-busy'),
+          duration: const Duration(seconds: 15),
+          content: Text(l.scanManualBusy(code)),
+          action: SnackBarAction(
+            label: l.scanManualBusyAgain,
+            onPressed: () => _manualEntry(initial: code),
+          ),
+        ));
+      return;
+    }
+    _heldManual = null;
     await _submit(code, typed: true);
   }
 
@@ -348,7 +371,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                                 style: _bigButton,
                                 // Disabled while a request or a result is
                                 // open, so a typed code is never dropped.
-                                onPressed: _busy ? null : _manualEntry,
+                                onPressed: _busy ? null : () => _manualEntry(),
                                 icon: const Icon(Icons.keyboard),
                                 label: Text(l.scanManualButton),
                               ),
@@ -404,6 +427,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                   // every result, green included, until the controller taps.
                   autoClose: mode == ScanMode.instant && !_resultCheckOnly,
                   checkOnly: _resultCheckOnly,
+                  venueTimezone: session?.venueTimezone ?? '',
                 ),
               ),
           ],
@@ -524,14 +548,15 @@ class _CameraProblem extends StatelessWidget {
 }
 
 class _ManualEntrySheet extends StatefulWidget {
-  const _ManualEntrySheet();
+  const _ManualEntrySheet({this.initial = ''});
+  final String initial;
 
   @override
   State<_ManualEntrySheet> createState() => _ManualEntrySheetState();
 }
 
 class _ManualEntrySheetState extends State<_ManualEntrySheet> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial);
 
   @override
   void dispose() {

@@ -542,6 +542,20 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanManualSubmit => 'Zkontrolovat';
 
   @override
+  String get orgSwitcherTitle => 'Organizace';
+
+  @override
+  String get orgConnectAnother => 'Připojit další organizaci';
+
+  @override
+  String scanManualBusy(String code) {
+    return 'Právě se zpracovává jiné skenování, proto kód $code nebyl odeslán. Zůstává uložen.';
+  }
+
+  @override
+  String get scanManualBusyAgain => 'Zadat znovu';
+
+  @override
   String get scanTorch => 'Svítilna';
 
   @override

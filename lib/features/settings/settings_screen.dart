@@ -75,6 +75,14 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          if (ref.watch(pairedOrganizationsProvider).isNotEmpty)
+            ListTile(
+              key: const ValueKey('settings-connect-another'),
+              leading: const Icon(Icons.add_business),
+              title: Text(l.orgConnectAnother),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/add-organization'),
+            ),
           if (ref.watch(demoModeProvider))
             ListTile(
               leading: const Icon(Icons.qr_code_scanner),

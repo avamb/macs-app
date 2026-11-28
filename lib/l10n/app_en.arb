@@ -330,6 +330,17 @@
   "scanManualTitle": "Enter a code or ticket number",
   "scanManualField": "Code or ticket number",
   "scanManualSubmit": "Check",
+  "orgSwitcherTitle": "Organizations",
+  "orgConnectAnother": "Connect another organization",
+  "scanManualBusy": "Another scan is being processed, so the code {code} was not sent. It is kept.",
+  "@scanManualBusy": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "scanManualBusyAgain": "Enter again",
   "scanTorch": "Torch",
   "scanCameraErrorTitle": "The camera is not available",
   "scanCameraDenied": "Camera access was refused. Allow it in the phone settings, or enter codes by hand.",

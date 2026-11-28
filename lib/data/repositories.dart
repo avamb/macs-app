@@ -41,9 +41,16 @@ class DeviceChange {
 
 /// An organization this phone is connected to.
 class PairedOrganization {
-  const PairedOrganization(this.id, this.name);
+  const PairedOrganization(this.id, this.name,
+      {this.passLabel, this.selected = false});
   final String id;
   final String name;
+
+  /// The pass this phone was connected with, when it is a controller pass.
+  final String? passLabel;
+
+  /// The organization in use now.
+  final bool selected;
 }
 
 /// Raised by repositories whose server routes do not exist yet.

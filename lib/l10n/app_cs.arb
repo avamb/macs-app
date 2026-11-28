@@ -195,6 +195,17 @@
   "scanManualTitle": "Zadejte kód nebo číslo vstupenky",
   "scanManualField": "Kód nebo číslo vstupenky",
   "scanManualSubmit": "Zkontrolovat",
+  "orgSwitcherTitle": "Organizace",
+  "orgConnectAnother": "Připojit další organizaci",
+  "scanManualBusy": "Právě se zpracovává jiné skenování, proto kód {code} nebyl odeslán. Zůstává uložen.",
+  "@scanManualBusy": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "scanManualBusyAgain": "Zadat znovu",
   "scanTorch": "Svítilna",
   "scanCameraErrorTitle": "Kamera není dostupná",
   "scanCameraDenied": "Přístup ke kameře byl odepřen. Povolte ho v nastavení telefonu, nebo zadávejte kódy ručně.",

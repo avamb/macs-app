@@ -195,6 +195,17 @@
   "scanManualTitle": "Introduce un código o número de entrada",
   "scanManualField": "Código o número de entrada",
   "scanManualSubmit": "Comprobar",
+  "orgSwitcherTitle": "Organizaciones",
+  "orgConnectAnother": "Conectar otra organización",
+  "scanManualBusy": "Se está procesando otro escaneo, así que el código {code} no se envió. Sigue guardado.",
+  "@scanManualBusy": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "scanManualBusyAgain": "Introducir de nuevo",
   "scanTorch": "Linterna",
   "scanCameraErrorTitle": "La cámara no está disponible",
   "scanCameraDenied": "Se denegó el acceso a la cámara. Permítelo en los ajustes del teléfono o introduce los códigos a mano.",

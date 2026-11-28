@@ -1011,6 +1011,30 @@ abstract class AppLocalizations {
   /// **'Check'**
   String get scanManualSubmit;
 
+  /// No description provided for @orgSwitcherTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizations'**
+  String get orgSwitcherTitle;
+
+  /// No description provided for @orgConnectAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect another organization'**
+  String get orgConnectAnother;
+
+  /// No description provided for @scanManualBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another scan is being processed, so the code {code} was not sent. It is kept.'**
+  String scanManualBusy(String code);
+
+  /// No description provided for @scanManualBusyAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter again'**
+  String get scanManualBusyAgain;
+
   /// No description provided for @scanTorch.
   ///
   /// In en, this message translates to:

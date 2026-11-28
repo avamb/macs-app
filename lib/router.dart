@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'data/providers.dart';
 import 'domain/models.dart';
+import 'features/common/organization_switcher.dart';
 import 'features/controllers/controllers_screen.dart';
 import 'features/guests/guests_screen.dart';
 import 'features/pairing/pairing_screen.dart';
@@ -48,6 +49,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         demo: ref.read(demoModeProvider)),
     routes: [
       GoRoute(path: '/pair', builder: (_, __) => const PairingScreen()),
+      // Another organization, opened from the switcher or Settings.
+      GoRoute(
+          path: '/add-organization',
+          builder: (_, __) => const AddOrganizationScreen()),
       ShellRoute(
         builder: (context, state, child) =>
             HomeShell(location: state.uri.path, child: child),

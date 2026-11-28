@@ -544,6 +544,20 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanManualSubmit => 'Проверить';
 
   @override
+  String get orgSwitcherTitle => 'Организации';
+
+  @override
+  String get orgConnectAnother => 'Подключить другую организацию';
+
+  @override
+  String scanManualBusy(String code) {
+    return 'Сейчас обрабатывается другой скан, поэтому код $code не отправлен. Он сохранён.';
+  }
+
+  @override
+  String get scanManualBusyAgain => 'Ввести снова';
+
+  @override
   String get scanTorch => 'Фонарик';
 
   @override

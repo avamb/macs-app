@@ -527,6 +527,20 @@ class AppLocalizationsHe extends AppLocalizations {
   String get scanManualSubmit => 'בדיקה';
 
   @override
+  String get orgSwitcherTitle => 'ארגונים';
+
+  @override
+  String get orgConnectAnother => 'חיבור ארגון נוסף';
+
+  @override
+  String scanManualBusy(String code) {
+    return 'סריקה אחרת מתעבדת כרגע, ולכן הקוד $code לא נשלח. הוא נשמר.';
+  }
+
+  @override
+  String get scanManualBusyAgain => 'להזין שוב';
+
+  @override
   String get scanTorch => 'פנס';
 
   @override
