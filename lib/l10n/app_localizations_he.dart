@@ -95,22 +95,7 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
-  String get resultValid => 'כניסה מאושרת';
-
-  @override
-  String get resultInvalid => 'נדחה';
-
-  @override
-  String get resultUsed => 'כבר נוצל';
-
-  @override
-  String get reasonNotFound => 'הכרטיס לא נמצא';
-
-  @override
   String get reasonWrongSession => 'הכרטיס למופע אחר';
-
-  @override
-  String get reasonRevoked => 'הכרטיס בוטל או הוחזר';
 
   @override
   String enteredAt(String time) {
@@ -217,9 +202,6 @@ class AppLocalizationsHe extends AppLocalizations {
   String get controllersTitle => 'בודקים';
 
   @override
-  String get passesSection => 'כרטיסי גישה';
-
-  @override
   String get devicesSection => 'מכשירים';
 
   @override
@@ -282,4 +264,100 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get confirm => 'נתק';
+
+  @override
+  String get resultAdmitted => 'כניסה מאושרת';
+
+  @override
+  String get resultRefused => 'נדחה';
+
+  @override
+  String get resultNeedsDecision => 'לא ברשימה';
+
+  @override
+  String get decisionHint => 'לא ברשימה שהורדה ואין חיבור. ההחלטה בידיכם.';
+
+  @override
+  String get admitButton => 'להכניס';
+
+  @override
+  String get refuseButton => 'לסרב';
+
+  @override
+  String get reasonUsed => 'כבר נכנס';
+
+  @override
+  String usedGate(String gate) {
+    return 'כניסה: $gate';
+  }
+
+  @override
+  String usedBy(String name) {
+    return 'סורק: $name';
+  }
+
+  @override
+  String get reasonRefunded => 'הכרטיס הוחזר';
+
+  @override
+  String get reasonCancelled => 'הכרטיס בוטל';
+
+  @override
+  String reasonWrongGate(String gate) {
+    return 'כניסה לא נכונה. יש להשתמש ב: $gate';
+  }
+
+  @override
+  String reasonGateNotOpen(String time) {
+    return 'הכניסה נפתחת ב-$time';
+  }
+
+  @override
+  String get reasonGateNotOpenNoTime => 'הכניסה עדיין לא נפתחה';
+
+  @override
+  String get reasonSample => 'כרטיס לדוגמה, לא תקף';
+
+  @override
+  String get reasonUnknown => 'קוד לא מוכר';
+
+  @override
+  String ticketInOrder(int n, int total) {
+    return 'כרטיס $n מתוך $total בהזמנה';
+  }
+
+  @override
+  String offlineSince(String time) {
+    return 'אין חיבור מאז $time';
+  }
+
+  @override
+  String get syncNow => 'להעלות עכשיו';
+
+  @override
+  String get loadError => 'הטעינה נכשלה. בדקו את החיבור ונסו שוב.';
+
+  @override
+  String get retry => 'ניסיון חוזר';
+
+  @override
+  String get demoOffline => 'הדמיית אובדן חיבור';
+
+  @override
+  String get demoRefunded => 'כרטיס שהוחזר';
+
+  @override
+  String get demoCancelled => 'כרטיס שבוטל';
+
+  @override
+  String get demoWrongSession => 'מופע אחר';
+
+  @override
+  String get demoWrongGate => 'כניסה אחרת';
+
+  @override
+  String get demoNotOpen => 'הכניסה לא פתוחה';
+
+  @override
+  String get demoSample => 'כרטיס לדוגמה';
 }

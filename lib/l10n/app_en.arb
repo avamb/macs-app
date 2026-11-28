@@ -51,12 +51,7 @@
       }
     }
   },
-  "resultValid": "ENTRY OK",
-  "resultInvalid": "DENIED",
-  "resultUsed": "ALREADY USED",
-  "reasonNotFound": "Ticket not found",
   "reasonWrongSession": "Ticket is for another session",
-  "reasonRevoked": "Ticket was cancelled or refunded",
   "enteredAt": "Entered at {time}",
   "@enteredAt": {
     "placeholders": {
@@ -121,7 +116,6 @@
   "openScan": "Scan",
   "openSummary": "Summary",
   "controllersTitle": "Scanners",
-  "passesSection": "Passes",
   "devicesSection": "Devices",
   "passValidUntil": "Valid until {date}",
   "@passValidUntil": {
@@ -155,5 +149,78 @@
   "unpairConfirmTitle": "Disconnect this phone?",
   "unpairConfirmBody": "You will need a new link or code to connect again.",
   "cancel": "Cancel",
-  "confirm": "Disconnect"
+  "confirm": "Disconnect",
+  "resultAdmitted": "ENTRY OK",
+  "resultRefused": "DENIED",
+  "resultNeedsDecision": "NOT IN LIST",
+  "decisionHint": "Not in the downloaded list and no connection. You decide.",
+  "admitButton": "Let in",
+  "refuseButton": "Refuse",
+  "reasonUsed": "Already entered",
+  "usedGate": "Entrance: {gate}",
+  "@usedGate": {
+    "placeholders": {
+      "gate": {
+        "type": "String"
+      }
+    }
+  },
+  "usedBy": "Scanner: {name}",
+  "@usedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reasonRefunded": "Ticket was refunded",
+  "reasonCancelled": "Ticket was cancelled",
+  "reasonWrongGate": "Wrong entrance. Use: {gate}",
+  "@reasonWrongGate": {
+    "placeholders": {
+      "gate": {
+        "type": "String"
+      }
+    }
+  },
+  "reasonGateNotOpen": "Entrance opens at {time}",
+  "@reasonGateNotOpen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reasonGateNotOpenNoTime": "Entrance is not open yet",
+  "reasonSample": "Sample ticket, not valid",
+  "reasonUnknown": "Unknown code",
+  "ticketInOrder": "Ticket {n} of {total} in the order",
+  "@ticketInOrder": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineSince": "No connection since {time}",
+  "@offlineSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNow": "Upload now",
+  "loadError": "Could not load. Check the connection and try again.",
+  "retry": "Retry",
+  "demoOffline": "Simulate no connection",
+  "demoRefunded": "Refunded ticket",
+  "demoCancelled": "Cancelled ticket",
+  "demoWrongSession": "Other session",
+  "demoWrongGate": "Other entrance",
+  "demoNotOpen": "Entrance not open",
+  "demoSample": "Sample ticket"
 }

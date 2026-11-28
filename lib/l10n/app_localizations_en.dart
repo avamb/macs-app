@@ -97,22 +97,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get resultValid => 'ENTRY OK';
-
-  @override
-  String get resultInvalid => 'DENIED';
-
-  @override
-  String get resultUsed => 'ALREADY USED';
-
-  @override
-  String get reasonNotFound => 'Ticket not found';
-
-  @override
   String get reasonWrongSession => 'Ticket is for another session';
-
-  @override
-  String get reasonRevoked => 'Ticket was cancelled or refunded';
 
   @override
   String enteredAt(String time) {
@@ -219,9 +204,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get controllersTitle => 'Scanners';
 
   @override
-  String get passesSection => 'Passes';
-
-  @override
   String get devicesSection => 'Devices';
 
   @override
@@ -285,4 +267,101 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get confirm => 'Disconnect';
+
+  @override
+  String get resultAdmitted => 'ENTRY OK';
+
+  @override
+  String get resultRefused => 'DENIED';
+
+  @override
+  String get resultNeedsDecision => 'NOT IN LIST';
+
+  @override
+  String get decisionHint =>
+      'Not in the downloaded list and no connection. You decide.';
+
+  @override
+  String get admitButton => 'Let in';
+
+  @override
+  String get refuseButton => 'Refuse';
+
+  @override
+  String get reasonUsed => 'Already entered';
+
+  @override
+  String usedGate(String gate) {
+    return 'Entrance: $gate';
+  }
+
+  @override
+  String usedBy(String name) {
+    return 'Scanner: $name';
+  }
+
+  @override
+  String get reasonRefunded => 'Ticket was refunded';
+
+  @override
+  String get reasonCancelled => 'Ticket was cancelled';
+
+  @override
+  String reasonWrongGate(String gate) {
+    return 'Wrong entrance. Use: $gate';
+  }
+
+  @override
+  String reasonGateNotOpen(String time) {
+    return 'Entrance opens at $time';
+  }
+
+  @override
+  String get reasonGateNotOpenNoTime => 'Entrance is not open yet';
+
+  @override
+  String get reasonSample => 'Sample ticket, not valid';
+
+  @override
+  String get reasonUnknown => 'Unknown code';
+
+  @override
+  String ticketInOrder(int n, int total) {
+    return 'Ticket $n of $total in the order';
+  }
+
+  @override
+  String offlineSince(String time) {
+    return 'No connection since $time';
+  }
+
+  @override
+  String get syncNow => 'Upload now';
+
+  @override
+  String get loadError => 'Could not load. Check the connection and try again.';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get demoOffline => 'Simulate no connection';
+
+  @override
+  String get demoRefunded => 'Refunded ticket';
+
+  @override
+  String get demoCancelled => 'Cancelled ticket';
+
+  @override
+  String get demoWrongSession => 'Other session';
+
+  @override
+  String get demoWrongGate => 'Other entrance';
+
+  @override
+  String get demoNotOpen => 'Entrance not open';
+
+  @override
+  String get demoSample => 'Sample ticket';
 }

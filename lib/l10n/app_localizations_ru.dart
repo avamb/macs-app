@@ -99,22 +99,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get resultValid => 'ВХОД РАЗРЕШЁН';
-
-  @override
-  String get resultInvalid => 'ОТКАЗ';
-
-  @override
-  String get resultUsed => 'УЖЕ ИСПОЛЬЗОВАН';
-
-  @override
-  String get reasonNotFound => 'Билет не найден';
-
-  @override
   String get reasonWrongSession => 'Билет на другой сеанс';
-
-  @override
-  String get reasonRevoked => 'Билет отменён или возвращён';
 
   @override
   String enteredAt(String time) {
@@ -223,9 +208,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get controllersTitle => 'Контролёры';
 
   @override
-  String get passesSection => 'Пропуска';
-
-  @override
   String get devicesSection => 'Устройства';
 
   @override
@@ -289,4 +271,101 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get confirm => 'Отвязать';
+
+  @override
+  String get resultAdmitted => 'ПРОХОД';
+
+  @override
+  String get resultRefused => 'ОТКАЗ';
+
+  @override
+  String get resultNeedsDecision => 'НЕТ В СПИСКЕ';
+
+  @override
+  String get decisionHint =>
+      'Нет в загруженном списке и нет связи. Решаете вы.';
+
+  @override
+  String get admitButton => 'Впустить';
+
+  @override
+  String get refuseButton => 'Отказать';
+
+  @override
+  String get reasonUsed => 'Уже прошёл';
+
+  @override
+  String usedGate(String gate) {
+    return 'Вход: $gate';
+  }
+
+  @override
+  String usedBy(String name) {
+    return 'Контролёр: $name';
+  }
+
+  @override
+  String get reasonRefunded => 'Билет возвращён';
+
+  @override
+  String get reasonCancelled => 'Билет отменён';
+
+  @override
+  String reasonWrongGate(String gate) {
+    return 'Другой вход. Нужен: $gate';
+  }
+
+  @override
+  String reasonGateNotOpen(String time) {
+    return 'Вход откроется в $time';
+  }
+
+  @override
+  String get reasonGateNotOpenNoTime => 'Вход ещё не открыт';
+
+  @override
+  String get reasonSample => 'Образец билета, недействителен';
+
+  @override
+  String get reasonUnknown => 'Неизвестный код';
+
+  @override
+  String ticketInOrder(int n, int total) {
+    return 'Билет $n из $total в заказе';
+  }
+
+  @override
+  String offlineSince(String time) {
+    return 'Без связи с $time';
+  }
+
+  @override
+  String get syncNow => 'Выгрузить сейчас';
+
+  @override
+  String get loadError => 'Не удалось загрузить. Проверьте связь и повторите.';
+
+  @override
+  String get retry => 'Повторить';
+
+  @override
+  String get demoOffline => 'Имитировать отсутствие связи';
+
+  @override
+  String get demoRefunded => 'Возвращённый билет';
+
+  @override
+  String get demoCancelled => 'Отменённый билет';
+
+  @override
+  String get demoWrongSession => 'Другой сеанс';
+
+  @override
+  String get demoWrongGate => 'Другой вход';
+
+  @override
+  String get demoNotOpen => 'Вход не открыт';
+
+  @override
+  String get demoSample => 'Образец билета';
 }

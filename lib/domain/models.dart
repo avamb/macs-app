@@ -10,13 +10,18 @@ class DeviceInfo {
     required this.name,
     required this.role,
     this.guestListAllowed = false,
-  });
+    bool? canSeeGuestNames,
+  }) : canSeeGuestNames = canSeeGuestNames ?? (role == DeviceRole.organizer);
 
   final String name;
   final DeviceRole role;
 
   /// A scanner sees the guest list only when the organizer enabled it in the pass.
   final bool guestListAllowed;
+
+  /// May the guest's name be shown on a scan result. The organizer: always;
+  /// a controller: only when the pass allows it (false by default).
+  final bool canSeeGuestNames;
 
   bool get isOrganizer => role == DeviceRole.organizer;
   bool get canSeeControllers => isOrganizer;
@@ -44,7 +49,7 @@ class EventSession {
 
 enum SessionBucket { today, upcoming, past }
 
-enum GuestStatus { valid, revoked }
+enum GuestStatus { valid, refunded, cancelled }
 
 class Guest {
   const Guest({
@@ -57,7 +62,12 @@ class Guest {
     this.vip = false,
     this.entered = false,
     this.enteredAt,
+    this.enteredGate,
+    this.enteredBy,
     this.status = GuestStatus.valid,
+    this.allowedGate,
+    this.opensAt,
+    this.message,
   });
 
   final String ticketId;
@@ -69,9 +79,30 @@ class Guest {
   final bool vip;
   final bool entered;
   final DateTime? enteredAt;
+
+  /// Entrance and scanner name of the first pass.
+  final String? enteredGate;
+  final String? enteredBy;
   final GuestStatus status;
 
-  Guest copyWith({bool? entered, DateTime? enteredAt}) => Guest(
+  /// When set, only this entrance takes the ticket.
+  final String? allowedGate;
+
+  /// When set, the ticket is not taken before this time.
+  final DateTime? opensAt;
+
+  /// A note for the scanner ("check the ID"); shown on the result.
+  final String? message;
+
+  bool get isActive => status == GuestStatus.valid;
+
+  Guest copyWith({
+    bool? entered,
+    DateTime? enteredAt,
+    String? enteredGate,
+    String? enteredBy,
+  }) =>
+      Guest(
         ticketId: ticketId,
         code: code,
         orderNo: orderNo,
@@ -81,31 +112,73 @@ class Guest {
         vip: vip,
         entered: entered ?? this.entered,
         enteredAt: enteredAt ?? this.enteredAt,
+        enteredGate: enteredGate ?? this.enteredGate,
+        enteredBy: enteredBy ?? this.enteredBy,
         status: status,
+        allowedGate: allowedGate,
+        opensAt: opensAt,
+        message: message,
       );
 }
 
-/// Green, red or yellow on the scan screen.
-enum ScanVerdict { valid, invalid, alreadyUsed }
+/// Green, red or yellow on the scan screen. Yellow exists for one case only:
+/// the ticket is not in the downloaded list and there is no connection.
+enum ScanVerdict { admitted, refused, needsDecision }
 
-enum ScanReason { notFound, wrongSession, revoked }
+enum RefusalReason {
+  alreadyUsed,
+  refunded,
+  cancelled,
+  wrongSession,
+  wrongGate,
+  gateNotOpen,
+  sample,
+  unknown,
+}
 
 class ScanResult {
   const ScanResult({
     required this.verdict,
     this.reason,
     this.guest,
+    this.code,
     this.enteredAt,
+    this.enteredGate,
+    this.enteredBy,
+    this.gate,
+    this.opensAt,
+    this.ticketInOrder,
+    this.ticketsInOrder,
   });
 
   final ScanVerdict verdict;
-  final ScanReason? reason;
+
+  /// Set when [verdict] is [ScanVerdict.refused].
+  final RefusalReason? reason;
   final Guest? guest;
 
-  /// For [ScanVerdict.alreadyUsed]: when the first pass happened.
+  /// The scanned code; the decision on a yellow result refers to it.
+  final String? code;
+
+  /// For [RefusalReason.alreadyUsed]: when, where and by whom the first pass was.
   final DateTime? enteredAt;
+  final String? enteredGate;
+  final String? enteredBy;
+
+  /// For [RefusalReason.wrongGate]: the entrance the ticket belongs to.
+  final String? gate;
+
+  /// For [RefusalReason.gateNotOpen]: when the entrance opens.
+  final DateTime? opensAt;
+
+  /// "Ticket 2 of 3 in the order".
+  final int? ticketInOrder;
+  final int? ticketsInOrder;
 
   bool get isVip => guest?.vip ?? false;
+
+  /// A note for the scanner from the ticket or the order.
+  String? get message => guest?.message;
 }
 
 enum LinkState { online, offline, syncing }
@@ -116,16 +189,21 @@ class ScanStatus {
     required this.total,
     required this.connection,
     required this.unsynced,
+    this.offlineSince,
   });
 
   final int entered;
   final int total;
   final LinkState connection;
   final int unsynced;
+
+  /// Since when the phone has had no connection (null while online).
+  final DateTime? offlineSince;
 }
 
 class SummaryRow {
-  const SummaryRow({required this.label, required this.entered, required this.total});
+  const SummaryRow(
+      {required this.label, required this.entered, required this.total});
   final String label;
   final int entered;
   final int total;
@@ -193,7 +271,8 @@ class ScannerPass {
   final bool active;
   final List<ScannerDevice> devices;
 
-  ScannerPass copyWith({bool? active, List<ScannerDevice>? devices}) => ScannerPass(
+  ScannerPass copyWith({bool? active, List<ScannerDevice>? devices}) =>
+      ScannerPass(
         id: id,
         name: name,
         validUntil: validUntil,

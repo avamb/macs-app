@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/format.dart';
+import '../common/error_view.dart';
 
 class SummaryScreen extends ConsumerWidget {
   const SummaryScreen({super.key, required this.sessionId});
@@ -22,7 +23,8 @@ class SummaryScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(l.summaryTitle)),
       body: summary.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) => ErrorView(
+            onRetry: () => ref.invalidate(summaryProvider(sessionId))),
         data: (s) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -43,7 +45,7 @@ class SummaryScreen extends ConsumerWidget {
             for (final r in s.recent)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(r.verdict == ScanVerdict.valid
+                leading: Icon(r.verdict == ScanVerdict.admitted
                     ? Icons.check_circle
                     : Icons.warning_amber_rounded),
                 title: Text(r.guestName),

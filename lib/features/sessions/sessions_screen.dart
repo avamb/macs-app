@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/format.dart';
+import '../common/error_view.dart';
 
 class SessionsScreen extends ConsumerStatefulWidget {
   const SessionsScreen({super.key});
@@ -21,7 +22,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final sessions = ref.watch(sessionsProvider);
-    final now = ref.watch(memoryStoreProvider).now();
+    final now = ref.watch(clockProvider)();
 
     return DefaultTabController(
       length: 3,
@@ -39,7 +40,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
             Padding(
               padding: const EdgeInsets.all(12),
               child: TextField(
-                onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                onChanged: (v) =>
+                    setState(() => _query = v.trim().toLowerCase()),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
                   hintText: l.searchSessionsHint,
@@ -49,7 +51,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
             Expanded(
               child: sessions.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('$e')),
+                error: (e, _) =>
+                    ErrorView(onRetry: () => ref.invalidate(sessionsProvider)),
                 data: (all) {
                   final matching = all
                       .where((s) =>
@@ -92,8 +95,7 @@ class _SessionList extends StatelessWidget {
         final s = items[i];
         return Card(
           child: ListTile(
-            contentPadding:
-                const EdgeInsetsDirectional.fromSTEB(16, 8, 12, 8),
+            contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 8, 12, 8),
             title: Text(s.name),
             subtitle: Text(
               '${formatDateTime(context, s.startsAt)} · ${s.venue}\n'

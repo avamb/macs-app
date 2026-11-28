@@ -12,11 +12,16 @@ class MemoryStore {
     final t = this.now();
     final day = DateTime(t.year, t.month, t.day);
     _sessions = [
-      _s('s1', 'Evening concert', 'Palác Akropolis', t.add(const Duration(hours: 3))),
-      _s('s2', 'Late show', 'Palác Akropolis', day.add(const Duration(hours: 23))),
-      _s('s3', 'Weekend gala', 'Rudolfinum', day.add(const Duration(days: 3, hours: 19))),
-      _s('s4', 'Chamber night', 'Rudolfinum', day.add(const Duration(days: 10, hours: 20))),
-      _s('s5', 'Spring premiere', 'Estates Theatre', day.subtract(const Duration(days: 5)).add(const Duration(hours: 19))),
+      _s('s1', 'Evening concert', 'Palác Akropolis',
+          t.add(const Duration(hours: 3))),
+      _s('s2', 'Late show', 'Palác Akropolis',
+          day.add(const Duration(hours: 23))),
+      _s('s3', 'Weekend gala', 'Rudolfinum',
+          day.add(const Duration(days: 3, hours: 19))),
+      _s('s4', 'Chamber night', 'Rudolfinum',
+          day.add(const Duration(days: 10, hours: 20))),
+      _s('s5', 'Spring premiere', 'Estates Theatre',
+          day.subtract(const Duration(days: 5)).add(const Duration(hours: 19))),
     ];
     for (final s in _sessions) {
       _guests[s.id] = _makeGuests(s.id, t);
@@ -29,8 +34,16 @@ class MemoryStore {
         guestListAllowed: true,
         active: true,
         devices: [
-          ScannerDevice(id: 'd1', name: 'Pixel 8', lastSeen: t.subtract(const Duration(minutes: 4)), active: true),
-          ScannerDevice(id: 'd2', name: 'iPhone 14', lastSeen: t.subtract(const Duration(hours: 2)), active: false),
+          ScannerDevice(
+              id: 'd1',
+              name: 'Pixel 8',
+              lastSeen: t.subtract(const Duration(minutes: 4)),
+              active: true),
+          ScannerDevice(
+              id: 'd2',
+              name: 'iPhone 14',
+              lastSeen: t.subtract(const Duration(hours: 2)),
+              active: false),
         ],
       ),
       ScannerPass(
@@ -47,34 +60,102 @@ class MemoryStore {
   final DateTime Function() now;
   DeviceInfo? device;
   bool sound = true;
+
+  /// The entrance this phone stands at.
+  static const gate = 'Main door';
+
+  /// A code of a printed sample ticket; always refused.
+  static const sampleCode = 'SAMPLE0000001';
+
+  /// No connection: scans are decided from the local copy and queued.
+  bool offline = false;
+  DateTime? offlineSince;
+  final List<({String code, DateTime at, bool admit})> queue = [];
+
+  void setOffline(bool value) {
+    if (value == offline) return;
+    offline = value;
+    if (value) {
+      offlineSince = now();
+    } else {
+      offlineSince = null;
+      queue.clear(); // the connection is back: the queue goes up
+    }
+  }
+
+  /// Position of [g] among the tickets of its order: (n, of m).
+  (int, int) orderPosition(String sid, Guest g) {
+    final same = guests(sid).where((x) => x.orderNo == g.orderNo).toList();
+    return (same.indexWhere((x) => x.ticketId == g.ticketId) + 1, same.length);
+  }
+
   late final List<EventSession> _sessions;
   final Map<String, List<Guest>> _guests = {};
   late List<ScannerPass> _passes;
   final Map<String, List<RecentScan>> _recent = {};
 
   static EventSession _s(String id, String name, String venue, DateTime at) =>
-      EventSession(id: id, name: name, venue: venue, startsAt: at, entered: 0, total: 0);
+      EventSession(
+          id: id, name: name, venue: venue, startsAt: at, entered: 0, total: 0);
 
   static List<Guest> _makeGuests(String sid, DateTime t) {
     const names = [
-      'Anna Novak', 'Boris Petrov', 'Carla Gomez', 'David Cohen', 'Eva Svobodova',
-      'Filip Dvorak', 'Greta Berg', 'Hana Levi', 'Ivan Horak', 'Jana Kral',
-      'Karel Vesely', 'Lucia Ortega',
+      'Anna Novak',
+      'Boris Petrov',
+      'Carla Gomez',
+      'David Cohen',
+      'Eva Svobodova',
+      'Filip Dvorak',
+      'Greta Berg',
+      'Hana Levi',
+      'Ivan Horak',
+      'Jana Kral',
+      'Karel Vesely',
+      'Lucia Ortega',
     ];
     return [
       for (var i = 0; i < names.length; i++)
         Guest(
           ticketId: '$sid-T${1000 + i}',
-          code: '21000${sid.substring(1).padLeft(2, '0')}${i.toString().padLeft(3, '0')}',
+          code:
+              '21000${sid.substring(1).padLeft(2, '0')}${i.toString().padLeft(3, '0')}',
           orderNo: '${5000 + i ~/ 2}',
           name: names[i],
           category: i < 4 ? 'VIP' : (i < 8 ? 'Stalls' : 'Balcony'),
           seat: i < 8 ? 'A-${i + 1}' : null,
           vip: i < 3,
           entered: i == 4 || i == 5,
-          enteredAt: (i == 4 || i == 5) ? t.subtract(Duration(minutes: 20 + i)) : null,
-          status: i == 11 ? GuestStatus.revoked : GuestStatus.valid,
+          enteredAt:
+              (i == 4 || i == 5) ? t.subtract(Duration(minutes: 20 + i)) : null,
+          enteredGate: (i == 4 || i == 5) ? 'Side door' : null,
+          enteredBy: (i == 4 || i == 5) ? 'Anna' : null,
+          status: i == 11 ? GuestStatus.refunded : GuestStatus.valid,
+          message: i == 6 ? 'Check the ID' : null,
         ),
+      Guest(
+        ticketId: '$sid-T1012',
+        code: '21000${sid.substring(1).padLeft(2, '0')}012',
+        orderNo: '5006',
+        name: 'Marek Bila',
+        category: 'Balcony',
+        status: GuestStatus.cancelled,
+      ),
+      Guest(
+        ticketId: '$sid-T1013',
+        code: '21000${sid.substring(1).padLeft(2, '0')}013',
+        orderNo: '5006',
+        name: 'Nora Klein',
+        category: 'Balcony',
+        allowedGate: 'Side door',
+      ),
+      Guest(
+        ticketId: '$sid-T1014',
+        code: '21000${sid.substring(1).padLeft(2, '0')}014',
+        orderNo: '5007',
+        name: 'Oskar Wolf',
+        category: 'Balcony',
+        opensAt: t.add(const Duration(hours: 2)),
+      ),
     ];
   }
 
@@ -112,12 +193,18 @@ class MemoryDeviceRepository implements DeviceRepository {
   @override
   Future<DeviceInfo?> pair(String linkOrCode) async {
     final raw = linkOrCode.trim();
-    final code = (Uri.tryParse(raw)?.queryParameters['code'] ?? raw).toUpperCase();
+    final code =
+        (Uri.tryParse(raw)?.queryParameters['code'] ?? raw).toUpperCase();
     DeviceInfo? info;
     if (code == 'ORG00001') {
-      info = const DeviceInfo(name: 'Anna (organizer)', role: DeviceRole.organizer);
+      info = const DeviceInfo(
+          name: 'Anna (organizer)', role: DeviceRole.organizer);
     } else if (code == 'CTL00001') {
-      info = const DeviceInfo(name: 'Door 1', role: DeviceRole.controller, guestListAllowed: true);
+      info = const DeviceInfo(
+          name: 'Door 1',
+          role: DeviceRole.controller,
+          guestListAllowed: true,
+          canSeeGuestNames: false);
     }
     _store.device = info;
     return info;
@@ -168,8 +255,12 @@ class MemorySessionsRepository implements SessionsRepository {
     return SessionSummary(
       byCategory: group((x) => x.category),
       byGate: [
-        SummaryRow(label: 'Main door', entered: (entered.length + 1) ~/ 2, total: g.length),
-        SummaryRow(label: 'Side door', entered: entered.length ~/ 2, total: g.length),
+        SummaryRow(
+            label: 'Main door',
+            entered: (entered.length + 1) ~/ 2,
+            total: g.length),
+        SummaryRow(
+            label: 'Side door', entered: entered.length ~/ 2, total: g.length),
       ],
       recent: [
         ...(_store._recent[sessionId] ?? const <RecentScan>[]),
@@ -177,7 +268,7 @@ class MemorySessionsRepository implements SessionsRepository {
           RecentScan(
             at: x.enteredAt ?? _store.now(),
             guestName: x.name,
-            verdict: ScanVerdict.valid,
+            verdict: ScanVerdict.admitted,
             gate: 'Main door',
           ),
       ].take(8).toList(),
@@ -192,31 +283,108 @@ class MemoryScanRepository implements ScanRepository {
 
   @override
   Future<ScanResult> submit(String sessionId, String code) async {
+    final r = _judge(sessionId, code);
+    // Offline, every refusal goes to the unsynced queue too (admissions are
+    // queued inside _judge); the server must learn about each scan.
+    if (r.verdict == ScanVerdict.refused && _store.offline) {
+      _store.queue.add((code: code, at: _store.now(), admit: false));
+    }
+    return r;
+  }
+
+  ScanResult _judge(String sessionId, String code) {
     final now = _store.now();
+    if (code == MemoryStore.sampleCode) {
+      return const ScanResult(
+          verdict: ScanVerdict.refused, reason: RefusalReason.sample);
+    }
     Guest? hit;
     for (final g in _store.guests(sessionId)) {
       if (g.code == code) hit = g;
     }
     if (hit == null) {
-      return const ScanResult(verdict: ScanVerdict.invalid, reason: ScanReason.notFound);
+      for (final other in _store._guests.entries) {
+        if (other.key != sessionId && other.value.any((g) => g.code == code)) {
+          return const ScanResult(
+              verdict: ScanVerdict.refused, reason: RefusalReason.wrongSession);
+        }
+      }
+      // Not in the local list: with a connection the server would know it,
+      // without one only the scanner can decide.
+      return _store.offline
+          ? ScanResult(verdict: ScanVerdict.needsDecision, code: code)
+          : const ScanResult(
+              verdict: ScanVerdict.refused, reason: RefusalReason.unknown);
     }
-    if (hit.status == GuestStatus.revoked) {
-      return ScanResult(verdict: ScanVerdict.invalid, reason: ScanReason.revoked, guest: hit);
+    final (n, m) = _store.orderPosition(sessionId, hit);
+    ScanResult refuse(RefusalReason r) => ScanResult(
+          verdict: ScanVerdict.refused,
+          reason: r,
+          guest: hit,
+          code: code,
+          enteredAt: hit!.enteredAt,
+          enteredGate: hit.enteredGate,
+          enteredBy: hit.enteredBy,
+          gate: hit.allowedGate,
+          opensAt: hit.opensAt,
+          ticketInOrder: n,
+          ticketsInOrder: m,
+        );
+    if (hit.status == GuestStatus.refunded)
+      return refuse(RefusalReason.refunded);
+    if (hit.status == GuestStatus.cancelled)
+      return refuse(RefusalReason.cancelled);
+    if (hit.entered) return refuse(RefusalReason.alreadyUsed);
+    if (hit.allowedGate != null && hit.allowedGate != MemoryStore.gate) {
+      return refuse(RefusalReason.wrongGate);
     }
-    if (hit.entered) {
-      return ScanResult(
-        verdict: ScanVerdict.alreadyUsed,
-        guest: hit,
-        enteredAt: hit.enteredAt,
-      );
+    if (hit.opensAt != null && hit.opensAt!.isAfter(now)) {
+      return refuse(RefusalReason.gateNotOpen);
     }
-    final updated = hit.copyWith(entered: true, enteredAt: now);
+    final updated = hit.copyWith(
+      entered: true,
+      enteredAt: now,
+      enteredGate: MemoryStore.gate,
+      enteredBy: _store.device?.name,
+    );
     _store.replaceGuest(sessionId, updated);
     _store.addRecent(
       sessionId,
-      RecentScan(at: now, guestName: hit.name, verdict: ScanVerdict.valid, gate: 'Main door'),
+      RecentScan(
+          at: now,
+          guestName: hit.name,
+          verdict: ScanVerdict.admitted,
+          gate: MemoryStore.gate),
     );
-    return ScanResult(verdict: ScanVerdict.valid, guest: updated);
+    if (_store.offline) _store.queue.add((code: code, at: now, admit: true));
+    return ScanResult(
+      verdict: ScanVerdict.admitted,
+      guest: updated,
+      code: code,
+      ticketInOrder: n,
+      ticketsInOrder: m,
+    );
+  }
+
+  @override
+  Future<void> decide(String sessionId, String code,
+      {required bool admit}) async {
+    final now = _store.now();
+    _store.addRecent(
+      sessionId,
+      RecentScan(
+        at: now,
+        guestName: code,
+        verdict: admit ? ScanVerdict.admitted : ScanVerdict.refused,
+        gate: MemoryStore.gate,
+      ),
+    );
+    _store.queue.add((code: code, at: now, admit: admit));
+  }
+
+  @override
+  Future<void> syncNow() async {
+    if (!_store.offline) _store.queue.clear();
   }
 
   @override
@@ -225,8 +393,9 @@ class MemoryScanRepository implements ScanRepository {
     return ScanStatus(
       entered: g.where((x) => x.entered).length,
       total: g.length,
-      connection: LinkState.online,
-      unsynced: 0,
+      connection: _store.offline ? LinkState.offline : LinkState.online,
+      unsynced: _store.queue.length,
+      offlineSince: _store.offlineSince,
     );
   }
 }
@@ -242,8 +411,14 @@ class MemoryGuestsRepository implements GuestsRepository {
   @override
   Future<void> markEntered(String sessionId, String ticketId) async {
     for (final g in _store.guests(sessionId)) {
-      if (g.ticketId == ticketId && !g.entered && g.status == GuestStatus.valid) {
-        _store.replaceGuest(sessionId, g.copyWith(entered: true, enteredAt: _store.now()));
+      if (g.ticketId == ticketId && !g.entered && g.isActive) {
+        _store.replaceGuest(
+            sessionId,
+            g.copyWith(
+                entered: true,
+                enteredAt: _store.now(),
+                enteredGate: MemoryStore.gate,
+                enteredBy: _store.device?.name));
         return;
       }
     }
@@ -260,17 +435,20 @@ class MemoryPassesRepository implements PassesRepository {
   @override
   Future<void> setPassActive(String passId, bool active) async {
     _store._passes = [
-      for (final p in _store._passes) p.id == passId ? p.copyWith(active: active) : p,
+      for (final p in _store._passes)
+        p.id == passId ? p.copyWith(active: active) : p,
     ];
   }
 
   @override
-  Future<void> setDeviceActive(String passId, String deviceId, bool active) async {
+  Future<void> setDeviceActive(
+      String passId, String deviceId, bool active) async {
     _store._passes = [
       for (final p in _store._passes)
         if (p.id == passId)
           p.copyWith(devices: [
-            for (final d in p.devices) d.id == deviceId ? d.copyWith(active: active) : d,
+            for (final d in p.devices)
+              d.id == deviceId ? d.copyWith(active: active) : d,
           ])
         else
           p,

@@ -55,7 +55,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                     child: SvgPicture.asset(
                       'assets/brand/arena-logo.svg',
                       height: 48,
-                      colorFilter: ColorFilter.mode(scheme.primary, BlendMode.srcIn),
+                      colorFilter:
+                          ColorFilter.mode(scheme.primary, BlendMode.srcIn),
                       semanticsLabel: l.appTitle,
                     ),
                   ),
@@ -83,9 +84,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                       child: Text(l.pairButton),
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Text(l.pairDemoHint,
-                      style: Theme.of(context).textTheme.bodySmall),
+                  if (ref.watch(demoModeProvider)) ...[
+                    const SizedBox(height: 24),
+                    Text(l.pairDemoHint,
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ],
                 ],
               ),
             ),

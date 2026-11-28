@@ -19,6 +19,15 @@ final guestsRepositoryProvider = Provider<GuestsRepository>(
 final passesRepositoryProvider = Provider<PassesRepository>(
     (ref) => MemoryPassesRepository(ref.watch(memoryStoreProvider)));
 
+/// Demo mode: demo codes and demo scan buttons. Only a build made with
+/// `--dart-define=DEMO=true` has it; tests override the provider.
+const bool kDemoBuild = bool.fromEnvironment('DEMO');
+final demoModeProvider = Provider<bool>((ref) => kDemoBuild);
+
+/// The current time; screens never reach into the store for it.
+final clockProvider =
+    Provider<DateTime Function()>((ref) => ref.watch(memoryStoreProvider).now);
+
 /// The paired device; null sends the router to the pairing screen.
 class DeviceController extends Notifier<DeviceInfo?> {
   @override
@@ -55,19 +64,23 @@ class SoundController extends Notifier<bool> {
   void set(bool value) => state = value;
 }
 
-final soundProvider = NotifierProvider<SoundController, bool>(SoundController.new);
+final soundProvider =
+    NotifierProvider<SoundController, bool>(SoundController.new);
 
 final sessionsProvider = FutureProvider.autoDispose<List<EventSession>>(
     (ref) => ref.watch(sessionsRepositoryProvider).list());
 
-final sessionProvider = FutureProvider.autoDispose.family<EventSession?, String>(
-    (ref, id) => ref.watch(sessionsRepositoryProvider).byId(id));
+final sessionProvider = FutureProvider.autoDispose
+    .family<EventSession?, String>(
+        (ref, id) => ref.watch(sessionsRepositoryProvider).byId(id));
 
-final summaryProvider = FutureProvider.autoDispose.family<SessionSummary, String>(
-    (ref, id) => ref.watch(sessionsRepositoryProvider).summary(id));
+final summaryProvider = FutureProvider.autoDispose
+    .family<SessionSummary, String>(
+        (ref, id) => ref.watch(sessionsRepositoryProvider).summary(id));
 
-final scanStatusProvider = FutureProvider.autoDispose.family<ScanStatus, String>(
-    (ref, id) => ref.watch(scanRepositoryProvider).status(id));
+final scanStatusProvider = FutureProvider.autoDispose
+    .family<ScanStatus, String>(
+        (ref, id) => ref.watch(scanRepositoryProvider).status(id));
 
 final guestsProvider = FutureProvider.autoDispose.family<List<Guest>, String>(
     (ref, id) => ref.watch(guestsRepositoryProvider).list(id));

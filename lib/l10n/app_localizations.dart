@@ -248,41 +248,11 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{All scans synced} one{1 scan not synced} other{{count} scans not synced}}'**
   String unsyncedScans(int count);
 
-  /// No description provided for @resultValid.
-  ///
-  /// In en, this message translates to:
-  /// **'ENTRY OK'**
-  String get resultValid;
-
-  /// No description provided for @resultInvalid.
-  ///
-  /// In en, this message translates to:
-  /// **'DENIED'**
-  String get resultInvalid;
-
-  /// No description provided for @resultUsed.
-  ///
-  /// In en, this message translates to:
-  /// **'ALREADY USED'**
-  String get resultUsed;
-
-  /// No description provided for @reasonNotFound.
-  ///
-  /// In en, this message translates to:
-  /// **'Ticket not found'**
-  String get reasonNotFound;
-
   /// No description provided for @reasonWrongSession.
   ///
   /// In en, this message translates to:
   /// **'Ticket is for another session'**
   String get reasonWrongSession;
-
-  /// No description provided for @reasonRevoked.
-  ///
-  /// In en, this message translates to:
-  /// **'Ticket was cancelled or refunded'**
-  String get reasonRevoked;
 
   /// No description provided for @enteredAt.
   ///
@@ -458,12 +428,6 @@ abstract class AppLocalizations {
   /// **'Scanners'**
   String get controllersTitle;
 
-  /// No description provided for @passesSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Passes'**
-  String get passesSection;
-
   /// No description provided for @devicesSection.
   ///
   /// In en, this message translates to:
@@ -583,6 +547,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Disconnect'**
   String get confirm;
+
+  /// No description provided for @resultAdmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'ENTRY OK'**
+  String get resultAdmitted;
+
+  /// No description provided for @resultRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'DENIED'**
+  String get resultRefused;
+
+  /// No description provided for @resultNeedsDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'NOT IN LIST'**
+  String get resultNeedsDecision;
+
+  /// No description provided for @decisionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in the downloaded list and no connection. You decide.'**
+  String get decisionHint;
+
+  /// No description provided for @admitButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Let in'**
+  String get admitButton;
+
+  /// No description provided for @refuseButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Refuse'**
+  String get refuseButton;
+
+  /// No description provided for @reasonUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Already entered'**
+  String get reasonUsed;
+
+  /// No description provided for @usedGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Entrance: {gate}'**
+  String usedGate(String gate);
+
+  /// No description provided for @usedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanner: {name}'**
+  String usedBy(String name);
+
+  /// No description provided for @reasonRefunded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket was refunded'**
+  String get reasonRefunded;
+
+  /// No description provided for @reasonCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket was cancelled'**
+  String get reasonCancelled;
+
+  /// No description provided for @reasonWrongGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong entrance. Use: {gate}'**
+  String reasonWrongGate(String gate);
+
+  /// No description provided for @reasonGateNotOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Entrance opens at {time}'**
+  String reasonGateNotOpen(String time);
+
+  /// No description provided for @reasonGateNotOpenNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Entrance is not open yet'**
+  String get reasonGateNotOpenNoTime;
+
+  /// No description provided for @reasonSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample ticket, not valid'**
+  String get reasonSample;
+
+  /// No description provided for @reasonUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown code'**
+  String get reasonUnknown;
+
+  /// No description provided for @ticketInOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket {n} of {total} in the order'**
+  String ticketInOrder(int n, int total);
+
+  /// No description provided for @offlineSince.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection since {time}'**
+  String offlineSince(String time);
+
+  /// No description provided for @syncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload now'**
+  String get syncNow;
+
+  /// No description provided for @loadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load. Check the connection and try again.'**
+  String get loadError;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
+  /// No description provided for @demoOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate no connection'**
+  String get demoOffline;
+
+  /// No description provided for @demoRefunded.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunded ticket'**
+  String get demoRefunded;
+
+  /// No description provided for @demoCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled ticket'**
+  String get demoCancelled;
+
+  /// No description provided for @demoWrongSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Other session'**
+  String get demoWrongSession;
+
+  /// No description provided for @demoWrongGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Other entrance'**
+  String get demoWrongGate;
+
+  /// No description provided for @demoNotOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Entrance not open'**
+  String get demoNotOpen;
+
+  /// No description provided for @demoSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample ticket'**
+  String get demoSample;
 }
 
 class _AppLocalizationsDelegate

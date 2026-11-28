@@ -27,7 +27,15 @@ abstract class SessionsRepository {
 abstract class ScanRepository {
   /// Records a scan of [code] and answers with the verdict.
   Future<ScanResult> submit(String sessionId, String code);
+
+  /// The scanner's answer to a yellow result: let the ticket in or refuse it.
+  /// The decision is queued and uploaded like any other scan.
+  Future<void> decide(String sessionId, String code, {required bool admit});
+
   Future<ScanStatus> status(String sessionId);
+
+  /// Uploads the queued scans now. Does nothing while there is no connection.
+  Future<void> syncNow();
 }
 
 abstract class GuestsRepository {

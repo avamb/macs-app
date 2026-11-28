@@ -5,6 +5,7 @@ import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
+import '../common/error_view.dart';
 
 List<Guest> filterGuests(
   List<Guest> all, {
@@ -37,7 +38,9 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
   bool _vip = false;
 
   Future<void> _mark(Guest g) async {
-    await ref.read(guestsRepositoryProvider).markEntered(widget.sessionId, g.ticketId);
+    await ref
+        .read(guestsRepositoryProvider)
+        .markEntered(widget.sessionId, g.ticketId);
     ref.invalidate(guestsProvider(widget.sessionId));
     ref.invalidate(sessionsProvider);
     ref.invalidate(scanStatusProvider(widget.sessionId));
@@ -90,7 +93,9 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
           Expanded(
             child: guests.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('$e')),
+              error: (e, _) => ErrorView(
+                  onRetry: () =>
+                      ref.invalidate(guestsProvider(widget.sessionId))),
               data: (all) {
                 final shown = filterGuests(all,
                     query: _query, onlyNotEntered: _notEntered, onlyVip: _vip);
@@ -120,13 +125,16 @@ class _GuestTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final revoked = guest.status == GuestStatus.revoked;
+    final revoked = !guest.isActive;
     final (statusText, statusIcon, statusColor) = revoked
         ? (l.guestCancelled, Icons.cancel, Tokens.resultRed)
         : guest.entered
             ? (l.guestEntered, Icons.check_circle, Tokens.resultGreen)
-            : (l.guestNotEntered, Icons.radio_button_unchecked,
-                Theme.of(context).colorScheme.onSurfaceVariant);
+            : (
+                l.guestNotEntered,
+                Icons.radio_button_unchecked,
+                Theme.of(context).colorScheme.onSurfaceVariant
+              );
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -137,7 +145,8 @@ class _GuestTile extends StatelessWidget {
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(guest.name, style: Theme.of(context).textTheme.titleMedium),
+                Text(guest.name,
+                    style: Theme.of(context).textTheme.titleMedium),
                 if (guest.vip)
                   Chip(
                     label: Text(l.vipBadge),
@@ -146,7 +155,8 @@ class _GuestTile extends StatelessWidget {
                   ),
               ],
             ),
-            Text([guest.category, if (guest.seat != null) guest.seat!].join(' · ')),
+            Text([guest.category, if (guest.seat != null) guest.seat!]
+                .join(' · ')),
             Text(
               '${l.orderLabel(guest.orderNo)} · ${l.ticketLabel(guest.ticketId)}',
               style: Theme.of(context).textTheme.bodySmall,

@@ -97,22 +97,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get resultValid => 'ENTRADA VÁLIDA';
-
-  @override
-  String get resultInvalid => 'DENEGADO';
-
-  @override
-  String get resultUsed => 'YA USADA';
-
-  @override
-  String get reasonNotFound => 'Entrada no encontrada';
-
-  @override
   String get reasonWrongSession => 'La entrada es de otra sesión';
-
-  @override
-  String get reasonRevoked => 'Entrada cancelada o reembolsada';
 
   @override
   String enteredAt(String time) {
@@ -219,9 +204,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get controllersTitle => 'Controladores';
 
   @override
-  String get passesSection => 'Pases';
-
-  @override
   String get devicesSection => 'Dispositivos';
 
   @override
@@ -285,4 +267,102 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get confirm => 'Desvincular';
+
+  @override
+  String get resultAdmitted => 'ENTRADA VÁLIDA';
+
+  @override
+  String get resultRefused => 'DENEGADO';
+
+  @override
+  String get resultNeedsDecision => 'NO ESTÁ EN LA LISTA';
+
+  @override
+  String get decisionHint =>
+      'No está en la lista descargada y no hay conexión. Decides tú.';
+
+  @override
+  String get admitButton => 'Dejar pasar';
+
+  @override
+  String get refuseButton => 'Rechazar';
+
+  @override
+  String get reasonUsed => 'Ya entró';
+
+  @override
+  String usedGate(String gate) {
+    return 'Acceso: $gate';
+  }
+
+  @override
+  String usedBy(String name) {
+    return 'Control: $name';
+  }
+
+  @override
+  String get reasonRefunded => 'La entrada fue reembolsada';
+
+  @override
+  String get reasonCancelled => 'La entrada fue cancelada';
+
+  @override
+  String reasonWrongGate(String gate) {
+    return 'Acceso incorrecto. Usa: $gate';
+  }
+
+  @override
+  String reasonGateNotOpen(String time) {
+    return 'El acceso abre a las $time';
+  }
+
+  @override
+  String get reasonGateNotOpenNoTime => 'El acceso aún no está abierto';
+
+  @override
+  String get reasonSample => 'Entrada de muestra, no válida';
+
+  @override
+  String get reasonUnknown => 'Código desconocido';
+
+  @override
+  String ticketInOrder(int n, int total) {
+    return 'Entrada $n de $total del pedido';
+  }
+
+  @override
+  String offlineSince(String time) {
+    return 'Sin conexión desde las $time';
+  }
+
+  @override
+  String get syncNow => 'Subir ahora';
+
+  @override
+  String get loadError =>
+      'No se pudo cargar. Comprueba la conexión e inténtalo de nuevo.';
+
+  @override
+  String get retry => 'Reintentar';
+
+  @override
+  String get demoOffline => 'Simular falta de conexión';
+
+  @override
+  String get demoRefunded => 'Entrada reembolsada';
+
+  @override
+  String get demoCancelled => 'Entrada cancelada';
+
+  @override
+  String get demoWrongSession => 'Otra sesión';
+
+  @override
+  String get demoWrongGate => 'Otro acceso';
+
+  @override
+  String get demoNotOpen => 'Acceso cerrado';
+
+  @override
+  String get demoSample => 'Entrada de muestra';
 }

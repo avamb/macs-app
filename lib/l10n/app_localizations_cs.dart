@@ -98,22 +98,7 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
-  String get resultValid => 'VSTUP POVOLEN';
-
-  @override
-  String get resultInvalid => 'ZAMÍTNUTO';
-
-  @override
-  String get resultUsed => 'JIŽ POUŽITO';
-
-  @override
-  String get reasonNotFound => 'Vstupenka nenalezena';
-
-  @override
   String get reasonWrongSession => 'Vstupenka je na jiné představení';
-
-  @override
-  String get reasonRevoked => 'Vstupenka byla zrušena nebo vrácena';
 
   @override
   String enteredAt(String time) {
@@ -221,9 +206,6 @@ class AppLocalizationsCs extends AppLocalizations {
   String get controllersTitle => 'Kontroloři';
 
   @override
-  String get passesSection => 'Propustky';
-
-  @override
   String get devicesSection => 'Zařízení';
 
   @override
@@ -287,4 +269,102 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get confirm => 'Odpojit';
+
+  @override
+  String get resultAdmitted => 'VSTUP POVOLEN';
+
+  @override
+  String get resultRefused => 'ZAMÍTNUTO';
+
+  @override
+  String get resultNeedsDecision => 'NENÍ V SEZNAMU';
+
+  @override
+  String get decisionHint =>
+      'Není ve staženém seznamu a chybí připojení. Rozhodujete vy.';
+
+  @override
+  String get admitButton => 'Pustit dál';
+
+  @override
+  String get refuseButton => 'Odmítnout';
+
+  @override
+  String get reasonUsed => 'Již vstoupil';
+
+  @override
+  String usedGate(String gate) {
+    return 'Vchod: $gate';
+  }
+
+  @override
+  String usedBy(String name) {
+    return 'Kontrolor: $name';
+  }
+
+  @override
+  String get reasonRefunded => 'Vstupenka byla vrácena';
+
+  @override
+  String get reasonCancelled => 'Vstupenka byla zrušena';
+
+  @override
+  String reasonWrongGate(String gate) {
+    return 'Jiný vchod. Použijte: $gate';
+  }
+
+  @override
+  String reasonGateNotOpen(String time) {
+    return 'Vchod se otevře v $time';
+  }
+
+  @override
+  String get reasonGateNotOpenNoTime => 'Vchod ještě není otevřen';
+
+  @override
+  String get reasonSample => 'Ukázková vstupenka, neplatná';
+
+  @override
+  String get reasonUnknown => 'Neznámý kód';
+
+  @override
+  String ticketInOrder(int n, int total) {
+    return 'Vstupenka $n z $total v objednávce';
+  }
+
+  @override
+  String offlineSince(String time) {
+    return 'Bez připojení od $time';
+  }
+
+  @override
+  String get syncNow => 'Odeslat nyní';
+
+  @override
+  String get loadError =>
+      'Načtení se nezdařilo. Zkontrolujte připojení a zkuste to znovu.';
+
+  @override
+  String get retry => 'Zkusit znovu';
+
+  @override
+  String get demoOffline => 'Simulovat výpadek připojení';
+
+  @override
+  String get demoRefunded => 'Vrácená vstupenka';
+
+  @override
+  String get demoCancelled => 'Zrušená vstupenka';
+
+  @override
+  String get demoWrongSession => 'Jiné představení';
+
+  @override
+  String get demoWrongGate => 'Jiný vchod';
+
+  @override
+  String get demoNotOpen => 'Vchod není otevřen';
+
+  @override
+  String get demoSample => 'Ukázková vstupenka';
 }

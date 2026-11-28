@@ -5,6 +5,7 @@ import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../util/format.dart';
+import '../common/error_view.dart';
 
 class ControllersScreen extends ConsumerWidget {
   const ControllersScreen({super.key});
@@ -17,7 +18,8 @@ class ControllersScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(l.controllersTitle)),
       body: passes.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) =>
+            ErrorView(onRetry: () => ref.invalidate(passesProvider)),
         data: (list) => ListView(
           padding: const EdgeInsets.all(12),
           children: [for (final p in list) _PassCard(pass: p)],
@@ -68,7 +70,8 @@ class _PassCard extends ConsumerWidget {
             for (final d in pass.devices)
               SwitchListTile.adaptive(
                 title: Text(d.name),
-                subtitle: Text(l.deviceLastSeen(formatDateTime(context, d.lastSeen))),
+                subtitle:
+                    Text(l.deviceLastSeen(formatDateTime(context, d.lastSeen))),
                 value: d.active,
                 onChanged: (v) async {
                   await repo.setDeviceActive(pass.id, d.id, v);
