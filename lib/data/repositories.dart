@@ -90,8 +90,11 @@ abstract class SessionsRepository {
 }
 
 abstract class ScanRepository {
-  /// Records a scan of [code] and answers with the verdict.
-  Future<ScanResult> submit(String sessionId, String code);
+  /// Records a scan of [code] and answers with the verdict. With [checkOnly]
+  /// the ticket is judged exactly as for an entry, but nothing is marked as
+  /// entered, queued or counted.
+  Future<ScanResult> submit(String sessionId, String code,
+      {bool checkOnly = false});
 
   /// The scanner's answer to a yellow result: let the ticket in or refuse it.
   /// The decision is queued and uploaded like any other scan.

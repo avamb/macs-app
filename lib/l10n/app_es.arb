@@ -87,6 +87,7 @@
   "resultAdmitted": "ENTRADA VÁLIDA",
   "resultRefused": "DENEGADO",
   "resultNeedsDecision": "NO ESTÁ EN LA LISTA",
+  "resultNotInTheList": "NO ESTÁ EN LA LISTA",
   "decisionHint": "No está en la lista descargada y no hay conexión. Decides tú.",
   "admitButton": "Dejar pasar",
   "refuseButton": "Rechazar",
@@ -172,5 +173,32 @@
   "pairOpenOrg": "Abrir {org}",
   "pairAnotherTitle": "¿Conectar otra organización?",
   "pairAnotherBody": "Este teléfono ya está conectado. El enlace añade otra organización; la actual se queda.",
-  "pairAnotherConfirm": "Conectar"
+  "pairAnotherConfirm": "Conectar",
+  "scanModeTitle": "Modo de escaneo",
+  "scanModeInstant": "Instantáneo",
+  "scanModeInstantHint": "Un resultado verde se cierra solo y el escaneo continúa.",
+  "scanModeConfirm": "Con confirmación",
+  "scanModeConfirmHint": "Cada resultado queda en pantalla hasta que lo toques.",
+  "scanModeCheckOnly": "Solo comprobar",
+  "scanModeCheckOnlyHint": "Las entradas se comprueban pero NO se marcan como usadas.",
+  "scanModeButton": "Modo: {mode}",
+  "@scanModeButton": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "checkOnlyBanner": "SOLO COMPROBACIÓN. No se marca la entrada.",
+  "resultValidCheckOnly": "ENTRADA VÁLIDA",
+  "scanManualButton": "Introducir código",
+  "scanManualTitle": "Introduce un código o número de entrada",
+  "scanManualField": "Código o número de entrada",
+  "scanManualSubmit": "Comprobar",
+  "scanTorch": "Linterna",
+  "scanCameraErrorTitle": "La cámara no está disponible",
+  "scanCameraDenied": "Se denegó el acceso a la cámara. Permítelo en los ajustes del teléfono o introduce los códigos a mano.",
+  "scanCameraFailed": "La cámara no pudo iniciarse. Aún puedes introducir los códigos a mano.",
+  "scanOpenSettings": "Abrir ajustes",
+  "scanCameraRetry": "Probar la cámara otra vez"
 }

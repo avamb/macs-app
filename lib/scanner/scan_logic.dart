@@ -1,4 +1,5 @@
-/// Pure logic of the scanner test screen: no Flutter, no camera.
+/// Pure logic shared by the scan screen and the scanner test screen: no
+/// Flutter, no camera.
 library;
 
 /// Barcode formats the test cares about; every engine maps its own onto these.

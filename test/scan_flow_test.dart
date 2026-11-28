@@ -50,9 +50,10 @@ class _FailingScan implements ScanRepository {
   final bool failDecide;
 
   @override
-  Future<ScanResult> submit(String sessionId, String code) async {
+  Future<ScanResult> submit(String sessionId, String code,
+      {bool checkOnly = false}) async {
     if (failSubmit) throw Exception('boom-submit-secret');
-    return inner.submit(sessionId, code);
+    return inner.submit(sessionId, code, checkOnly: checkOnly);
   }
 
   @override

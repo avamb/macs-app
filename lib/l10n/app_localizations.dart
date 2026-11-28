@@ -584,6 +584,12 @@ abstract class AppLocalizations {
   /// **'NOT IN LIST'**
   String get resultNeedsDecision;
 
+  /// No description provided for @resultNotInTheList.
+  ///
+  /// In en, this message translates to:
+  /// **'NOT IN THE LIST'**
+  String get resultNotInTheList;
+
   /// No description provided for @decisionHint.
   ///
   /// In en, this message translates to:
@@ -920,6 +926,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect'**
   String get pairAnotherConfirm;
+
+  /// No description provided for @scanModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan mode'**
+  String get scanModeTitle;
+
+  /// No description provided for @scanModeInstant.
+  ///
+  /// In en, this message translates to:
+  /// **'Instant'**
+  String get scanModeInstant;
+
+  /// No description provided for @scanModeInstantHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A green result closes by itself and scanning continues.'**
+  String get scanModeInstantHint;
+
+  /// No description provided for @scanModeConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'With confirmation'**
+  String get scanModeConfirm;
+
+  /// No description provided for @scanModeConfirmHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Every result stays on screen until you tap it.'**
+  String get scanModeConfirmHint;
+
+  /// No description provided for @scanModeCheckOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Check only'**
+  String get scanModeCheckOnly;
+
+  /// No description provided for @scanModeCheckOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tickets are checked but NOT marked as entered.'**
+  String get scanModeCheckOnlyHint;
+
+  /// No description provided for @scanModeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode: {mode}'**
+  String scanModeButton(String mode);
+
+  /// No description provided for @checkOnlyBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'CHECK ONLY. Not marked as entered.'**
+  String get checkOnlyBanner;
+
+  /// No description provided for @resultValidCheckOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'TICKET VALID'**
+  String get resultValidCheckOnly;
+
+  /// No description provided for @scanManualButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter code'**
+  String get scanManualButton;
+
+  /// No description provided for @scanManualTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a code or ticket number'**
+  String get scanManualTitle;
+
+  /// No description provided for @scanManualField.
+  ///
+  /// In en, this message translates to:
+  /// **'Code or ticket number'**
+  String get scanManualField;
+
+  /// No description provided for @scanManualSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get scanManualSubmit;
+
+  /// No description provided for @scanTorch.
+  ///
+  /// In en, this message translates to:
+  /// **'Torch'**
+  String get scanTorch;
+
+  /// No description provided for @scanCameraErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is not available'**
+  String get scanCameraErrorTitle;
+
+  /// No description provided for @scanCameraDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera access was refused. Allow it in the phone settings, or enter codes by hand.'**
+  String get scanCameraDenied;
+
+  /// No description provided for @scanCameraFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera could not start. You can still enter codes by hand.'**
+  String get scanCameraFailed;
+
+  /// No description provided for @scanOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get scanOpenSettings;
+
+  /// No description provided for @scanCameraRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try the camera again'**
+  String get scanCameraRetry;
 }
 
 class _AppLocalizationsDelegate

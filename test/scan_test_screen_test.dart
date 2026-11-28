@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:arenasoldout_macs/features/scantest/scan_logic.dart';
+import 'package:arenasoldout_macs/scanner/scan_logic.dart';
 import 'package:arenasoldout_macs/features/scantest/scan_test_screen.dart';
 import 'package:arenasoldout_macs/l10n/app_localizations.dart';
 import 'package:arenasoldout_macs/scanner/scan_engine.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,6 +23,8 @@ class FakeEngine implements ScanEngine {
   Stream<String> get errors => const Stream.empty();
   @override
   Widget buildPreview(BuildContext context) => const ColoredBox(color: Colors.black);
+  @override
+  ValueListenable<TorchStatus> get torchStatus => ValueNotifier(TorchStatus.off);
   @override
   Future<void> toggleTorch() async => torch++;
   @override

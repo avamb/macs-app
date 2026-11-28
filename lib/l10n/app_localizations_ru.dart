@@ -294,6 +294,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get resultNeedsDecision => 'НЕТ В СПИСКЕ';
 
   @override
+  String get resultNotInTheList => 'НЕТ В СПИСКЕ';
+
+  @override
   String get decisionHint =>
       'Нет в загруженном списке и нет связи. Решаете вы.';
 
@@ -492,4 +495,71 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get pairAnotherConfirm => 'Подключить';
+
+  @override
+  String get scanModeTitle => 'Режим сканирования';
+
+  @override
+  String get scanModeInstant => 'Мгновенный';
+
+  @override
+  String get scanModeInstantHint =>
+      'Зелёный результат закрывается сам, сканирование продолжается.';
+
+  @override
+  String get scanModeConfirm => 'С подтверждением';
+
+  @override
+  String get scanModeConfirmHint =>
+      'Каждый результат остаётся на экране, пока вы не нажмёте.';
+
+  @override
+  String get scanModeCheckOnly => 'Только проверка';
+
+  @override
+  String get scanModeCheckOnlyHint =>
+      'Билеты проверяются, но НЕ отмечаются как вошедшие.';
+
+  @override
+  String scanModeButton(String mode) {
+    return 'Режим: $mode';
+  }
+
+  @override
+  String get checkOnlyBanner => 'ТОЛЬКО ПРОВЕРКА. Вход не отмечен.';
+
+  @override
+  String get resultValidCheckOnly => 'БИЛЕТ ДЕЙСТВИТЕЛЕН';
+
+  @override
+  String get scanManualButton => 'Ввести код';
+
+  @override
+  String get scanManualTitle => 'Введите код или номер билета';
+
+  @override
+  String get scanManualField => 'Код или номер билета';
+
+  @override
+  String get scanManualSubmit => 'Проверить';
+
+  @override
+  String get scanTorch => 'Фонарик';
+
+  @override
+  String get scanCameraErrorTitle => 'Камера недоступна';
+
+  @override
+  String get scanCameraDenied =>
+      'Доступ к камере отклонён. Разрешите его в настройках телефона или вводите коды вручную.';
+
+  @override
+  String get scanCameraFailed =>
+      'Камера не запустилась. Коды по-прежнему можно вводить вручную.';
+
+  @override
+  String get scanOpenSettings => 'Открыть настройки';
+
+  @override
+  String get scanCameraRetry => 'Запустить камеру снова';
 }

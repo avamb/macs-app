@@ -8,7 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../l10n/app_localizations.dart';
 import '../../scanner/mobile_scanner_engine.dart';
 import '../../scanner/scan_engine.dart';
-import 'scan_logic.dart';
+import '../../scanner/scan_logic.dart';
 
 /// Engines that can be compared on this screen. A second package is added
 /// here and in [createScanEngine] (flutter_zxing was tried and left out, see

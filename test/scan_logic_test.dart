@@ -1,4 +1,4 @@
-import 'package:arenasoldout_macs/features/scantest/scan_logic.dart';
+import 'package:arenasoldout_macs/scanner/scan_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

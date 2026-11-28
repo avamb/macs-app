@@ -87,6 +87,7 @@
   "resultAdmitted": "כניסה מאושרת",
   "resultRefused": "נדחה",
   "resultNeedsDecision": "לא ברשימה",
+  "resultNotInTheList": "לא נמצא ברשימה",
   "decisionHint": "לא ברשימה שהורדה ואין חיבור. ההחלטה בידיכם.",
   "admitButton": "להכניס",
   "refuseButton": "לסרב",
@@ -172,5 +173,32 @@
   "pairOpenOrg": "פתיחת {org}",
   "pairAnotherTitle": "לחבר ארגון נוסף?",
   "pairAnotherBody": "הטלפון כבר מחובר. הקישור יוסיף ארגון נוסף, הנוכחי יישאר.",
-  "pairAnotherConfirm": "חיבור"
+  "pairAnotherConfirm": "חיבור",
+  "scanModeTitle": "מצב סריקה",
+  "scanModeInstant": "מיידי",
+  "scanModeInstantHint": "תוצאה ירוקה נסגרת מעצמה והסריקה נמשכת.",
+  "scanModeConfirm": "עם אישור",
+  "scanModeConfirmHint": "כל תוצאה נשארת על המסך עד שתלחצו עליה.",
+  "scanModeCheckOnly": "בדיקה בלבד",
+  "scanModeCheckOnlyHint": "הכרטיסים נבדקים אך לא מסומנים ככניסה.",
+  "scanModeButton": "מצב: {mode}",
+  "@scanModeButton": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "checkOnlyBanner": "בדיקה בלבד. הכניסה לא סומנה.",
+  "resultValidCheckOnly": "הכרטיס תקף",
+  "scanManualButton": "הזנת קוד",
+  "scanManualTitle": "הזינו קוד או מספר כרטיס",
+  "scanManualField": "קוד או מספר כרטיס",
+  "scanManualSubmit": "בדיקה",
+  "scanTorch": "פנס",
+  "scanCameraErrorTitle": "המצלמה אינה זמינה",
+  "scanCameraDenied": "הגישה למצלמה נדחתה. אשרו אותה בהגדרות הטלפון או הזינו קודים ידנית.",
+  "scanCameraFailed": "המצלמה לא הופעלה. אפשר עדיין להזין קודים ידנית.",
+  "scanOpenSettings": "פתיחת הגדרות",
+  "scanCameraRetry": "נסו שוב את המצלמה"
 }

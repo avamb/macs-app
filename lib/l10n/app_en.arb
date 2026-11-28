@@ -163,6 +163,7 @@
   "resultAdmitted": "ENTRY OK",
   "resultRefused": "DENIED",
   "resultNeedsDecision": "NOT IN LIST",
+  "resultNotInTheList": "NOT IN THE LIST",
   "decisionHint": "Not in the downloaded list and no connection. You decide.",
   "admitButton": "Let in",
   "refuseButton": "Refuse",
@@ -307,5 +308,32 @@
   },
   "pairAnotherTitle": "Connect another organization?",
   "pairAnotherBody": "This phone is already connected. The link adds one more organization; the current one stays.",
-  "pairAnotherConfirm": "Connect"
+  "pairAnotherConfirm": "Connect",
+  "scanModeTitle": "Scan mode",
+  "scanModeInstant": "Instant",
+  "scanModeInstantHint": "A green result closes by itself and scanning continues.",
+  "scanModeConfirm": "With confirmation",
+  "scanModeConfirmHint": "Every result stays on screen until you tap it.",
+  "scanModeCheckOnly": "Check only",
+  "scanModeCheckOnlyHint": "Tickets are checked but NOT marked as entered.",
+  "scanModeButton": "Mode: {mode}",
+  "@scanModeButton": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "checkOnlyBanner": "CHECK ONLY. Not marked as entered.",
+  "resultValidCheckOnly": "TICKET VALID",
+  "scanManualButton": "Enter code",
+  "scanManualTitle": "Enter a code or ticket number",
+  "scanManualField": "Code or ticket number",
+  "scanManualSubmit": "Check",
+  "scanTorch": "Torch",
+  "scanCameraErrorTitle": "The camera is not available",
+  "scanCameraDenied": "Camera access was refused. Allow it in the phone settings, or enter codes by hand.",
+  "scanCameraFailed": "The camera could not start. You can still enter codes by hand.",
+  "scanOpenSettings": "Open settings",
+  "scanCameraRetry": "Try the camera again"
 }

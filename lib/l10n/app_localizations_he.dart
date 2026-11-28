@@ -286,6 +286,9 @@ class AppLocalizationsHe extends AppLocalizations {
   String get resultNeedsDecision => 'לא ברשימה';
 
   @override
+  String get resultNotInTheList => 'לא נמצא ברשימה';
+
+  @override
   String get decisionHint => 'לא ברשימה שהורדה ואין חיבור. ההחלטה בידיכם.';
 
   @override
@@ -478,4 +481,68 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get pairAnotherConfirm => 'חיבור';
+
+  @override
+  String get scanModeTitle => 'מצב סריקה';
+
+  @override
+  String get scanModeInstant => 'מיידי';
+
+  @override
+  String get scanModeInstantHint => 'תוצאה ירוקה נסגרת מעצמה והסריקה נמשכת.';
+
+  @override
+  String get scanModeConfirm => 'עם אישור';
+
+  @override
+  String get scanModeConfirmHint => 'כל תוצאה נשארת על המסך עד שתלחצו עליה.';
+
+  @override
+  String get scanModeCheckOnly => 'בדיקה בלבד';
+
+  @override
+  String get scanModeCheckOnlyHint => 'הכרטיסים נבדקים אך לא מסומנים ככניסה.';
+
+  @override
+  String scanModeButton(String mode) {
+    return 'מצב: $mode';
+  }
+
+  @override
+  String get checkOnlyBanner => 'בדיקה בלבד. הכניסה לא סומנה.';
+
+  @override
+  String get resultValidCheckOnly => 'הכרטיס תקף';
+
+  @override
+  String get scanManualButton => 'הזנת קוד';
+
+  @override
+  String get scanManualTitle => 'הזינו קוד או מספר כרטיס';
+
+  @override
+  String get scanManualField => 'קוד או מספר כרטיס';
+
+  @override
+  String get scanManualSubmit => 'בדיקה';
+
+  @override
+  String get scanTorch => 'פנס';
+
+  @override
+  String get scanCameraErrorTitle => 'המצלמה אינה זמינה';
+
+  @override
+  String get scanCameraDenied =>
+      'הגישה למצלמה נדחתה. אשרו אותה בהגדרות הטלפון או הזינו קודים ידנית.';
+
+  @override
+  String get scanCameraFailed =>
+      'המצלמה לא הופעלה. אפשר עדיין להזין קודים ידנית.';
+
+  @override
+  String get scanOpenSettings => 'פתיחת הגדרות';
+
+  @override
+  String get scanCameraRetry => 'נסו שוב את המצלמה';
 }

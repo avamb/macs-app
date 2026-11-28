@@ -3,9 +3,11 @@ import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
 import 'package:arenasoldout_macs/features/common/error_view.dart';
 import 'package:arenasoldout_macs/features/scan/scan_result_view.dart';
+import 'package:arenasoldout_macs/scanner/scan_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fake_scan_engine.dart';
 import 'helpers.dart';
 
 void main() {
@@ -54,6 +56,65 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byIcon(Icons.cancel), findsOneWidget);
+      });
+    }
+  }
+
+  // The camera screen's own states: modes, check-only results, camera
+  // problem, manual entry.
+  for (final lang in ['en', 'he']) {
+    for (final scale in [1.0, 1.6]) {
+      testWidgets('camera screen states on $lang x$scale without overflow',
+          (tester) async {
+        final engine = FakeScanEngine(torch: TorchStatus.off);
+        await pumpApp(tester,
+            demo: true,
+            device: organizer,
+            locale: Locale(lang),
+            textScale: scale,
+            engine: engine,
+            go: '/session/s1/scan');
+        expect(tester.takeException(), isNull);
+
+        // Mode sheet.
+        final modeBtn = find.byKey(const ValueKey('mode-button'));
+        await tester.ensureVisible(modeBtn);
+        await tester.tap(modeBtn);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byKey(const ValueKey('mode-checkOnly')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('check-only-strip')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Check-only results: green, red, yellow.
+        for (final k in ['valid', 'refunded']) {
+          final b = find.byKey(ValueKey('demo-$k'));
+          await tester.ensureVisible(b);
+          await tester.tap(b);
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(find.byKey(const ValueKey('check-only-banner')),
+              findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.tap(find.byType(ScanResultView));
+          await tester.pump();
+        }
+
+        // Camera problem, with every action.
+        engine.errorStream.add('permissionDenied');
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(const ValueKey('camera-problem')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Manual entry sheet with the keyboard up.
+        final manual = find.byKey(const ValueKey('manual-entry'));
+        await tester.ensureVisible(manual);
+        await tester.tap(manual);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('manual-field')), findsOneWidget);
+        expect(tester.takeException(), isNull);
       });
     }
   }

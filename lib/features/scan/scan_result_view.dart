@@ -20,6 +20,8 @@ class ScanResultView extends StatefulWidget {
     required this.onDismiss,
     this.onDecide,
     this.canSeeGuestName = false,
+    this.autoClose = true,
+    this.checkOnly = false,
   });
 
   final ScanResult result;
@@ -32,12 +34,25 @@ class ScanResultView extends StatefulWidget {
   /// category, seat and "ticket N of M" still are.
   final bool canSeeGuestName;
 
+  /// False in "with confirmation" and "check only" modes: even green waits
+  /// for a tap.
+  final bool autoClose;
+
+  /// "Check only" mode: nothing was marked as entered. Every result says so,
+  /// and a yellow one has no decision buttons (there is nothing to store).
+  final bool checkOnly;
+
   static const autoCloseDelay = Duration(milliseconds: 2500);
 
-  static String wordFor(AppLocalizations l, ScanVerdict v) => switch (v) {
-        ScanVerdict.admitted => l.resultAdmitted,
+  static String wordFor(AppLocalizations l, ScanVerdict v,
+          {bool checkOnly = false}) =>
+      switch (v) {
+        ScanVerdict.admitted =>
+          checkOnly ? l.resultValidCheckOnly : l.resultAdmitted,
         ScanVerdict.refused => l.resultRefused,
-        ScanVerdict.needsDecision => l.resultNeedsDecision,
+        // Check only has nothing to decide: the word says what was found.
+        ScanVerdict.needsDecision =>
+          checkOnly ? l.resultNotInTheList : l.resultNeedsDecision,
       };
 
   static (Color, Color, IconData) styleFor(ScanVerdict v) => switch (v) {
@@ -91,7 +106,7 @@ class _ScanResultViewState extends State<ScanResultView> {
   void initState() {
     super.initState();
     _haptic(widget.result.verdict);
-    if (widget.result.verdict == ScanVerdict.admitted) {
+    if (widget.autoClose && widget.result.verdict == ScanVerdict.admitted) {
       _timer = Timer(ScanResultView.autoCloseDelay, widget.onDismiss);
     }
   }
@@ -117,16 +132,19 @@ class _ScanResultViewState extends State<ScanResultView> {
     final l = AppLocalizations.of(context);
     final result = widget.result;
     final (bg, fg, icon) = ScanResultView.styleFor(result.verdict);
-    final word = ScanResultView.wordFor(l, result.verdict);
+    final checkOnly = widget.checkOnly;
+    final word =
+        ScanResultView.wordFor(l, result.verdict, checkOnly: checkOnly);
     final reason = result.reason == null
         ? null
         : ScanResultView.reasonFor(context, l, result);
     final guest = result.guest;
     final text = Theme.of(context).textTheme;
-    final decision = result.verdict == ScanVerdict.needsDecision;
+    final decision = result.verdict == ScanVerdict.needsDecision && !checkOnly;
     final closesOnTap = !decision;
 
     final spoken = [
+      if (checkOnly) l.checkOnlyBanner,
       word,
       if (reason != null) reason,
       if (decision) l.decisionHint,
@@ -167,6 +185,33 @@ class _ScanResultViewState extends State<ScanResultView> {
                     ),
                   ),
                   const SizedBox(height: 24),
+                ],
+                if (checkOnly) ...[
+                  Container(
+                    key: const ValueKey('check-only-banner'),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: fg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.visibility, color: bg),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            l.checkOnlyBanner,
+                            textAlign: TextAlign.center,
+                            style: text.titleMedium?.copyWith(
+                                color: bg, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                 ],
                 Icon(icon, size: 120, color: fg),
                 const SizedBox(height: 16),

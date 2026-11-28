@@ -294,17 +294,19 @@ class MemoryScanRepository implements ScanRepository {
   final MemoryStore _store;
 
   @override
-  Future<ScanResult> submit(String sessionId, String code) async {
-    final r = _judge(sessionId, code);
+  Future<ScanResult> submit(String sessionId, String code,
+      {bool checkOnly = false}) async {
+    final r = _judge(sessionId, code, mark: !checkOnly);
     // Offline, every refusal goes to the unsynced queue too (admissions are
     // queued inside _judge); the server must learn about each scan.
-    if (r.verdict == ScanVerdict.refused && _store.offline) {
+    if (!checkOnly && r.verdict == ScanVerdict.refused && _store.offline) {
       _store.queue.add((code: code, at: _store.now(), admit: false));
     }
     return r;
   }
 
-  ScanResult _judge(String sessionId, String code) {
+  /// [mark] false judges without writing anything (check-only mode).
+  ScanResult _judge(String sessionId, String code, {required bool mark}) {
     final now = _store.now();
     if (code == MemoryStore.sampleCode) {
       return const ScanResult(
@@ -352,6 +354,15 @@ class MemoryScanRepository implements ScanRepository {
     }
     if (hit.opensAt != null && hit.opensAt!.isAfter(now)) {
       return refuse(RefusalReason.gateNotOpen);
+    }
+    if (!mark) {
+      return ScanResult(
+        verdict: ScanVerdict.admitted,
+        guest: hit,
+        code: code,
+        ticketInOrder: n,
+        ticketsInOrder: m,
+      );
     }
     final updated = hit.copyWith(
       entered: true,

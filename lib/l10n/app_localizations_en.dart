@@ -289,6 +289,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get resultNeedsDecision => 'NOT IN LIST';
 
   @override
+  String get resultNotInTheList => 'NOT IN THE LIST';
+
+  @override
   String get decisionHint =>
       'Not in the downloaded list and no connection. You decide.';
 
@@ -487,4 +490,71 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairAnotherConfirm => 'Connect';
+
+  @override
+  String get scanModeTitle => 'Scan mode';
+
+  @override
+  String get scanModeInstant => 'Instant';
+
+  @override
+  String get scanModeInstantHint =>
+      'A green result closes by itself and scanning continues.';
+
+  @override
+  String get scanModeConfirm => 'With confirmation';
+
+  @override
+  String get scanModeConfirmHint =>
+      'Every result stays on screen until you tap it.';
+
+  @override
+  String get scanModeCheckOnly => 'Check only';
+
+  @override
+  String get scanModeCheckOnlyHint =>
+      'Tickets are checked but NOT marked as entered.';
+
+  @override
+  String scanModeButton(String mode) {
+    return 'Mode: $mode';
+  }
+
+  @override
+  String get checkOnlyBanner => 'CHECK ONLY. Not marked as entered.';
+
+  @override
+  String get resultValidCheckOnly => 'TICKET VALID';
+
+  @override
+  String get scanManualButton => 'Enter code';
+
+  @override
+  String get scanManualTitle => 'Enter a code or ticket number';
+
+  @override
+  String get scanManualField => 'Code or ticket number';
+
+  @override
+  String get scanManualSubmit => 'Check';
+
+  @override
+  String get scanTorch => 'Torch';
+
+  @override
+  String get scanCameraErrorTitle => 'The camera is not available';
+
+  @override
+  String get scanCameraDenied =>
+      'Camera access was refused. Allow it in the phone settings, or enter codes by hand.';
+
+  @override
+  String get scanCameraFailed =>
+      'The camera could not start. You can still enter codes by hand.';
+
+  @override
+  String get scanOpenSettings => 'Open settings';
+
+  @override
+  String get scanCameraRetry => 'Try the camera again';
 }

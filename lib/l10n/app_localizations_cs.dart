@@ -291,6 +291,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get resultNeedsDecision => 'NENÍ V SEZNAMU';
 
   @override
+  String get resultNotInTheList => 'NENÍ V SEZNAMU';
+
+  @override
   String get decisionHint =>
       'Není ve staženém seznamu a chybí připojení. Rozhodujete vy.';
 
@@ -490,4 +493,71 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get pairAnotherConfirm => 'Připojit';
+
+  @override
+  String get scanModeTitle => 'Režim skenování';
+
+  @override
+  String get scanModeInstant => 'Okamžitý';
+
+  @override
+  String get scanModeInstantHint =>
+      'Zelený výsledek se zavře sám a skenování pokračuje.';
+
+  @override
+  String get scanModeConfirm => 'S potvrzením';
+
+  @override
+  String get scanModeConfirmHint =>
+      'Každý výsledek zůstane na obrazovce, dokud na něj neklepnete.';
+
+  @override
+  String get scanModeCheckOnly => 'Jen kontrola';
+
+  @override
+  String get scanModeCheckOnlyHint =>
+      'Vstupenky se zkontrolují, ale NEoznačí se jako použité.';
+
+  @override
+  String scanModeButton(String mode) {
+    return 'Režim: $mode';
+  }
+
+  @override
+  String get checkOnlyBanner => 'JEN KONTROLA. Vstup není označen.';
+
+  @override
+  String get resultValidCheckOnly => 'VSTUPENKA PLATNÁ';
+
+  @override
+  String get scanManualButton => 'Zadat kód';
+
+  @override
+  String get scanManualTitle => 'Zadejte kód nebo číslo vstupenky';
+
+  @override
+  String get scanManualField => 'Kód nebo číslo vstupenky';
+
+  @override
+  String get scanManualSubmit => 'Zkontrolovat';
+
+  @override
+  String get scanTorch => 'Svítilna';
+
+  @override
+  String get scanCameraErrorTitle => 'Kamera není dostupná';
+
+  @override
+  String get scanCameraDenied =>
+      'Přístup ke kameře byl odepřen. Povolte ho v nastavení telefonu, nebo zadávejte kódy ručně.';
+
+  @override
+  String get scanCameraFailed =>
+      'Kameru se nepodařilo spustit. Kódy můžete stále zadávat ručně.';
+
+  @override
+  String get scanOpenSettings => 'Otevřít nastavení';
+
+  @override
+  String get scanCameraRetry => 'Zkusit kameru znovu';
 }

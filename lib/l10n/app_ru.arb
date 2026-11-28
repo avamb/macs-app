@@ -87,6 +87,7 @@
   "resultAdmitted": "ПРОХОД",
   "resultRefused": "ОТКАЗ",
   "resultNeedsDecision": "НЕТ В СПИСКЕ",
+  "resultNotInTheList": "НЕТ В СПИСКЕ",
   "decisionHint": "Нет в загруженном списке и нет связи. Решаете вы.",
   "admitButton": "Впустить",
   "refuseButton": "Отказать",
@@ -172,5 +173,32 @@
   "pairOpenOrg": "Открыть {org}",
   "pairAnotherTitle": "Подключить ещё одну организацию?",
   "pairAnotherBody": "Телефон уже подключён. Ссылка добавит ещё одну организацию, текущая останется.",
-  "pairAnotherConfirm": "Подключить"
+  "pairAnotherConfirm": "Подключить",
+  "scanModeTitle": "Режим сканирования",
+  "scanModeInstant": "Мгновенный",
+  "scanModeInstantHint": "Зелёный результат закрывается сам, сканирование продолжается.",
+  "scanModeConfirm": "С подтверждением",
+  "scanModeConfirmHint": "Каждый результат остаётся на экране, пока вы не нажмёте.",
+  "scanModeCheckOnly": "Только проверка",
+  "scanModeCheckOnlyHint": "Билеты проверяются, но НЕ отмечаются как вошедшие.",
+  "scanModeButton": "Режим: {mode}",
+  "@scanModeButton": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "checkOnlyBanner": "ТОЛЬКО ПРОВЕРКА. Вход не отмечен.",
+  "resultValidCheckOnly": "БИЛЕТ ДЕЙСТВИТЕЛЕН",
+  "scanManualButton": "Ввести код",
+  "scanManualTitle": "Введите код или номер билета",
+  "scanManualField": "Код или номер билета",
+  "scanManualSubmit": "Проверить",
+  "scanTorch": "Фонарик",
+  "scanCameraErrorTitle": "Камера недоступна",
+  "scanCameraDenied": "Доступ к камере отклонён. Разрешите его в настройках телефона или вводите коды вручную.",
+  "scanCameraFailed": "Камера не запустилась. Коды по-прежнему можно вводить вручную.",
+  "scanOpenSettings": "Открыть настройки",
+  "scanCameraRetry": "Запустить камеру снова"
 }

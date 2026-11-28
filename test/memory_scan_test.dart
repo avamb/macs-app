@@ -124,4 +124,28 @@ void main() {
     await repo.syncNow();
     expect((await repo.status('s1')).unsynced, 0);
   });
+
+  test('check only gives the verdict of an entry and marks nothing', () async {
+    final g = store.guests('s1').firstWhere((g) =>
+        !g.entered && g.isActive && g.allowedGate == null && g.opensAt == null);
+    final before = await repo.status('s1');
+    store.setOffline(true);
+    final r = await repo.submit('s1', g.code, checkOnly: true);
+    expect(r.verdict, ScanVerdict.admitted);
+    expect(store.guests('s1').firstWhere((x) => x.ticketId == g.ticketId).entered,
+        isFalse);
+    expect(store.queue, isEmpty);
+    final used = store.guests('s1').firstWhere((g) => g.entered).code;
+    final denied = await repo.submit('s1', used, checkOnly: true);
+    expect(denied.verdict, ScanVerdict.refused);
+    expect(denied.reason, RefusalReason.alreadyUsed);
+    expect(store.queue, isEmpty);
+    store.setOffline(false);
+    final after = await repo.status('s1');
+    expect(after.entered, before.entered);
+    // The same ticket is still enterable for real afterwards.
+    final real = await repo.submit('s1', g.code);
+    expect(real.verdict, ScanVerdict.admitted);
+    expect((await repo.status('s1')).entered, before.entered + 1);
+  });
 }

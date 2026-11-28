@@ -5,11 +5,14 @@ import 'package:arenasoldout_macs/data/api_repositories.dart';
 import 'package:arenasoldout_macs/data/memory_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
+import 'package:arenasoldout_macs/features/scan/scan_services.dart';
 import 'package:arenasoldout_macs/router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+
+import 'fake_scan_engine.dart';
 
 final fixedNow = DateTime(2026, 11, 28, 12);
 
@@ -29,7 +32,11 @@ Future<ProviderContainer> pumpApp(
   bool demo = false,
   DataSource source = DataSource.demo,
   List<Override> overrides = const [],
+  FakeScanEngine? engine,
+  FakeAwake? awake,
+  FakeSettings? settings,
 }) async {
+  final fakeEngine = engine ?? FakeScanEngine();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -47,6 +54,9 @@ Future<ProviderContainer> pumpApp(
       demoModeProvider.overrideWithValue(demo),
       dataSourceProvider.overrideWithValue(source),
       incomingLinksProvider.overrideWithValue(const Stream<Uri>.empty()),
+      scanEngineFactoryProvider.overrideWithValue(() => fakeEngine),
+      screenAwakeProvider.overrideWithValue(awake ?? FakeAwake()),
+      settingsOpenerProvider.overrideWithValue(settings ?? FakeSettings()),
       ...overrides,
     ],
     child: const ArenaApp(),

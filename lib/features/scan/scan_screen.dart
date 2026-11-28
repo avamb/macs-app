@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
+import '../../scanner/read_filter.dart';
+import '../../scanner/scan_engine.dart';
+import '../../scanner/scan_logic.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
 import 'demo_panel.dart';
 import 'scan_result_view.dart';
+import 'scan_services.dart';
 
 class ScanScreen extends ConsumerStatefulWidget {
   const ScanScreen({super.key, required this.sessionId});
@@ -18,22 +25,169 @@ class ScanScreen extends ConsumerStatefulWidget {
   ConsumerState<ScanScreen> createState() => _ScanScreenState();
 }
 
-class _ScanScreenState extends ConsumerState<ScanScreen> {
+class _ScanScreenState extends ConsumerState<ScanScreen>
+    with WidgetsBindingObserver {
+  /// Characters typed with no field focused (a keyboard-wedge scanner) are
+  /// one code when Enter ends them; a pause longer than this starts over.
+  static const _wedgeGap = Duration(milliseconds: 1500);
+
+  late final ScanEngine _engine;
+  late final ScreenAwake _awake;
+  late final SettingsOpener _settings;
+  StreamSubscription<CodeRead>? _readsSub;
+  StreamSubscription<String>? _errorsSub;
+  final _filter = ReadFilter();
+
   ScanResult? _result;
+  bool _resultCheckOnly = false;
+  bool _submitting = false;
   bool _deciding = false;
 
-  Future<void> _submit(String code) async {
+  bool _resumed = true;
+  bool _routeCurrent = true;
+  bool? _active;
+  String? _cameraError;
+
+  final StringBuffer _wedge = StringBuffer();
+  DateTime? _wedgeAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _awake = ref.read(screenAwakeProvider);
+    _settings = ref.read(settingsOpenerProvider);
+    _engine = ref.read(scanEngineFactoryProvider)();
+    _readsSub = _engine.reads.listen(_onRead);
+    _errorsSub = _engine.errors.listen((m) {
+      if (mounted) setState(() => _cameraError = m);
+    });
+    WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    _syncActive();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    _syncActive();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resumed = state == AppLifecycleState.resumed;
+    _syncActive();
+  }
+
+  /// The camera runs, and the screen stays awake, only while this route is
+  /// the current one and the app is in the foreground.
+  void _syncActive() {
+    final want = _resumed && _routeCurrent;
+    if (_active == want) return;
+    final first = _active == null;
+    _active = want;
+    if (want) {
+      unawaited(_awake.enable());
+      // The preview starts the camera itself the first time.
+      if (!first) unawaited(_cameraCall(_engine.start));
+    } else {
+      unawaited(_awake.disable());
+      unawaited(_cameraCall(_engine.stop));
+      _wedge.clear();
+    }
+  }
+
+  Future<void> _cameraCall(Future<void> Function() call) async {
+    try {
+      await call();
+      if (mounted && _cameraError != null) {
+        setState(() => _cameraError = null);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _cameraError = '$e');
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    unawaited(_readsSub?.cancel());
+    unawaited(_errorsSub?.cancel());
+    unawaited(_awake.disable());
+    unawaited(_engine.dispose());
+    super.dispose();
+  }
+
+  bool get _busy => _submitting || _result != null;
+
+  void _onRead(CodeRead read) {
+    if (_active != true) return;
+    final code = _filter.accept(read, busy: _busy);
+    if (code != null) unawaited(_submit(code));
+  }
+
+  /// Keyboard-wedge scanner: a hardware keyboard types the code and presses
+  /// Enter. Ignored while a field has focus (manual entry) or the screen is
+  /// not the one in front.
+  bool _onKey(KeyEvent event) {
+    if (_active != true || event is! KeyDownEvent) return false;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus != null &&
+        (focus.widget is EditableText ||
+            focus.findAncestorWidgetOfExactType<EditableText>() != null)) {
+      return false;
+    }
+    final now = DateTime.now();
+    if (_wedgeAt != null && now.difference(_wedgeAt!) > _wedgeGap) {
+      _wedge.clear();
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      final code = normalizeCode(_wedge.toString().trim());
+      _wedge.clear();
+      if (code.isEmpty) return false;
+      // The same wedge code inside the repeat window is ignored.
+      if (!_busy && !_filter.isRecentlyHeld(code, at: now)) {
+        unawaited(_submit(code, typed: true));
+      }
+      return true;
+    }
+    final ch = event.character;
+    if (ch != null && ch.length == 1 && ch.codeUnitAt(0) >= 0x20) {
+      _wedge.write(ch);
+      _wedgeAt = now;
+    }
+    return false;
+  }
+
+  /// [typed] is a code from manual entry, the keyboard wedge or the demo
+  /// panel: the camera must not read it again while it is in front of the
+  /// lens. A camera read was already held by [ReadFilter.accept].
+  Future<void> _submit(String code, {bool typed = false}) async {
+    if (_busy) return;
+    if (typed) _filter.markHeld(code, at: DateTime.now());
+    final checkOnly = ref.read(scanModeProvider) == ScanMode.checkOnly;
+    setState(() => _submitting = true);
     final ScanResult r;
     try {
-      r = await ref.read(scanRepositoryProvider).submit(widget.sessionId, code);
+      r = await ref
+          .read(scanRepositoryProvider)
+          .submit(widget.sessionId, code, checkOnly: checkOnly);
     } catch (_) {
       if (!mounted) return;
+      setState(() => _submitting = false);
       _showFailure();
       return;
     }
     if (!mounted) return;
-    ref.invalidate(scanStatusProvider(widget.sessionId));
-    setState(() => _result = r);
+    if (!checkOnly) ref.invalidate(scanStatusProvider(widget.sessionId));
+    setState(() {
+      _submitting = false;
+      _result = r;
+      _resultCheckOnly = checkOnly;
+    });
   }
 
   Future<void> _decide(bool admit) async {
@@ -68,16 +222,60 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     ref.invalidate(scanStatusProvider(widget.sessionId));
   }
 
+  Future<void> _toggleTorch() async {
+    try {
+      await _engine.toggleTorch();
+    } catch (_) {
+      if (mounted) _showFailure();
+    }
+  }
+
+  Future<void> _manualEntry() async {
+    final text = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => const _ManualEntrySheet(),
+    );
+    final code = text == null ? '' : normalizeCode(text);
+    if (code.isEmpty || !mounted) return;
+    await _submit(code, typed: true);
+  }
+
+  Future<void> _pickMode() async {
+    final picked = await showModalBottomSheet<ScanMode>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _ModeSheet(current: ref.read(scanModeProvider)),
+    );
+    if (picked != null) ref.read(scanModeProvider.notifier).set(picked);
+  }
+
+  static String modeName(AppLocalizations l, ScanMode m) => switch (m) {
+        ScanMode.instant => l.scanModeInstant,
+        ScanMode.confirm => l.scanModeConfirm,
+        ScanMode.checkOnly => l.scanModeCheckOnly,
+      };
+
+  static final _bigButton = FilledButton.styleFrom(
+    minimumSize: const Size(148, 64),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final device = ref.watch(deviceProvider);
     final session = ref.watch(sessionProvider(widget.sessionId)).valueOrNull;
     final status = ref.watch(scanStatusProvider(widget.sessionId)).valueOrNull;
+    final mode = ref.watch(scanModeProvider);
+    final surface = Theme.of(context).colorScheme.surface;
 
     // A yellow result must be answered with its buttons: back does not leave.
+    final mustDecide =
+        _result?.verdict == ScanVerdict.needsDecision && !_resultCheckOnly;
     return PopScope(
-      canPop: _result?.verdict != ScanVerdict.needsDecision,
+      canPop: !mustDecide,
       child: Scaffold(
         appBar: AppBar(
           title: Text(session?.name ?? l.scanTitle),
@@ -100,46 +298,100 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         ),
         body: Stack(
           children: [
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black,
+                child: ExcludeSemantics(child: _engine.buildPreview(context)),
+              ),
+            ),
+            // Scrolls only when text is so large that the controls do not
+            // fit; otherwise the camera area takes what is left.
             LayoutBuilder(
-                builder: (context, box) => SingleChildScrollView(
-                    child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: box.maxHeight),
-                        child: IntrinsicHeight(
-                            child: Column(
-                          children: [
-                            if (status != null)
-                              _StatusBar(status: status, onSync: _syncNow),
-                            Expanded(
-                              child: Container(
-                                margin: const EdgeInsets.all(16),
-                                padding: const EdgeInsets.all(24),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Center(
-                                  child: SingleChildScrollView(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.qr_code_scanner,
-                                            size: 72),
-                                        const SizedBox(height: 12),
-                                        Text(l.scanCameraPlaceholder,
-                                            textAlign: TextAlign.center),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+              builder: (context, box) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+              children: [
+                if (status != null)
+                  Material(
+                    color: surface,
+                    child: _StatusBar(status: status, onSync: _syncNow),
+                  ),
+                if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
+                Expanded(
+                  child: _cameraError == null
+                      ? const SizedBox.expand()
+                      : _CameraProblem(
+                          error: _cameraError!,
+                          canOpenSettings: _settings.available,
+                          onOpenSettings: _settings.open,
+                          onRetry: () => _cameraCall(_engine.start),
+                        ),
+                ),
+                Material(
+                  color: surface,
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              FilledButton.icon(
+                                key: const ValueKey('manual-entry'),
+                                style: _bigButton,
+                                // Disabled while a request or a result is
+                                // open, so a typed code is never dropped.
+                                onPressed: _busy ? null : _manualEntry,
+                                icon: const Icon(Icons.keyboard),
+                                label: Text(l.scanManualButton),
                               ),
-                            ),
-                            if (ref.watch(demoModeProvider))
-                              DemoPanel(
-                                  sessionId: widget.sessionId, onCode: _submit),
-                          ],
-                        ))))),
+                              ValueListenableBuilder<TorchStatus>(
+                                valueListenable: _engine.torchStatus,
+                                builder: (context, t, _) => t ==
+                                        TorchStatus.unavailable
+                                    ? const SizedBox.shrink()
+                                    : FilledButton.tonalIcon(
+                                        key: const ValueKey('torch'),
+                                        style: _bigButton,
+                                        onPressed: _toggleTorch,
+                                        icon: Icon(t == TorchStatus.on
+                                            ? Icons.flashlight_off
+                                            : Icons.flashlight_on),
+                                        label: Text(l.scanTorch),
+                                      ),
+                              ),
+                              OutlinedButton.icon(
+                                key: const ValueKey('mode-button'),
+                                style: _bigButton,
+                                onPressed: _pickMode,
+                                icon: const Icon(Icons.tune),
+                                label:
+                                    Text(l.scanModeButton(modeName(l, mode))),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (ref.watch(demoModeProvider))
+                          DemoPanel(
+                              sessionId: widget.sessionId,
+                              onCode: (c) => _submit(c, typed: true)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+                  ),
+                ),
+              ),
+            ),
             if (_result != null)
               Positioned.fill(
                 child: ScanResultView(
@@ -148,10 +400,238 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                   onDismiss: () => setState(() => _result = null),
                   onDecide: _decide,
                   canSeeGuestName: device?.canSeeGuestNames ?? false,
+                  // Only instant mode closes by itself; check only keeps
+                  // every result, green included, until the controller taps.
+                  autoClose: mode == ScanMode.instant && !_resultCheckOnly,
+                  checkOnly: _resultCheckOnly,
                 ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Always visible in "check only" mode, so nobody forgets that nothing is
+/// being marked.
+class _CheckOnlyStrip extends StatelessWidget {
+  const _CheckOnlyStrip();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Container(
+      key: const ValueKey('check-only-strip'),
+      color: Tokens.resultYellow,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          const Icon(Icons.visibility, color: Tokens.onResultDark),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              l.checkOnlyBanner,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: Tokens.onResultDark, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CameraProblem extends StatelessWidget {
+  const _CameraProblem({
+    required this.error,
+    required this.canOpenSettings,
+    required this.onOpenSettings,
+    required this.onRetry,
+  });
+  final String error;
+  final bool canOpenSettings;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final denied = error == 'permissionDenied';
+    return Container(
+      key: const ValueKey('camera-problem'),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      width: double.infinity,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.no_photography, size: 56),
+              const SizedBox(height: 8),
+              Text(l.scanCameraErrorTitle,
+                  textAlign: TextAlign.center,
+                  style:
+                      text.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Text(
+                denied ? l.scanCameraDenied : l.scanCameraFailed,
+                textAlign: TextAlign.center,
+                style: text.bodyLarge,
+              ),
+              // The technical code is secondary: never the sentence itself.
+              const SizedBox(height: 8),
+              Text(
+                error,
+                key: const ValueKey('camera-error-code'),
+                textAlign: TextAlign.center,
+                style: text.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  if (denied && canOpenSettings)
+                    FilledButton.icon(
+                      key: const ValueKey('open-settings'),
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size(148, 64)),
+                      onPressed: onOpenSettings,
+                      icon: const Icon(Icons.settings),
+                      label: Text(l.scanOpenSettings),
+                    ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('camera-retry'),
+                    style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(148, 64)),
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(l.scanCameraRetry),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ManualEntrySheet extends StatefulWidget {
+  const _ManualEntrySheet();
+
+  @override
+  State<_ManualEntrySheet> createState() => _ManualEntrySheetState();
+}
+
+class _ManualEntrySheetState extends State<_ManualEntrySheet> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _done() => Navigator.of(context).pop(_controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l.scanManualTitle,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('manual-field'),
+              controller: _controller,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _done(),
+              decoration: InputDecoration(
+                labelText: l.scanManualField,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const ValueKey('manual-submit'),
+              style: FilledButton.styleFrom(minimumSize: const Size(148, 64)),
+              onPressed: _done,
+              icon: const Icon(Icons.check),
+              label: Text(l.scanManualSubmit),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeSheet extends StatelessWidget {
+  const _ModeSheet({required this.current});
+  final ScanMode current;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final items = [
+      (ScanMode.instant, Icons.bolt, l.scanModeInstant, l.scanModeInstantHint),
+      (
+        ScanMode.confirm,
+        Icons.touch_app,
+        l.scanModeConfirm,
+        l.scanModeConfirmHint
+      ),
+      (
+        ScanMode.checkOnly,
+        Icons.visibility,
+        l.scanModeCheckOnly,
+        l.scanModeCheckOnlyHint
+      ),
+    ];
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(l.scanModeTitle,
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800)),
+          ),
+          for (final (mode, icon, title, hint) in items)
+            ListTile(
+              key: ValueKey('mode-${mode.name}'),
+              minVerticalPadding: 12,
+              selected: mode == current,
+              leading: Icon(icon),
+              title: Text(title),
+              subtitle: Text(hint),
+              trailing: mode == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.of(context).pop(mode),
+            ),
+        ],
       ),
     );
   }

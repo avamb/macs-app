@@ -87,6 +87,7 @@
   "resultAdmitted": "VSTUP POVOLEN",
   "resultRefused": "ZAMÍTNUTO",
   "resultNeedsDecision": "NENÍ V SEZNAMU",
+  "resultNotInTheList": "NENÍ V SEZNAMU",
   "decisionHint": "Není ve staženém seznamu a chybí připojení. Rozhodujete vy.",
   "admitButton": "Pustit dál",
   "refuseButton": "Odmítnout",
@@ -172,5 +173,32 @@
   "pairOpenOrg": "Otevřít {org}",
   "pairAnotherTitle": "Připojit další organizaci?",
   "pairAnotherBody": "Telefon je už připojen. Odkaz přidá další organizaci, současná zůstane.",
-  "pairAnotherConfirm": "Připojit"
+  "pairAnotherConfirm": "Připojit",
+  "scanModeTitle": "Režim skenování",
+  "scanModeInstant": "Okamžitý",
+  "scanModeInstantHint": "Zelený výsledek se zavře sám a skenování pokračuje.",
+  "scanModeConfirm": "S potvrzením",
+  "scanModeConfirmHint": "Každý výsledek zůstane na obrazovce, dokud na něj neklepnete.",
+  "scanModeCheckOnly": "Jen kontrola",
+  "scanModeCheckOnlyHint": "Vstupenky se zkontrolují, ale NEoznačí se jako použité.",
+  "scanModeButton": "Režim: {mode}",
+  "@scanModeButton": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "checkOnlyBanner": "JEN KONTROLA. Vstup není označen.",
+  "resultValidCheckOnly": "VSTUPENKA PLATNÁ",
+  "scanManualButton": "Zadat kód",
+  "scanManualTitle": "Zadejte kód nebo číslo vstupenky",
+  "scanManualField": "Kód nebo číslo vstupenky",
+  "scanManualSubmit": "Zkontrolovat",
+  "scanTorch": "Svítilna",
+  "scanCameraErrorTitle": "Kamera není dostupná",
+  "scanCameraDenied": "Přístup ke kameře byl odepřen. Povolte ho v nastavení telefonu, nebo zadávejte kódy ručně.",
+  "scanCameraFailed": "Kameru se nepodařilo spustit. Kódy můžete stále zadávat ručně.",
+  "scanOpenSettings": "Otevřít nastavení",
+  "scanCameraRetry": "Zkusit kameru znovu"
 }

@@ -290,6 +290,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get resultNeedsDecision => 'NO ESTÁ EN LA LISTA';
 
   @override
+  String get resultNotInTheList => 'NO ESTÁ EN LA LISTA';
+
+  @override
   String get decisionHint =>
       'No está en la lista descargada y no hay conexión. Decides tú.';
 
@@ -491,4 +494,71 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get pairAnotherConfirm => 'Conectar';
+
+  @override
+  String get scanModeTitle => 'Modo de escaneo';
+
+  @override
+  String get scanModeInstant => 'Instantáneo';
+
+  @override
+  String get scanModeInstantHint =>
+      'Un resultado verde se cierra solo y el escaneo continúa.';
+
+  @override
+  String get scanModeConfirm => 'Con confirmación';
+
+  @override
+  String get scanModeConfirmHint =>
+      'Cada resultado queda en pantalla hasta que lo toques.';
+
+  @override
+  String get scanModeCheckOnly => 'Solo comprobar';
+
+  @override
+  String get scanModeCheckOnlyHint =>
+      'Las entradas se comprueban pero NO se marcan como usadas.';
+
+  @override
+  String scanModeButton(String mode) {
+    return 'Modo: $mode';
+  }
+
+  @override
+  String get checkOnlyBanner => 'SOLO COMPROBACIÓN. No se marca la entrada.';
+
+  @override
+  String get resultValidCheckOnly => 'ENTRADA VÁLIDA';
+
+  @override
+  String get scanManualButton => 'Introducir código';
+
+  @override
+  String get scanManualTitle => 'Introduce un código o número de entrada';
+
+  @override
+  String get scanManualField => 'Código o número de entrada';
+
+  @override
+  String get scanManualSubmit => 'Comprobar';
+
+  @override
+  String get scanTorch => 'Linterna';
+
+  @override
+  String get scanCameraErrorTitle => 'La cámara no está disponible';
+
+  @override
+  String get scanCameraDenied =>
+      'Se denegó el acceso a la cámara. Permítelo en los ajustes del teléfono o introduce los códigos a mano.';
+
+  @override
+  String get scanCameraFailed =>
+      'La cámara no pudo iniciarse. Aún puedes introducir los códigos a mano.';
+
+  @override
+  String get scanOpenSettings => 'Abrir ajustes';
+
+  @override
+  String get scanCameraRetry => 'Probar la cámara otra vez';
 }

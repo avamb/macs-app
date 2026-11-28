@@ -323,7 +323,8 @@ class _CachedList {
 
 class UnavailableScanRepository implements ScanRepository {
   @override
-  Future<ScanResult> submit(String sessionId, String code) =>
+  Future<ScanResult> submit(String sessionId, String code,
+          {bool checkOnly = false}) =>
       Future.error(const NotAvailableYetException());
   @override
   Future<void> decide(String sessionId, String code, {required bool admit}) =>
