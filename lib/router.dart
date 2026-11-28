@@ -1,0 +1,76 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'data/providers.dart';
+import 'domain/models.dart';
+import 'features/controllers/controllers_screen.dart';
+import 'features/guests/guests_screen.dart';
+import 'features/pairing/pairing_screen.dart';
+import 'features/scan/scan_screen.dart';
+import 'features/sessions/sessions_screen.dart';
+import 'features/settings/settings_screen.dart';
+import 'features/shell/home_shell.dart';
+import 'features/summary/summary_screen.dart';
+
+/// Where a device may go. Returns null to stay, or the location to move to.
+/// Pure, so the role rules are testable without a widget tree.
+String? redirectFor(DeviceInfo? device, String location) {
+  if (device == null) return location == '/pair' ? null : '/pair';
+  if (location == '/pair') return '/sessions';
+  if (location.startsWith('/controllers') && !device.canSeeControllers) {
+    return '/sessions';
+  }
+  if (location.endsWith('/summary') && !device.canSeeSummary) return '/sessions';
+  if (location.endsWith('/guests') && !device.canSeeGuests) return '/sessions';
+  return null;
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(deviceProvider, (_, __) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+
+  final router = GoRouter(
+    initialLocation: '/sessions',
+    refreshListenable: refresh,
+    redirect: (context, state) =>
+        redirectFor(ref.read(deviceProvider), state.uri.path),
+    routes: [
+      GoRoute(path: '/pair', builder: (_, __) => const PairingScreen()),
+      ShellRoute(
+        builder: (context, state, child) =>
+            HomeShell(location: state.uri.path, child: child),
+        routes: [
+          GoRoute(
+              path: '/sessions',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SessionsScreen())),
+          GoRoute(
+              path: '/controllers',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: ControllersScreen())),
+          GoRoute(
+              path: '/settings',
+              pageBuilder: (_, __) =>
+                  const NoTransitionPage(child: SettingsScreen())),
+        ],
+      ),
+      GoRoute(
+        path: '/session/:id/scan',
+        builder: (_, s) => ScanScreen(sessionId: s.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/session/:id/guests',
+        builder: (_, s) => GuestsScreen(sessionId: s.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/session/:id/summary',
+        builder: (_, s) => SummaryScreen(sessionId: s.pathParameters['id']!),
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});

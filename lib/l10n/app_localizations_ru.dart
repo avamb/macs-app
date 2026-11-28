@@ -1,0 +1,292 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Russian (`ru`).
+class AppLocalizationsRu extends AppLocalizations {
+  AppLocalizationsRu([String locale = 'ru']) : super(locale);
+
+  @override
+  String get appTitle => 'Arena: контроль входа';
+
+  @override
+  String get navSessions => 'Сеансы';
+
+  @override
+  String get navControllers => 'Контролёры';
+
+  @override
+  String get navSettings => 'Настройки';
+
+  @override
+  String get pairTitle => 'Привяжите телефон';
+
+  @override
+  String get pairSubtitle =>
+      'Откройте ссылку из Telegram или введите код из 8 знаков.';
+
+  @override
+  String get pairFieldLabel => 'Ссылка или код';
+
+  @override
+  String get pairButton => 'Привязать';
+
+  @override
+  String get pairErrorInvalid => 'Ссылка или код не подходит.';
+
+  @override
+  String get pairDemoHint =>
+      'Пробные коды: ORG00001 (организатор), CTL00001 (контролёр).';
+
+  @override
+  String get sessionsTitle => 'Сеансы';
+
+  @override
+  String get tabToday => 'Сегодня';
+
+  @override
+  String get tabUpcoming => 'Предстоящие';
+
+  @override
+  String get tabPast => 'Прошедшие';
+
+  @override
+  String get searchSessionsHint => 'Поиск по названию или площадке';
+
+  @override
+  String get sessionsEmpty => 'Здесь нет сеансов.';
+
+  @override
+  String sessionEnteredOfTotal(int entered, int total) {
+    return 'Вошли $entered из $total';
+  }
+
+  @override
+  String get scanTitle => 'Сканирование';
+
+  @override
+  String get scanCameraPlaceholder =>
+      'Здесь будет изображение камеры. В этой сборке камера не подключена.';
+
+  @override
+  String scanEnteredOfTotal(int entered, int total) {
+    return 'Вошли $entered из $total';
+  }
+
+  @override
+  String get connOnline => 'На связи';
+
+  @override
+  String get connOffline => 'Нет связи';
+
+  @override
+  String get connSyncing => 'Синхронизация';
+
+  @override
+  String unsyncedScans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count скана не отправлено',
+      many: '$count сканов не отправлено',
+      few: '$count скана не отправлено',
+      one: '1 скан не отправлен',
+      zero: 'Все сканы отправлены',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get resultValid => 'ВХОД РАЗРЕШЁН';
+
+  @override
+  String get resultInvalid => 'ОТКАЗ';
+
+  @override
+  String get resultUsed => 'УЖЕ ИСПОЛЬЗОВАН';
+
+  @override
+  String get reasonNotFound => 'Билет не найден';
+
+  @override
+  String get reasonWrongSession => 'Билет на другой сеанс';
+
+  @override
+  String get reasonRevoked => 'Билет отменён или возвращён';
+
+  @override
+  String enteredAt(String time) {
+    return 'Вошёл в $time';
+  }
+
+  @override
+  String get vipBadge => 'VIP';
+
+  @override
+  String get dismissResult => 'Нажмите, чтобы продолжить';
+
+  @override
+  String get demoSectionTitle => 'Пробные сканы (без камеры)';
+
+  @override
+  String get demoValid => 'Годный билет';
+
+  @override
+  String get demoVip => 'VIP-билет';
+
+  @override
+  String get demoUsed => 'Использованный билет';
+
+  @override
+  String get demoInvalid => 'Неизвестный код';
+
+  @override
+  String get guestsTitle => 'Список гостей';
+
+  @override
+  String get guestsSearchHint => 'Имя, номер заказа или билета';
+
+  @override
+  String get filterNotEntered => 'Не вошли';
+
+  @override
+  String get filterVip => 'VIP';
+
+  @override
+  String get guestsEmpty => 'Гостей не найдено.';
+
+  @override
+  String get guestEntered => 'Вошёл';
+
+  @override
+  String get guestNotEntered => 'Не вошёл';
+
+  @override
+  String get guestCancelled => 'Отменён';
+
+  @override
+  String get markEntered => 'Отметить вход';
+
+  @override
+  String markedSnack(String name) {
+    return '$name: вход отмечен';
+  }
+
+  @override
+  String orderLabel(String order) {
+    return 'Заказ $order';
+  }
+
+  @override
+  String ticketLabel(String ticket) {
+    return 'Билет $ticket';
+  }
+
+  @override
+  String get summaryTitle => 'Сводка сеанса';
+
+  @override
+  String get summaryByCategory => 'По категориям';
+
+  @override
+  String get summaryByGate => 'По входам';
+
+  @override
+  String get summaryRecent => 'Последние сканы';
+
+  @override
+  String summaryConflicts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count конфликта',
+      many: '$count конфликтов',
+      few: '$count конфликта',
+      one: '1 конфликт',
+      zero: 'Конфликтов нет',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get openGuests => 'Список гостей';
+
+  @override
+  String get openScan => 'Сканировать';
+
+  @override
+  String get openSummary => 'Сводка';
+
+  @override
+  String get controllersTitle => 'Контролёры';
+
+  @override
+  String get passesSection => 'Пропуска';
+
+  @override
+  String get devicesSection => 'Устройства';
+
+  @override
+  String passValidUntil(String date) {
+    return 'Действует до $date';
+  }
+
+  @override
+  String get passGuestList => 'Видит список гостей';
+
+  @override
+  String get passEnabled => 'Включён';
+
+  @override
+  String get passDisabled => 'Выключен';
+
+  @override
+  String deviceLastSeen(String time) {
+    return 'Был на связи $time';
+  }
+
+  @override
+  String get devicesNone => 'Устройств пока нет.';
+
+  @override
+  String get settingsTitle => 'Настройки';
+
+  @override
+  String get settingsSignedInAs => 'Вход выполнен как';
+
+  @override
+  String get roleOrganizer => 'Организатор';
+
+  @override
+  String get roleController => 'Контролёр';
+
+  @override
+  String get settingsSound => 'Звук';
+
+  @override
+  String get settingsLanguage => 'Язык';
+
+  @override
+  String get languageSystem => 'Как в системе';
+
+  @override
+  String get settingsMyDevices => 'Мои устройства';
+
+  @override
+  String get settingsUnpair => 'Отвязать телефон';
+
+  @override
+  String get unpairConfirmTitle => 'Отвязать телефон?';
+
+  @override
+  String get unpairConfirmBody =>
+      'Чтобы подключиться снова, понадобится новая ссылка или код.';
+
+  @override
+  String get cancel => 'Отмена';
+
+  @override
+  String get confirm => 'Отвязать';
+}

@@ -1,0 +1,288 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appTitle => 'Arena Entry';
+
+  @override
+  String get navSessions => 'Sessions';
+
+  @override
+  String get navControllers => 'Scanners';
+
+  @override
+  String get navSettings => 'Settings';
+
+  @override
+  String get pairTitle => 'Connect this phone';
+
+  @override
+  String get pairSubtitle =>
+      'Open the link from Telegram, or enter the 8-character code.';
+
+  @override
+  String get pairFieldLabel => 'Link or code';
+
+  @override
+  String get pairButton => 'Connect';
+
+  @override
+  String get pairErrorInvalid => 'This link or code is not valid.';
+
+  @override
+  String get pairDemoHint =>
+      'Demo codes: ORG00001 (organizer), CTL00001 (scanner).';
+
+  @override
+  String get sessionsTitle => 'Sessions';
+
+  @override
+  String get tabToday => 'Today';
+
+  @override
+  String get tabUpcoming => 'Upcoming';
+
+  @override
+  String get tabPast => 'Past';
+
+  @override
+  String get searchSessionsHint => 'Search by name or venue';
+
+  @override
+  String get sessionsEmpty => 'No sessions here.';
+
+  @override
+  String sessionEnteredOfTotal(int entered, int total) {
+    return '$entered of $total entered';
+  }
+
+  @override
+  String get scanTitle => 'Scanning';
+
+  @override
+  String get scanCameraPlaceholder =>
+      'The camera view appears here. It is not connected in this build.';
+
+  @override
+  String scanEnteredOfTotal(int entered, int total) {
+    return 'Entered $entered of $total';
+  }
+
+  @override
+  String get connOnline => 'Online';
+
+  @override
+  String get connOffline => 'Offline';
+
+  @override
+  String get connSyncing => 'Syncing';
+
+  @override
+  String unsyncedScans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count scans not synced',
+      one: '1 scan not synced',
+      zero: 'All scans synced',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get resultValid => 'ENTRY OK';
+
+  @override
+  String get resultInvalid => 'DENIED';
+
+  @override
+  String get resultUsed => 'ALREADY USED';
+
+  @override
+  String get reasonNotFound => 'Ticket not found';
+
+  @override
+  String get reasonWrongSession => 'Ticket is for another session';
+
+  @override
+  String get reasonRevoked => 'Ticket was cancelled or refunded';
+
+  @override
+  String enteredAt(String time) {
+    return 'Entered at $time';
+  }
+
+  @override
+  String get vipBadge => 'VIP';
+
+  @override
+  String get dismissResult => 'Tap to continue';
+
+  @override
+  String get demoSectionTitle => 'Demo scans (no camera)';
+
+  @override
+  String get demoValid => 'Valid ticket';
+
+  @override
+  String get demoVip => 'VIP ticket';
+
+  @override
+  String get demoUsed => 'Used ticket';
+
+  @override
+  String get demoInvalid => 'Unknown code';
+
+  @override
+  String get guestsTitle => 'Guest list';
+
+  @override
+  String get guestsSearchHint => 'Name, order or ticket number';
+
+  @override
+  String get filterNotEntered => 'Not entered';
+
+  @override
+  String get filterVip => 'VIP';
+
+  @override
+  String get guestsEmpty => 'No guests match.';
+
+  @override
+  String get guestEntered => 'Entered';
+
+  @override
+  String get guestNotEntered => 'Not entered';
+
+  @override
+  String get guestCancelled => 'Cancelled';
+
+  @override
+  String get markEntered => 'Mark as entered';
+
+  @override
+  String markedSnack(String name) {
+    return '$name marked as entered';
+  }
+
+  @override
+  String orderLabel(String order) {
+    return 'Order $order';
+  }
+
+  @override
+  String ticketLabel(String ticket) {
+    return 'Ticket $ticket';
+  }
+
+  @override
+  String get summaryTitle => 'Session summary';
+
+  @override
+  String get summaryByCategory => 'By category';
+
+  @override
+  String get summaryByGate => 'By entrance';
+
+  @override
+  String get summaryRecent => 'Latest scans';
+
+  @override
+  String summaryConflicts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count conflicts',
+      one: '1 conflict',
+      zero: 'No conflicts',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get openGuests => 'Guest list';
+
+  @override
+  String get openScan => 'Scan';
+
+  @override
+  String get openSummary => 'Summary';
+
+  @override
+  String get controllersTitle => 'Scanners';
+
+  @override
+  String get passesSection => 'Passes';
+
+  @override
+  String get devicesSection => 'Devices';
+
+  @override
+  String passValidUntil(String date) {
+    return 'Valid until $date';
+  }
+
+  @override
+  String get passGuestList => 'Can see the guest list';
+
+  @override
+  String get passEnabled => 'Enabled';
+
+  @override
+  String get passDisabled => 'Disabled';
+
+  @override
+  String deviceLastSeen(String time) {
+    return 'Last seen $time';
+  }
+
+  @override
+  String get devicesNone => 'No devices yet.';
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsSignedInAs => 'Signed in as';
+
+  @override
+  String get roleOrganizer => 'Organizer';
+
+  @override
+  String get roleController => 'Scanner';
+
+  @override
+  String get settingsSound => 'Sound';
+
+  @override
+  String get settingsLanguage => 'Language';
+
+  @override
+  String get languageSystem => 'System default';
+
+  @override
+  String get settingsMyDevices => 'My devices';
+
+  @override
+  String get settingsUnpair => 'Disconnect this phone';
+
+  @override
+  String get unpairConfirmTitle => 'Disconnect this phone?';
+
+  @override
+  String get unpairConfirmBody =>
+      'You will need a new link or code to connect again.';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get confirm => 'Disconnect';
+}

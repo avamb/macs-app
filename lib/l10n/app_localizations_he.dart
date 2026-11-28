@@ -1,0 +1,285 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Hebrew (`he`).
+class AppLocalizationsHe extends AppLocalizations {
+  AppLocalizationsHe([String locale = 'he']) : super(locale);
+
+  @override
+  String get appTitle => 'Arena: בקרת כניסה';
+
+  @override
+  String get navSessions => 'מופעים';
+
+  @override
+  String get navControllers => 'בודקים';
+
+  @override
+  String get navSettings => 'הגדרות';
+
+  @override
+  String get pairTitle => 'חיבור הטלפון';
+
+  @override
+  String get pairSubtitle => 'פתחו את הקישור מטלגרם או הזינו קוד בן 8 תווים.';
+
+  @override
+  String get pairFieldLabel => 'קישור או קוד';
+
+  @override
+  String get pairButton => 'חבר';
+
+  @override
+  String get pairErrorInvalid => 'הקישור או הקוד אינם תקינים.';
+
+  @override
+  String get pairDemoHint => 'קודי הדגמה: ORG00001 (מארגן), CTL00001 (בודק).';
+
+  @override
+  String get sessionsTitle => 'מופעים';
+
+  @override
+  String get tabToday => 'היום';
+
+  @override
+  String get tabUpcoming => 'בקרוב';
+
+  @override
+  String get tabPast => 'עברו';
+
+  @override
+  String get searchSessionsHint => 'חיפוש לפי שם או אולם';
+
+  @override
+  String get sessionsEmpty => 'אין כאן מופעים.';
+
+  @override
+  String sessionEnteredOfTotal(int entered, int total) {
+    return 'נכנסו $entered מתוך $total';
+  }
+
+  @override
+  String get scanTitle => 'סריקה';
+
+  @override
+  String get scanCameraPlaceholder =>
+      'תצוגת המצלמה תופיע כאן. בגרסה זו המצלמה אינה מחוברת.';
+
+  @override
+  String scanEnteredOfTotal(int entered, int total) {
+    return 'נכנסו $entered מתוך $total';
+  }
+
+  @override
+  String get connOnline => 'מחובר';
+
+  @override
+  String get connOffline => 'לא מחובר';
+
+  @override
+  String get connSyncing => 'מסנכרן';
+
+  @override
+  String unsyncedScans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count סריקות לא סונכרנו',
+      one: 'סריקה אחת לא סונכרנה',
+      zero: 'כל הסריקות סונכרנו',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get resultValid => 'כניסה מאושרת';
+
+  @override
+  String get resultInvalid => 'נדחה';
+
+  @override
+  String get resultUsed => 'כבר נוצל';
+
+  @override
+  String get reasonNotFound => 'הכרטיס לא נמצא';
+
+  @override
+  String get reasonWrongSession => 'הכרטיס למופע אחר';
+
+  @override
+  String get reasonRevoked => 'הכרטיס בוטל או הוחזר';
+
+  @override
+  String enteredAt(String time) {
+    return 'נכנס ב-$time';
+  }
+
+  @override
+  String get vipBadge => 'VIP';
+
+  @override
+  String get dismissResult => 'הקישו להמשך';
+
+  @override
+  String get demoSectionTitle => 'סריקות הדגמה (ללא מצלמה)';
+
+  @override
+  String get demoValid => 'כרטיס תקין';
+
+  @override
+  String get demoVip => 'כרטיס VIP';
+
+  @override
+  String get demoUsed => 'כרטיס שנוצל';
+
+  @override
+  String get demoInvalid => 'קוד לא מוכר';
+
+  @override
+  String get guestsTitle => 'רשימת אורחים';
+
+  @override
+  String get guestsSearchHint => 'שם, הזמנה או מספר כרטיס';
+
+  @override
+  String get filterNotEntered => 'לא נכנסו';
+
+  @override
+  String get filterVip => 'VIP';
+
+  @override
+  String get guestsEmpty => 'לא נמצאו אורחים.';
+
+  @override
+  String get guestEntered => 'נכנס';
+
+  @override
+  String get guestNotEntered => 'לא נכנס';
+
+  @override
+  String get guestCancelled => 'בוטל';
+
+  @override
+  String get markEntered => 'סמן כנכנס';
+
+  @override
+  String markedSnack(String name) {
+    return '$name סומן כנכנס';
+  }
+
+  @override
+  String orderLabel(String order) {
+    return 'הזמנה $order';
+  }
+
+  @override
+  String ticketLabel(String ticket) {
+    return 'כרטיס $ticket';
+  }
+
+  @override
+  String get summaryTitle => 'סיכום המופע';
+
+  @override
+  String get summaryByCategory => 'לפי קטגוריה';
+
+  @override
+  String get summaryByGate => 'לפי כניסה';
+
+  @override
+  String get summaryRecent => 'סריקות אחרונות';
+
+  @override
+  String summaryConflicts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count התנגשויות',
+      one: 'התנגשות אחת',
+      zero: 'אין התנגשויות',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get openGuests => 'רשימת אורחים';
+
+  @override
+  String get openScan => 'סרוק';
+
+  @override
+  String get openSummary => 'סיכום';
+
+  @override
+  String get controllersTitle => 'בודקים';
+
+  @override
+  String get passesSection => 'כרטיסי גישה';
+
+  @override
+  String get devicesSection => 'מכשירים';
+
+  @override
+  String passValidUntil(String date) {
+    return 'בתוקף עד $date';
+  }
+
+  @override
+  String get passGuestList => 'יכול לראות את רשימת האורחים';
+
+  @override
+  String get passEnabled => 'פעיל';
+
+  @override
+  String get passDisabled => 'כבוי';
+
+  @override
+  String deviceLastSeen(String time) {
+    return 'נראה לאחרונה $time';
+  }
+
+  @override
+  String get devicesNone => 'אין מכשירים עדיין.';
+
+  @override
+  String get settingsTitle => 'הגדרות';
+
+  @override
+  String get settingsSignedInAs => 'מחובר בתור';
+
+  @override
+  String get roleOrganizer => 'מארגן';
+
+  @override
+  String get roleController => 'בודק';
+
+  @override
+  String get settingsSound => 'צליל';
+
+  @override
+  String get settingsLanguage => 'שפה';
+
+  @override
+  String get languageSystem => 'ברירת מחדל של המערכת';
+
+  @override
+  String get settingsMyDevices => 'המכשירים שלי';
+
+  @override
+  String get settingsUnpair => 'נתק את הטלפון';
+
+  @override
+  String get unpairConfirmTitle => 'לנתק את הטלפון?';
+
+  @override
+  String get unpairConfirmBody => 'תצטרכו קישור או קוד חדשים כדי להתחבר שוב.';
+
+  @override
+  String get cancel => 'ביטול';
+
+  @override
+  String get confirm => 'נתק';
+}

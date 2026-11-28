@@ -1,0 +1,625 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_cs.dart';
+import 'app_localizations_en.dart';
+import 'app_localizations_es.dart';
+import 'app_localizations_he.dart';
+import 'app_localizations_ru.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('cs'),
+    Locale('en'),
+    Locale('es'),
+    Locale('he'),
+    Locale('ru')
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Arena Entry'**
+  String get appTitle;
+
+  /// No description provided for @navSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get navSessions;
+
+  /// No description provided for @navControllers.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanners'**
+  String get navControllers;
+
+  /// No description provided for @navSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navSettings;
+
+  /// No description provided for @pairTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect this phone'**
+  String get pairTitle;
+
+  /// No description provided for @pairSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the link from Telegram, or enter the 8-character code.'**
+  String get pairSubtitle;
+
+  /// No description provided for @pairFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Link or code'**
+  String get pairFieldLabel;
+
+  /// No description provided for @pairButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get pairButton;
+
+  /// No description provided for @pairErrorInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This link or code is not valid.'**
+  String get pairErrorInvalid;
+
+  /// No description provided for @pairDemoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo codes: ORG00001 (organizer), CTL00001 (scanner).'**
+  String get pairDemoHint;
+
+  /// No description provided for @sessionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get sessionsTitle;
+
+  /// No description provided for @tabToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get tabToday;
+
+  /// No description provided for @tabUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming'**
+  String get tabUpcoming;
+
+  /// No description provided for @tabPast.
+  ///
+  /// In en, this message translates to:
+  /// **'Past'**
+  String get tabPast;
+
+  /// No description provided for @searchSessionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or venue'**
+  String get searchSessionsHint;
+
+  /// No description provided for @sessionsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions here.'**
+  String get sessionsEmpty;
+
+  /// No description provided for @sessionEnteredOfTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{entered} of {total} entered'**
+  String sessionEnteredOfTotal(int entered, int total);
+
+  /// No description provided for @scanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning'**
+  String get scanTitle;
+
+  /// No description provided for @scanCameraPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera view appears here. It is not connected in this build.'**
+  String get scanCameraPlaceholder;
+
+  /// No description provided for @scanEnteredOfTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Entered {entered} of {total}'**
+  String scanEnteredOfTotal(int entered, int total);
+
+  /// No description provided for @connOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get connOnline;
+
+  /// No description provided for @connOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get connOffline;
+
+  /// No description provided for @connSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing'**
+  String get connSyncing;
+
+  /// No description provided for @unsyncedScans.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{All scans synced} one{1 scan not synced} other{{count} scans not synced}}'**
+  String unsyncedScans(int count);
+
+  /// No description provided for @resultValid.
+  ///
+  /// In en, this message translates to:
+  /// **'ENTRY OK'**
+  String get resultValid;
+
+  /// No description provided for @resultInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'DENIED'**
+  String get resultInvalid;
+
+  /// No description provided for @resultUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'ALREADY USED'**
+  String get resultUsed;
+
+  /// No description provided for @reasonNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket not found'**
+  String get reasonNotFound;
+
+  /// No description provided for @reasonWrongSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket is for another session'**
+  String get reasonWrongSession;
+
+  /// No description provided for @reasonRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket was cancelled or refunded'**
+  String get reasonRevoked;
+
+  /// No description provided for @enteredAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Entered at {time}'**
+  String enteredAt(String time);
+
+  /// No description provided for @vipBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'VIP'**
+  String get vipBadge;
+
+  /// No description provided for @dismissResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to continue'**
+  String get dismissResult;
+
+  /// No description provided for @demoSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo scans (no camera)'**
+  String get demoSectionTitle;
+
+  /// No description provided for @demoValid.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid ticket'**
+  String get demoValid;
+
+  /// No description provided for @demoVip.
+  ///
+  /// In en, this message translates to:
+  /// **'VIP ticket'**
+  String get demoVip;
+
+  /// No description provided for @demoUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Used ticket'**
+  String get demoUsed;
+
+  /// No description provided for @demoInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown code'**
+  String get demoInvalid;
+
+  /// No description provided for @guestsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Guest list'**
+  String get guestsTitle;
+
+  /// No description provided for @guestsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name, order or ticket number'**
+  String get guestsSearchHint;
+
+  /// No description provided for @filterNotEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'Not entered'**
+  String get filterNotEntered;
+
+  /// No description provided for @filterVip.
+  ///
+  /// In en, this message translates to:
+  /// **'VIP'**
+  String get filterVip;
+
+  /// No description provided for @guestsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No guests match.'**
+  String get guestsEmpty;
+
+  /// No description provided for @guestEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'Entered'**
+  String get guestEntered;
+
+  /// No description provided for @guestNotEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'Not entered'**
+  String get guestNotEntered;
+
+  /// No description provided for @guestCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get guestCancelled;
+
+  /// No description provided for @markEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as entered'**
+  String get markEntered;
+
+  /// No description provided for @markedSnack.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} marked as entered'**
+  String markedSnack(String name);
+
+  /// No description provided for @orderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Order {order}'**
+  String orderLabel(String order);
+
+  /// No description provided for @ticketLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket {ticket}'**
+  String ticketLabel(String ticket);
+
+  /// No description provided for @summaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Session summary'**
+  String get summaryTitle;
+
+  /// No description provided for @summaryByCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'By category'**
+  String get summaryByCategory;
+
+  /// No description provided for @summaryByGate.
+  ///
+  /// In en, this message translates to:
+  /// **'By entrance'**
+  String get summaryByGate;
+
+  /// No description provided for @summaryRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest scans'**
+  String get summaryRecent;
+
+  /// No description provided for @summaryConflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No conflicts} one{1 conflict} other{{count} conflicts}}'**
+  String summaryConflicts(int count);
+
+  /// No description provided for @openGuests.
+  ///
+  /// In en, this message translates to:
+  /// **'Guest list'**
+  String get openGuests;
+
+  /// No description provided for @openScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan'**
+  String get openScan;
+
+  /// No description provided for @openSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get openSummary;
+
+  /// No description provided for @controllersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanners'**
+  String get controllersTitle;
+
+  /// No description provided for @passesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Passes'**
+  String get passesSection;
+
+  /// No description provided for @devicesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get devicesSection;
+
+  /// No description provided for @passValidUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid until {date}'**
+  String passValidUntil(String date);
+
+  /// No description provided for @passGuestList.
+  ///
+  /// In en, this message translates to:
+  /// **'Can see the guest list'**
+  String get passGuestList;
+
+  /// No description provided for @passEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get passEnabled;
+
+  /// No description provided for @passDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get passDisabled;
+
+  /// No description provided for @deviceLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen {time}'**
+  String deviceLastSeen(String time);
+
+  /// No description provided for @devicesNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices yet.'**
+  String get devicesNone;
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// No description provided for @settingsSignedInAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as'**
+  String get settingsSignedInAs;
+
+  /// No description provided for @roleOrganizer.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizer'**
+  String get roleOrganizer;
+
+  /// No description provided for @roleController.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanner'**
+  String get roleController;
+
+  /// No description provided for @settingsSound.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound'**
+  String get settingsSound;
+
+  /// No description provided for @settingsLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get settingsLanguage;
+
+  /// No description provided for @languageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System default'**
+  String get languageSystem;
+
+  /// No description provided for @settingsMyDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'My devices'**
+  String get settingsMyDevices;
+
+  /// No description provided for @settingsUnpair.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect this phone'**
+  String get settingsUnpair;
+
+  /// No description provided for @unpairConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect this phone?'**
+  String get unpairConfirmTitle;
+
+  /// No description provided for @unpairConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You will need a new link or code to connect again.'**
+  String get unpairConfirmBody;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get confirm;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['cs', 'en', 'es', 'he', 'ru'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'cs':
+      return AppLocalizationsCs();
+    case 'en':
+      return AppLocalizationsEn();
+    case 'es':
+      return AppLocalizationsEs();
+    case 'he':
+      return AppLocalizationsHe();
+    case 'ru':
+      return AppLocalizationsRu();
+  }
+
+  throw FlutterError(
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
+}

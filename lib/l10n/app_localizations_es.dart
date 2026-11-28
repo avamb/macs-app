@@ -1,0 +1,288 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Spanish Castilian (`es`).
+class AppLocalizationsEs extends AppLocalizations {
+  AppLocalizationsEs([String locale = 'es']) : super(locale);
+
+  @override
+  String get appTitle => 'Arena: control de acceso';
+
+  @override
+  String get navSessions => 'Sesiones';
+
+  @override
+  String get navControllers => 'Controladores';
+
+  @override
+  String get navSettings => 'Ajustes';
+
+  @override
+  String get pairTitle => 'Vincula este teléfono';
+
+  @override
+  String get pairSubtitle =>
+      'Abre el enlace de Telegram o introduce el código de 8 caracteres.';
+
+  @override
+  String get pairFieldLabel => 'Enlace o código';
+
+  @override
+  String get pairButton => 'Vincular';
+
+  @override
+  String get pairErrorInvalid => 'Este enlace o código no es válido.';
+
+  @override
+  String get pairDemoHint =>
+      'Códigos de prueba: ORG00001 (organizador), CTL00001 (controlador).';
+
+  @override
+  String get sessionsTitle => 'Sesiones';
+
+  @override
+  String get tabToday => 'Hoy';
+
+  @override
+  String get tabUpcoming => 'Próximas';
+
+  @override
+  String get tabPast => 'Pasadas';
+
+  @override
+  String get searchSessionsHint => 'Buscar por nombre o recinto';
+
+  @override
+  String get sessionsEmpty => 'No hay sesiones aquí.';
+
+  @override
+  String sessionEnteredOfTotal(int entered, int total) {
+    return 'Han entrado $entered de $total';
+  }
+
+  @override
+  String get scanTitle => 'Escaneo';
+
+  @override
+  String get scanCameraPlaceholder =>
+      'Aquí aparecerá la cámara. En esta versión no está conectada.';
+
+  @override
+  String scanEnteredOfTotal(int entered, int total) {
+    return 'Entradas $entered de $total';
+  }
+
+  @override
+  String get connOnline => 'En línea';
+
+  @override
+  String get connOffline => 'Sin conexión';
+
+  @override
+  String get connSyncing => 'Sincronizando';
+
+  @override
+  String unsyncedScans(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count escaneos sin sincronizar',
+      one: '1 escaneo sin sincronizar',
+      zero: 'Todos los escaneos sincronizados',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get resultValid => 'ENTRADA VÁLIDA';
+
+  @override
+  String get resultInvalid => 'DENEGADO';
+
+  @override
+  String get resultUsed => 'YA USADA';
+
+  @override
+  String get reasonNotFound => 'Entrada no encontrada';
+
+  @override
+  String get reasonWrongSession => 'La entrada es de otra sesión';
+
+  @override
+  String get reasonRevoked => 'Entrada cancelada o reembolsada';
+
+  @override
+  String enteredAt(String time) {
+    return 'Entró a las $time';
+  }
+
+  @override
+  String get vipBadge => 'VIP';
+
+  @override
+  String get dismissResult => 'Toca para continuar';
+
+  @override
+  String get demoSectionTitle => 'Escaneos de prueba (sin cámara)';
+
+  @override
+  String get demoValid => 'Entrada válida';
+
+  @override
+  String get demoVip => 'Entrada VIP';
+
+  @override
+  String get demoUsed => 'Entrada usada';
+
+  @override
+  String get demoInvalid => 'Código desconocido';
+
+  @override
+  String get guestsTitle => 'Lista de invitados';
+
+  @override
+  String get guestsSearchHint => 'Nombre, pedido o número de entrada';
+
+  @override
+  String get filterNotEntered => 'Sin entrar';
+
+  @override
+  String get filterVip => 'VIP';
+
+  @override
+  String get guestsEmpty => 'No hay invitados.';
+
+  @override
+  String get guestEntered => 'Entró';
+
+  @override
+  String get guestNotEntered => 'Sin entrar';
+
+  @override
+  String get guestCancelled => 'Cancelada';
+
+  @override
+  String get markEntered => 'Marcar entrada';
+
+  @override
+  String markedSnack(String name) {
+    return '$name: entrada marcada';
+  }
+
+  @override
+  String orderLabel(String order) {
+    return 'Pedido $order';
+  }
+
+  @override
+  String ticketLabel(String ticket) {
+    return 'Entrada $ticket';
+  }
+
+  @override
+  String get summaryTitle => 'Resumen de la sesión';
+
+  @override
+  String get summaryByCategory => 'Por categoría';
+
+  @override
+  String get summaryByGate => 'Por entrada';
+
+  @override
+  String get summaryRecent => 'Últimos escaneos';
+
+  @override
+  String summaryConflicts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count conflictos',
+      one: '1 conflicto',
+      zero: 'Sin conflictos',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get openGuests => 'Lista de invitados';
+
+  @override
+  String get openScan => 'Escanear';
+
+  @override
+  String get openSummary => 'Resumen';
+
+  @override
+  String get controllersTitle => 'Controladores';
+
+  @override
+  String get passesSection => 'Pases';
+
+  @override
+  String get devicesSection => 'Dispositivos';
+
+  @override
+  String passValidUntil(String date) {
+    return 'Válido hasta $date';
+  }
+
+  @override
+  String get passGuestList => 'Puede ver la lista de invitados';
+
+  @override
+  String get passEnabled => 'Activado';
+
+  @override
+  String get passDisabled => 'Desactivado';
+
+  @override
+  String deviceLastSeen(String time) {
+    return 'Visto por última vez $time';
+  }
+
+  @override
+  String get devicesNone => 'Aún no hay dispositivos.';
+
+  @override
+  String get settingsTitle => 'Ajustes';
+
+  @override
+  String get settingsSignedInAs => 'Sesión iniciada como';
+
+  @override
+  String get roleOrganizer => 'Organizador';
+
+  @override
+  String get roleController => 'Controlador';
+
+  @override
+  String get settingsSound => 'Sonido';
+
+  @override
+  String get settingsLanguage => 'Idioma';
+
+  @override
+  String get languageSystem => 'Del sistema';
+
+  @override
+  String get settingsMyDevices => 'Mis dispositivos';
+
+  @override
+  String get settingsUnpair => 'Desvincular este teléfono';
+
+  @override
+  String get unpairConfirmTitle => '¿Desvincular este teléfono?';
+
+  @override
+  String get unpairConfirmBody =>
+      'Necesitarás un nuevo enlace o código para volver a vincularlo.';
+
+  @override
+  String get cancel => 'Cancelar';
+
+  @override
+  String get confirm => 'Desvincular';
+}

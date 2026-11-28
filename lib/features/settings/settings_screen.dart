@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/providers.dart';
+import '../../domain/models.dart';
+import '../../l10n/app_localizations.dart';
+import '../../util/format.dart';
+
+/// Language names are shown in their own language on purpose.
+const _languageNames = {
+  'en': 'English',
+  'ru': 'Русский',
+  'es': 'Español',
+  'he': 'עברית',
+  'cs': 'Čeština',
+};
+
+class SettingsScreen extends ConsumerWidget {
+  const SettingsScreen({super.key});
+
+  Future<void> _unpair(BuildContext context, WidgetRef ref) async {
+    final l = AppLocalizations.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.unpairConfirmTitle),
+        content: Text(l.unpairConfirmBody),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true), child: Text(l.confirm)),
+        ],
+      ),
+    );
+    if (ok == true) await ref.read(deviceProvider.notifier).unpair();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final device = ref.watch(deviceProvider);
+    final locale = ref.watch(localeProvider);
+    final devices = ref.watch(myDevicesProvider).valueOrNull ?? const [];
+    final text = Theme.of(context).textTheme;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l.settingsTitle)),
+      body: ListView(
+        children: [
+          if (device != null)
+            ListTile(
+              title: Text(l.settingsSignedInAs),
+              subtitle: Text(
+                  '${device.name} · ${device.role == DeviceRole.organizer ? l.roleOrganizer : l.roleController}'),
+            ),
+          SwitchListTile.adaptive(
+            title: Text(l.settingsSound),
+            value: ref.watch(soundProvider),
+            onChanged: ref.read(soundProvider.notifier).set,
+          ),
+          ListTile(
+            title: Text(l.settingsLanguage),
+            subtitle: DropdownButton<String>(
+              isExpanded: true,
+              value: locale?.languageCode ?? 'system',
+              onChanged: (v) => ref
+                  .read(localeProvider.notifier)
+                  .set(v == null || v == 'system' ? null : Locale(v)),
+              items: [
+                DropdownMenuItem(value: 'system', child: Text(l.languageSystem)),
+                for (final e in _languageNames.entries)
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
+            child: Text(l.settingsMyDevices, style: text.titleMedium),
+          ),
+          if (devices.isEmpty)
+            ListTile(title: Text(l.devicesNone))
+          else
+            for (final d in devices)
+              ListTile(
+                leading: const Icon(Icons.smartphone),
+                title: Text(d.name),
+                subtitle:
+                    Text(l.deviceLastSeen(formatDateTime(context, d.lastSeen))),
+              ),
+          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: OutlinedButton(
+              onPressed: () => _unpair(context, ref),
+              child: Text(l.settingsUnpair),
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}

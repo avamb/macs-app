@@ -1,0 +1,159 @@
+{
+  "@@locale": "en",
+  "appTitle": "Arena Entry",
+  "navSessions": "Sessions",
+  "navControllers": "Scanners",
+  "navSettings": "Settings",
+  "pairTitle": "Connect this phone",
+  "pairSubtitle": "Open the link from Telegram, or enter the 8-character code.",
+  "pairFieldLabel": "Link or code",
+  "pairButton": "Connect",
+  "pairErrorInvalid": "This link or code is not valid.",
+  "pairDemoHint": "Demo codes: ORG00001 (organizer), CTL00001 (scanner).",
+  "sessionsTitle": "Sessions",
+  "tabToday": "Today",
+  "tabUpcoming": "Upcoming",
+  "tabPast": "Past",
+  "searchSessionsHint": "Search by name or venue",
+  "sessionsEmpty": "No sessions here.",
+  "sessionEnteredOfTotal": "{entered} of {total} entered",
+  "@sessionEnteredOfTotal": {
+    "placeholders": {
+      "entered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "scanTitle": "Scanning",
+  "scanCameraPlaceholder": "The camera view appears here. It is not connected in this build.",
+  "scanEnteredOfTotal": "Entered {entered} of {total}",
+  "@scanEnteredOfTotal": {
+    "placeholders": {
+      "entered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "connOnline": "Online",
+  "connOffline": "Offline",
+  "connSyncing": "Syncing",
+  "unsyncedScans": "{count, plural, =0{All scans synced} one{1 scan not synced} other{{count} scans not synced}}",
+  "@unsyncedScans": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "resultValid": "ENTRY OK",
+  "resultInvalid": "DENIED",
+  "resultUsed": "ALREADY USED",
+  "reasonNotFound": "Ticket not found",
+  "reasonWrongSession": "Ticket is for another session",
+  "reasonRevoked": "Ticket was cancelled or refunded",
+  "enteredAt": "Entered at {time}",
+  "@enteredAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vipBadge": "VIP",
+  "dismissResult": "Tap to continue",
+  "demoSectionTitle": "Demo scans (no camera)",
+  "demoValid": "Valid ticket",
+  "demoVip": "VIP ticket",
+  "demoUsed": "Used ticket",
+  "demoInvalid": "Unknown code",
+  "guestsTitle": "Guest list",
+  "guestsSearchHint": "Name, order or ticket number",
+  "filterNotEntered": "Not entered",
+  "filterVip": "VIP",
+  "guestsEmpty": "No guests match.",
+  "guestEntered": "Entered",
+  "guestNotEntered": "Not entered",
+  "guestCancelled": "Cancelled",
+  "markEntered": "Mark as entered",
+  "markedSnack": "{name} marked as entered",
+  "@markedSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "orderLabel": "Order {order}",
+  "@orderLabel": {
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketLabel": "Ticket {ticket}",
+  "@ticketLabel": {
+    "placeholders": {
+      "ticket": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryTitle": "Session summary",
+  "summaryByCategory": "By category",
+  "summaryByGate": "By entrance",
+  "summaryRecent": "Latest scans",
+  "summaryConflicts": "{count, plural, =0{No conflicts} one{1 conflict} other{{count} conflicts}}",
+  "@summaryConflicts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "openGuests": "Guest list",
+  "openScan": "Scan",
+  "openSummary": "Summary",
+  "controllersTitle": "Scanners",
+  "passesSection": "Passes",
+  "devicesSection": "Devices",
+  "passValidUntil": "Valid until {date}",
+  "@passValidUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "passGuestList": "Can see the guest list",
+  "passEnabled": "Enabled",
+  "passDisabled": "Disabled",
+  "deviceLastSeen": "Last seen {time}",
+  "@deviceLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesNone": "No devices yet.",
+  "settingsTitle": "Settings",
+  "settingsSignedInAs": "Signed in as",
+  "roleOrganizer": "Organizer",
+  "roleController": "Scanner",
+  "settingsSound": "Sound",
+  "settingsLanguage": "Language",
+  "languageSystem": "System default",
+  "settingsMyDevices": "My devices",
+  "settingsUnpair": "Disconnect this phone",
+  "unpairConfirmTitle": "Disconnect this phone?",
+  "unpairConfirmBody": "You will need a new link or code to connect again.",
+  "cancel": "Cancel",
+  "confirm": "Disconnect"
+}

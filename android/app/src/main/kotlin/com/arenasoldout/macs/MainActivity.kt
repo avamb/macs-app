@@ -1,4 +1,4 @@
-package com.skripov.arenasoldout.macs
+package com.arenasoldout.macs
 
 import io.flutter.embedding.android.FlutterActivity
 
