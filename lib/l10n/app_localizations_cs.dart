@@ -641,4 +641,102 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get overrideNotAllowed =>
       'Toto zařízení nemůže o této vstupence rozhodovat.';
+
+  @override
+  String get resultByPhone => 'Rozhodl tento telefon';
+
+  @override
+  String syncNoticeRefused(String ticket, String reason) {
+    return 'Tento telefon pustil $ticket, ale server to odmítl: $reason';
+  }
+
+  @override
+  String syncNoticeConflict(String ticket) {
+    return 'Dřív proběhl jiný vstup $ticket. Server počítá ten.';
+  }
+
+  @override
+  String get syncNoticeOk => 'Rozumím';
+
+  @override
+  String get scanNotSavedNotice =>
+      'Toto skenování se nepodařilo uložit v telefonu. Nechte aplikaci otevřenou, dokud se telefon nepřipojí.';
+
+  @override
+  String unpairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count skenování nebylo odesláno. Přesto odpojit?',
+      many: '$count skenování nebylo odesláno. Přesto odpojit?',
+      few: '$count skenování nebyla odeslána. Přesto odpojit?',
+      one: '$count skenování nebylo odesláno. Přesto odpojit?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveQueueTitle => 'Neodeslaná skenování';
+
+  @override
+  String leaveQueueBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count skenování je uloženo v tomto telefonu a ještě nebylo odesláno. Neztratí se, ale pořadatel je neuvidí, dokud se telefon nepřipojí.',
+      many:
+          '$count skenování je uloženo v tomto telefonu a ještě nebylo odesláno. Neztratí se, ale pořadatel je neuvidí, dokud se telefon nepřipojí.',
+      few:
+          '$count skenování jsou uložena v tomto telefonu a ještě nebyla odeslána. Neztratí se, ale pořadatel je neuvidí, dokud se telefon nepřipojí.',
+      one:
+          '1 skenování je uloženo v tomto telefonu a ještě nebylo odesláno. Neztratí se, ale pořadatel ho neuvidí, dokud se telefon nepřipojí.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveStay => 'Zůstat';
+
+  @override
+  String get leaveAnyway => 'Přesto odejít';
+
+  @override
+  String repairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.',
+      many:
+          '$count skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.',
+      few:
+          '$count skenování této organizace nebyla odeslána. Přesto připojit? Ztratí se.',
+      one:
+          '$count skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pairErrorUnsentKept =>
+      'Nepřipojeno: v telefonu jsou neodeslaná skenování této organizace. Připojte znovu, až bude spojení.';
+
+  @override
+  String notAcceptedNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Server nepřijal $count skenování. Jsou uložena v telefonu.',
+      many: 'Server nepřijal $count skenování. Jsou uložena v telefonu.',
+      few: 'Server nepřijal $count skenování. Jsou uložena v telefonu.',
+      one: 'Server nepřijal $count skenování. Je uloženo v telefonu.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeAdmittedByServer(String ticket) {
+    return 'Telefon $ticket odmítl, ale server ho pustil dovnitř.';
+  }
 }

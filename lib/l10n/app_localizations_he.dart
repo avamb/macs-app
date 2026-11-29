@@ -624,4 +624,88 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get overrideNotAllowed => 'המכשיר הזה אינו רשאי להחליט לגבי הכרטיס.';
+
+  @override
+  String get resultByPhone => 'הטלפון הזה החליט';
+
+  @override
+  String syncNoticeRefused(String ticket, String reason) {
+    return 'הטלפון הזה הכניס את $ticket, אבל השרת סירב: $reason';
+  }
+
+  @override
+  String syncNoticeConflict(String ticket) {
+    return 'הייתה כניסה קודמת של $ticket. השרת סופר אותה.';
+  }
+
+  @override
+  String get syncNoticeOk => 'הבנתי';
+
+  @override
+  String get scanNotSavedNotice =>
+      'לא ניתן היה לשמור את הסריקה הזו בטלפון. השאירו את האפליקציה פתוחה עד שהטלפון יתחבר.';
+
+  @override
+  String unpairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count סריקות לא נשלחו. לנתק בכל זאת?',
+      one: 'סריקה אחת לא נשלחה. לנתק בכל זאת?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveQueueTitle => 'סריקות שלא נשלחו';
+
+  @override
+  String leaveQueueBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count סריקות שמורות בטלפון הזה ועדיין לא נשלחו. הן לא יאבדו, אבל המארגן לא יראה אותן עד שהטלפון יתחבר.',
+      one:
+          'סריקה אחת שמורה בטלפון הזה ועדיין לא נשלחה. היא לא תאבד, אבל המארגן לא יראה אותה עד שהטלפון יתחבר.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveStay => 'להישאר';
+
+  @override
+  String get leaveAnyway => 'לצאת בכל זאת';
+
+  @override
+  String repairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count סריקות של הארגון הזה לא נשלחו. להתחבר בכל זאת? הן יאבדו.',
+      one: 'סריקה אחת של הארגון הזה לא נשלחה. להתחבר בכל זאת? היא תאבד.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pairErrorUnsentKept =>
+      'לא חובר: בטלפון יש סריקות של הארגון הזה שלא נשלחו. התחברו שוב כשיהיה חיבור.';
+
+  @override
+  String notAcceptedNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'השרת לא קיבל $count סריקות. הן שמורות בטלפון.',
+      one: 'השרת לא קיבל סריקה אחת. היא שמורה בטלפון.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeAdmittedByServer(String ticket) {
+    return 'הטלפון סירב ל-$ticket, אבל השרת הכניס אותו.';
+  }
 }

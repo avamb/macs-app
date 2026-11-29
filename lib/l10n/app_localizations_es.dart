@@ -643,4 +643,91 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get overrideNotAllowed =>
       'Este dispositivo no puede decidir sobre esta entrada.';
+
+  @override
+  String get resultByPhone => 'Decidido por este teléfono';
+
+  @override
+  String syncNoticeRefused(String ticket, String reason) {
+    return 'Este teléfono dejó pasar $ticket, pero el servidor lo rechazó: $reason';
+  }
+
+  @override
+  String syncNoticeConflict(String ticket) {
+    return 'Hubo otra entrada de $ticket antes. El servidor cuenta esa.';
+  }
+
+  @override
+  String get syncNoticeOk => 'Entendido';
+
+  @override
+  String get scanNotSavedNotice =>
+      'Este escaneo no se pudo guardar en el teléfono. Mantén la app abierta hasta que haya conexión.';
+
+  @override
+  String unpairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count escaneos no se enviaron. ¿Desvincular de todos modos?',
+      one: '1 escaneo no se envió. ¿Desvincular de todos modos?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveQueueTitle => 'Escaneos sin enviar';
+
+  @override
+  String leaveQueueBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count escaneos están guardados en este teléfono y aún no se han enviado. No se pierden, pero el organizador no los verá hasta que el teléfono tenga conexión.',
+      one:
+          '1 escaneo está guardado en este teléfono y aún no se ha enviado. No se pierde, pero el organizador no lo verá hasta que el teléfono tenga conexión.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveStay => 'Quedarse';
+
+  @override
+  String get leaveAnyway => 'Salir de todos modos';
+
+  @override
+  String repairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count escaneos de esta organización no se enviaron. ¿Conectar de todos modos? Se perderán.',
+      one:
+          '1 escaneo de esta organización no se envió. ¿Conectar de todos modos? Se perderá.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pairErrorUnsentKept =>
+      'No conectado: este teléfono aún tiene escaneos de esta organización sin enviar. Vuelve a conectar cuando haya conexión.';
+
+  @override
+  String notAcceptedNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'El servidor no aceptó $count escaneos. Se guardan en este teléfono.',
+      one: 'El servidor no aceptó 1 escaneo. Se guarda en este teléfono.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeAdmittedByServer(String ticket) {
+    return 'Este teléfono rechazó $ticket, pero el servidor lo dejó entrar.';
+  }
 }

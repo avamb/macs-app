@@ -231,5 +231,20 @@
   "undoNotYours": "Tento vstup zaznamenal jiný skener.",
   "undoNothing": "Není co vracet.",
   "undoOther": "Vstup se nepodařilo vrátit.",
-  "overrideNotAllowed": "Toto zařízení nemůže o této vstupence rozhodovat."
+  "overrideNotAllowed": "Toto zařízení nemůže o této vstupence rozhodovat.",
+  "resultByPhone": "Rozhodl tento telefon",
+  "syncNoticeRefused": "Tento telefon pustil {ticket}, ale server to odmítl: {reason}",
+  "syncNoticeConflict": "Dřív proběhl jiný vstup {ticket}. Server počítá ten.",
+  "syncNoticeOk": "Rozumím",
+  "scanNotSavedNotice": "Toto skenování se nepodařilo uložit v telefonu. Nechte aplikaci otevřenou, dokud se telefon nepřipojí.",
+  "unpairUnsentBody": "{count, plural, one{{count} skenování nebylo odesláno. Přesto odpojit?} few{{count} skenování nebyla odeslána. Přesto odpojit?} many{{count} skenování nebylo odesláno. Přesto odpojit?} other{{count} skenování nebylo odesláno. Přesto odpojit?}}",
+  "@unpairUnsentBody": {"placeholders": {"count": {"type": "int"}}},
+  "leaveQueueTitle": "Neodeslaná skenování",
+  "leaveQueueBody": "{count, plural, one{1 skenování je uloženo v tomto telefonu a ještě nebylo odesláno. Neztratí se, ale pořadatel ho neuvidí, dokud se telefon nepřipojí.} few{{count} skenování jsou uložena v tomto telefonu a ještě nebyla odeslána. Neztratí se, ale pořadatel je neuvidí, dokud se telefon nepřipojí.} many{{count} skenování je uloženo v tomto telefonu a ještě nebylo odesláno. Neztratí se, ale pořadatel je neuvidí, dokud se telefon nepřipojí.} other{{count} skenování je uloženo v tomto telefonu a ještě nebylo odesláno. Neztratí se, ale pořadatel je neuvidí, dokud se telefon nepřipojí.}}",
+  "leaveStay": "Zůstat",
+  "leaveAnyway": "Přesto odejít",
+  "repairUnsentBody": "{count, plural, one{{count} skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.} few{{count} skenování této organizace nebyla odeslána. Přesto připojit? Ztratí se.} many{{count} skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.} other{{count} skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.}}",
+  "pairErrorUnsentKept": "Nepřipojeno: v telefonu jsou neodeslaná skenování této organizace. Připojte znovu, až bude spojení.",
+  "notAcceptedNotice": "{count, plural, one{Server nepřijal {count} skenování. Je uloženo v telefonu.} few{Server nepřijal {count} skenování. Jsou uložena v telefonu.} many{Server nepřijal {count} skenování. Jsou uložena v telefonu.} other{Server nepřijal {count} skenování. Jsou uložena v telefonu.}}",
+  "syncNoticeAdmittedByServer": "Telefon {ticket} odmítl, ale server ho pustil dovnitř."
 }

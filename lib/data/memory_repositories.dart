@@ -217,6 +217,9 @@ class MemoryDeviceRepository implements DeviceRepository {
   Future<void> unpair() async => _store.device = null;
 
   @override
+  Future<int> uploadBeforeUnpair() async => 0;
+
+  @override
   Future<void> refresh() async {}
 
   @override

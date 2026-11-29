@@ -1,0 +1,198 @@
+import 'dart:async';
+
+import 'package:arenasoldout_macs/data/providers.dart';
+import 'package:arenasoldout_macs/data/repositories.dart';
+import 'package:arenasoldout_macs/domain/models.dart';
+import 'package:arenasoldout_macs/features/scan/scan_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_scan_engine.dart';
+import 'helpers.dart';
+
+/// A scan repository with a queue and a stream of late disagreements.
+class QueuedScan implements ScanRepository, ScanNoticeSource {
+  QueuedScan(this.unsynced);
+  int unsynced;
+  int synced = 0;
+  int notAccepted = 0;
+  ScanResult result = const ScanResult(verdict: ScanVerdict.admitted);
+  final notice = StreamController<SyncNotice>.broadcast();
+
+  @override
+  Stream<SyncNotice> get notices => notice.stream;
+  @override
+  Future<List<SyncNotice>> noticeLog() async => const [];
+
+  @override
+  Future<ScanResult> submit(String sessionId, String code,
+          {bool checkOnly = false}) async =>
+      result;
+  @override
+  Future<void> decide(String sessionId, String code,
+      {required bool admit}) async {}
+  @override
+  Future<ScanStatus> status(String sessionId) async => ScanStatus(
+      entered: 1,
+      total: 9,
+      connection: LinkState.offline,
+      unsynced: unsynced,
+      offlineSince: fixedNow,
+      notAccepted: notAccepted);
+  @override
+  Future<void> syncNow() async {
+    synced++;
+    unsynced = 0;
+  }
+
+  @override
+  LastAdmission? lastAdmission(String sessionId) => null;
+  @override
+  Future<void> undoLast(String sessionId, String scanId) async {}
+  @override
+  Future<void> refreshCounters(String sessionId) async {}
+}
+
+Finder key(String k) => find.byKey(ValueKey(k));
+
+Future<void> openScan(WidgetTester tester, QueuedScan scan) async {
+  final c = await pumpApp(tester,
+      device: organizer,
+      go: '/sessions',
+      engine: FakeScanEngine(),
+      overrides: [scanRepositoryProvider.overrideWithValue(scan)]);
+  unawaited(routerOf(c).push('/session/s1/scan'));
+  await tester.pumpAndSettle();
+  expect(find.byType(ScanScreen), findsOneWidget);
+}
+
+void main() {
+  testWidgets('leaving with scans on the phone asks first', (tester) async {
+    final scan = QueuedScan(3);
+    await openScan(tester, scan);
+    expect(find.text('3 scans not synced'), findsOneWidget);
+    expect(find.text('Upload now'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(key('leave-queue-dialog'), findsOneWidget);
+    expect(find.textContaining('3 scans are saved on this phone'),
+        findsOneWidget);
+    await tester.tap(key('leave-stay'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScanScreen), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(key('leave-anyway'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScanScreen), findsNothing);
+  });
+
+  testWidgets('with an empty queue the screen is left at once',
+      (tester) async {
+    await openScan(tester, QueuedScan(0));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(key('leave-queue-dialog'), findsNothing);
+    expect(find.byType(ScanScreen), findsNothing);
+  });
+
+  testWidgets('"Upload now" uploads and the queue count goes', (tester) async {
+    final scan = QueuedScan(2);
+    await openScan(tester, scan);
+    await tester.tap(find.text('Upload now'));
+    await tester.pumpAndSettle();
+    expect(scan.synced, 1);
+    expect(find.text('All scans synced'), findsOneWidget);
+  });
+
+  testWidgets('a result the phone decided says so', (tester) async {
+    final scan = QueuedScan(1)
+      ..result = const ScanResult(
+          verdict: ScanVerdict.admitted, decidedByPhone: true, scanId: 'x');
+    await openScan(tester, scan);
+    await tester.tap(key('manual-entry'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('manual-field'), 'ABC');
+    await tester.tap(key('manual-submit'));
+    await tester.pumpAndSettle();
+    expect(find.text('ENTRY OK'), findsOneWidget);
+    expect(key('decided-by-phone'), findsOneWidget);
+    expect(find.text('Decided by this phone'), findsOneWidget);
+  });
+
+  testWidgets('a result from the server has no phone marker', (tester) async {
+    await openScan(tester, QueuedScan(0));
+    await tester.tap(key('manual-entry'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('manual-field'), 'ABC');
+    await tester.tap(key('manual-submit'));
+    await tester.pumpAndSettle();
+    expect(find.text('ENTRY OK'), findsOneWidget);
+    expect(key('decided-by-phone'), findsNothing);
+  });
+
+  testWidgets('a late server answer that differs shows a notice',
+      (tester) async {
+    final scan = QueuedScan(0);
+    await openScan(tester, scan);
+    scan.notice.add(SyncNotice(
+      scanId: 'a',
+      at: fixedNow,
+      code: 'C',
+      ticketNumber: 'A-1001',
+      phoneAdmitted: true,
+      serverAdmitted: false,
+      serverReason: 'already_used',
+    ));
+    await tester.pumpAndSettle();
+    expect(key('sync-notice'), findsOneWidget);
+    expect(find.textContaining('A-1001'), findsOneWidget);
+    expect(find.textContaining('server refused'), findsOneWidget);
+    await tester.tap(key('sync-notice-ok'));
+    await tester.pumpAndSettle();
+    expect(key('sync-notice'), findsNothing);
+
+    scan.notice.add(SyncNotice(
+      scanId: 'b',
+      at: fixedNow,
+      code: 'C2',
+      phoneAdmitted: true,
+      serverAdmitted: true,
+      conflict: true,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('came first'), findsOneWidget);
+  });
+
+  testWidgets('scans the server did not accept are counted on the screen',
+      (tester) async {
+    await openScan(tester, QueuedScan(0)..notAccepted = 2);
+    expect(key('not-accepted'), findsOneWidget);
+    expect(find.text('2 scans were not accepted by the server. They are kept '
+        'on this phone.'), findsOneWidget);
+  });
+
+  testWidgets('no strip while every scan was accepted', (tester) async {
+    await openScan(tester, QueuedScan(0));
+    expect(key('not-accepted'), findsNothing);
+  });
+
+  testWidgets('the phone refused, the server let in: a notice says so',
+      (tester) async {
+    final scan = QueuedScan(0);
+    await openScan(tester, scan);
+    scan.notice.add(SyncNotice(
+      scanId: 'c',
+      at: fixedNow,
+      code: 'C3',
+      ticketNumber: 'A-7',
+      phoneAdmitted: false,
+      serverAdmitted: true,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('This phone refused A-7, but the server let it in.'),
+        findsOneWidget);
+  });
+}

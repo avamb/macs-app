@@ -231,5 +231,20 @@
   "undoNotYours": "Esta entrada la registró otro escáner.",
   "undoNothing": "No hay nada que deshacer.",
   "undoOther": "No se pudo deshacer la entrada.",
-  "overrideNotAllowed": "Este dispositivo no puede decidir sobre esta entrada."
+  "overrideNotAllowed": "Este dispositivo no puede decidir sobre esta entrada.",
+  "resultByPhone": "Decidido por este teléfono",
+  "syncNoticeRefused": "Este teléfono dejó pasar {ticket}, pero el servidor lo rechazó: {reason}",
+  "syncNoticeConflict": "Hubo otra entrada de {ticket} antes. El servidor cuenta esa.",
+  "syncNoticeOk": "Entendido",
+  "scanNotSavedNotice": "Este escaneo no se pudo guardar en el teléfono. Mantén la app abierta hasta que haya conexión.",
+  "unpairUnsentBody": "{count, plural, one{1 escaneo no se envió. ¿Desvincular de todos modos?} other{{count} escaneos no se enviaron. ¿Desvincular de todos modos?}}",
+  "@unpairUnsentBody": {"placeholders": {"count": {"type": "int"}}},
+  "leaveQueueTitle": "Escaneos sin enviar",
+  "leaveQueueBody": "{count, plural, one{1 escaneo está guardado en este teléfono y aún no se ha enviado. No se pierde, pero el organizador no lo verá hasta que el teléfono tenga conexión.} other{{count} escaneos están guardados en este teléfono y aún no se han enviado. No se pierden, pero el organizador no los verá hasta que el teléfono tenga conexión.}}",
+  "leaveStay": "Quedarse",
+  "leaveAnyway": "Salir de todos modos",
+  "repairUnsentBody": "{count, plural, one{1 escaneo de esta organización no se envió. ¿Conectar de todos modos? Se perderá.} other{{count} escaneos de esta organización no se enviaron. ¿Conectar de todos modos? Se perderán.}}",
+  "pairErrorUnsentKept": "No conectado: este teléfono aún tiene escaneos de esta organización sin enviar. Vuelve a conectar cuando haya conexión.",
+  "notAcceptedNotice": "{count, plural, one{El servidor no aceptó 1 escaneo. Se guarda en este teléfono.} other{El servidor no aceptó {count} escaneos. Se guardan en este teléfono.}}",
+  "syncNoticeAdmittedByServer": "Este teléfono rechazó {ticket}, pero el servidor lo dejó entrar."
 }

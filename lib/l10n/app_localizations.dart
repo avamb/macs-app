@@ -1190,6 +1190,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device may not decide on this ticket.'**
   String get overrideNotAllowed;
+
+  /// No description provided for @resultByPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Decided by this phone'**
+  String get resultByPhone;
+
+  /// No description provided for @syncNoticeRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone let in {ticket}, but the server refused it: {reason}'**
+  String syncNoticeRefused(String ticket, String reason);
+
+  /// No description provided for @syncNoticeConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Another entry of {ticket} came first. The server counts that one.'**
+  String syncNoticeConflict(String ticket);
+
+  /// No description provided for @syncNoticeOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get syncNoticeOk;
+
+  /// No description provided for @scanNotSavedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This scan could not be saved on the phone. Keep the app open until the phone is online.'**
+  String get scanNotSavedNotice;
+
+  /// No description provided for @unpairUnsentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 scan was not sent. Disconnect anyway?} other{{count} scans were not sent. Disconnect anyway?}}'**
+  String unpairUnsentBody(int count);
+
+  /// No description provided for @leaveQueueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scans not uploaded'**
+  String get leaveQueueTitle;
+
+  /// No description provided for @leaveQueueBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 scan is saved on this phone and not uploaded yet. It is safe, but the organizer will not see it until the phone is online.} other{{count} scans are saved on this phone and not uploaded yet. They are safe, but the organizer will not see them until the phone is online.}}'**
+  String leaveQueueBody(int count);
+
+  /// No description provided for @leaveStay.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay'**
+  String get leaveStay;
+
+  /// No description provided for @leaveAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave anyway'**
+  String get leaveAnyway;
+
+  /// No description provided for @repairUnsentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 scan of this organization was not sent. Connect anyway? It will be lost.} other{{count} scans of this organization were not sent. Connect anyway? They will be lost.}}'**
+  String repairUnsentBody(int count);
+
+  /// No description provided for @pairErrorUnsentKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected: this phone still has scans of this organization that were not sent. Connect again when it is online.'**
+  String get pairErrorUnsentKept;
+
+  /// No description provided for @notAcceptedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 scan was not accepted by the server. It is kept on this phone.} other{{count} scans were not accepted by the server. They are kept on this phone.}}'**
+  String notAcceptedNotice(int count);
+
+  /// No description provided for @syncNoticeAdmittedByServer.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone refused {ticket}, but the server let it in.'**
+  String syncNoticeAdmittedByServer(String ticket);
 }
 
 class _AppLocalizationsDelegate

@@ -1,0 +1,738 @@
+/// What the phone keeps for one organization's session: the copy, the queue
+/// of scans not uploaded yet, the phone's own entries (the overlay), the
+/// records the server did not accept and the local log of late
+/// disagreements. Two sealed files per organization and session: the copy
+/// (big, saved lazily) and the queue file with everything else (small,
+/// written at once: a queued scan is a person who already went in, and must
+/// survive a crash or a damaged copy).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import '../domain/models.dart';
+import 'copy.dart';
+import 'crypto.dart';
+
+/// One scan waiting to be uploaded (V.2). [record] is exactly what is sent;
+/// the rest is the phone's own bookkeeping and never leaves it.
+class QueuedScan {
+  QueuedScan({
+    required this.seq,
+    required this.record,
+    required this.sessionId,
+    required this.phoneAdmitted,
+    this.code = '',
+    this.ticketId,
+    this.ticketNumber,
+    this.undone = false,
+  });
+
+  factory QueuedScan.fromJson(Map<String, dynamic> j) => QueuedScan(
+        seq: (j['seq'] as num).toInt(),
+        record: (j['record'] as Map).cast<String, dynamic>(),
+        sessionId: '${j['session_id']}',
+        phoneAdmitted: j['phone_admitted'] == true,
+        code: '${j['code'] ?? ''}',
+        ticketId: j['ticket_id'] as String?,
+        ticketNumber: j['ticket_number'] as String?,
+        undone: j['undone'] == true,
+      );
+
+  /// Insertion order, the tie-break for equal `scanned_at`.
+  int seq;
+  final Map<String, dynamic> record;
+  final String sessionId;
+
+  /// The phone let this entry in (only meaningful for `kind` entry).
+  final bool phoneAdmitted;
+  final String code;
+
+  /// The ticket the phone let in with this entry.
+  final String? ticketId;
+  final String? ticketNumber;
+
+  /// An undo of this entry is queued behind it.
+  bool undone;
+
+  String get scanId => '${record['scan_id']}';
+  String get kind => '${record['kind']}';
+
+  /// What the phone decided for a record from the queue (`offline.verdict`).
+  String? get phoneVerdict {
+    final o = record['offline'];
+    return o is Map ? o['verdict'] as String? : null;
+  }
+
+  DateTime get scannedAt =>
+      DateTime.tryParse('${record['scanned_at']}') ??
+      DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+  Map<String, dynamic> toJson() => {
+        'seq': seq,
+        'record': record,
+        'session_id': sessionId,
+        'phone_admitted': phoneAdmitted,
+        'code': code,
+        'ticket_id': ticketId,
+        'ticket_number': ticketNumber,
+        'undone': undone,
+      };
+}
+
+/// An entry this phone let in, or that the server let in for this phone's
+/// question. It counts as "inside" for every offline decision until the
+/// server's own data shows it (or, once uploaded, for at least
+/// [SessionState.ownEntryKeep]).
+class OwnEntry {
+  const OwnEntry(
+      {required this.scanId, required this.ticketId, required this.at});
+
+  factory OwnEntry.fromJson(Map<String, dynamic> j) => OwnEntry(
+        scanId: '${j['scan_id']}',
+        ticketId: '${j['ticket_id']}',
+        at: DateTime.parse('${j['at']}'),
+      );
+
+  final String scanId;
+  final String ticketId;
+
+  /// The server's time of the entry, as the phone estimated it.
+  final DateTime at;
+
+  Map<String, dynamic> toJson() => {
+        'scan_id': scanId,
+        'ticket_id': ticketId,
+        'at': at.toUtc().toIso8601String(),
+      };
+}
+
+/// A record the server refused to take (a 400 for it alone, or a result the
+/// app cannot read). It never goes up again, but it is never dropped either:
+/// it is counted on the scan screen and kept here.
+class RejectedScan {
+  const RejectedScan({
+    required this.record,
+    required this.reason,
+    required this.at,
+    this.code = '',
+    this.phoneAdmitted = false,
+    this.ticketNumber,
+  });
+
+  factory RejectedScan.fromJson(Map<String, dynamic> j) => RejectedScan(
+        record: (j['record'] as Map).cast<String, dynamic>(),
+        reason: '${j['reason']}',
+        at: DateTime.parse('${j['at']}'),
+        code: '${j['code'] ?? ''}',
+        phoneAdmitted: j['phone_admitted'] == true,
+        ticketNumber: j['ticket_number'] as String?,
+      );
+
+  final Map<String, dynamic> record;
+
+  /// The server's error code, or `unreadable_result`.
+  final String reason;
+  final DateTime at;
+  final String code;
+  final bool phoneAdmitted;
+  final String? ticketNumber;
+
+  String get scanId => '${record['scan_id']}';
+
+  Map<String, dynamic> toJson() => {
+        'record': record,
+        'reason': reason,
+        'at': at.toUtc().toIso8601String(),
+        'code': code,
+        'phone_admitted': phoneAdmitted,
+        'ticket_number': ticketNumber,
+      };
+}
+
+/// The state of one session on this phone.
+class SessionState {
+  SessionState(this.orgId, this.sessionId);
+
+  factory SessionState.fromJson(
+      String org, String session, Map<String, dynamic> j) {
+    final s = SessionState(org, session);
+    final c = j['copy'];
+    if (c is Map) s.copy = SessionCopy.fromJson(c.cast<String, dynamic>());
+    // A copy file of an older version also carried the queue.
+    s._readLists(j);
+    s.nextSeq = (j['next_seq'] as num?)?.toInt() ?? s.queue.length;
+    return s;
+  }
+
+  /// Takes the content of the queue file (it wins over anything the copy file
+  /// of an older version carried).
+  void applyQueueJson(Map<String, dynamic> j) {
+    queue.clear();
+    log.clear();
+    overlay.clear();
+    rejected.clear();
+    _readLists(j);
+    final n = (j['next_seq'] as num?)?.toInt() ?? 0;
+    if (n > nextSeq) nextSeq = n;
+    for (final q in queue) {
+      if (q.seq >= nextSeq) nextSeq = q.seq + 1;
+    }
+  }
+
+  void _readLists(Map<String, dynamic> j) {
+    for (final q in (j['queue'] as List? ?? const [])) {
+      queue.add(QueuedScan.fromJson((q as Map).cast<String, dynamic>()));
+    }
+    for (final n in (j['log'] as List? ?? const [])) {
+      log.add(SyncNotice.fromJson((n as Map).cast<String, dynamic>()));
+    }
+    for (final o in (j['overlay'] as List? ?? const [])) {
+      overlay.add(OwnEntry.fromJson((o as Map).cast<String, dynamic>()));
+    }
+    for (final r in (j['rejected'] as List? ?? const [])) {
+      rejected.add(RejectedScan.fromJson((r as Map).cast<String, dynamic>()));
+    }
+  }
+
+  /// What was kept in memory while the files could not be read joins what
+  /// the files hold, after it.
+  void absorb(SessionState mem) {
+    for (final q in mem.queue) {
+      if (queue.any((x) => x.scanId == q.scanId)) continue;
+      q.seq = nextSeq++;
+      queue.add(q);
+    }
+    for (final o in mem.overlay) {
+      if (!overlay.any((x) => x.scanId == o.scanId)) overlay.add(o);
+    }
+    for (final r in mem.rejected) {
+      if (!rejected.any((x) => x.scanId == r.scanId)) rejected.add(r);
+    }
+    for (final n in mem.log) {
+      addNotice(n);
+    }
+  }
+
+  final String orgId;
+  final String sessionId;
+  SessionCopy? copy;
+  final List<QueuedScan> queue = [];
+  final List<SyncNotice> log = [];
+  final List<OwnEntry> overlay = [];
+  final List<RejectedScan> rejected = [];
+  int nextSeq = 0;
+
+  /// The organization's erase count when this state was made. After an
+  /// erase an older state is an orphan: its changes are never written.
+  int gen = 0;
+
+  /// Taken out of the store (nothing left to keep): never written again.
+  bool dropped = false;
+
+  /// Its files could not be READ (a storage error, not "no file"): nothing
+  /// is written over them, the phone decides nothing by it (yellow) and the
+  /// read is tried again on the next access. What happens meanwhile is kept
+  /// in memory and joins the files once they open.
+  bool unreadable = false;
+
+  bool _dirty = false;
+  Future<void>? _saving;
+
+  /// The queue file: writes are chained, [_qWritten] is what is on disk now
+  /// (null = no file).
+  Future<void> _qChain = Future.value();
+  String? _qWritten;
+  Timer? namesTimer;
+
+  static const maxLog = 200;
+
+  /// An own entry the server has answered stays at least this long when the
+  /// server's data does not show it yet.
+  static const ownEntryKeep = Duration(hours: 2);
+
+  bool get isEmpty =>
+      copy == null &&
+      queue.isEmpty &&
+      log.isEmpty &&
+      overlay.isEmpty &&
+      rejected.isEmpty;
+
+  void addNotice(SyncNotice n) {
+    log.add(n);
+    if (log.length > maxLog) log.removeRange(0, log.length - maxLog);
+  }
+
+  bool isQueued(String scanId) => queue.any((q) => q.scanId == scanId);
+
+  /// The earliest own entry of [ticketId], or null.
+  DateTime? ownEntryAt(String ticketId) {
+    DateTime? at;
+    for (final o in overlay) {
+      if (o.ticketId == ticketId && (at == null || o.at.isBefore(at))) {
+        at = o.at;
+      }
+    }
+    return at;
+  }
+
+  void addOwn(OwnEntry e) {
+    if (overlay.any((o) => o.scanId == e.scanId)) return;
+    overlay.add(e);
+  }
+
+  /// The record of [ticketId] as the offline decision sees it: the copy's,
+  /// with this phone's own entry on top.
+  CopyTicket? effectiveTicket(String ticketId) {
+    final t = copy?.tickets[ticketId];
+    if (t == null) return null;
+    final own = ownEntryAt(ticketId);
+    if (own == null) return t;
+    return t.copyWith(
+      enteredAt: t.enteredAt ?? own,
+      inside: true,
+      firstEntry: t.firstEntry ?? FirstEntry(at: own),
+    );
+  }
+
+  /// The copy file: the copy only (the queue has its own file).
+  String encode() => jsonEncode({
+        'v': 2,
+        'org_id': orgId,
+        'session_id': sessionId,
+        'next_seq': nextSeq,
+        'copy': copy?.toJson(),
+      });
+
+  /// The queue file, or null when there is nothing to keep in it.
+  String? encodeQueue() =>
+      queue.isEmpty && log.isEmpty && overlay.isEmpty && rejected.isEmpty
+          ? null
+          : jsonEncode({
+              'v': 2,
+              'org_id': orgId,
+              'session_id': sessionId,
+              'next_seq': nextSeq,
+              'queue': [for (final q in queue) q.toJson()],
+              'log': [for (final n in log) n.toJson()],
+              'overlay': [for (final o in overlay) o.toJson()],
+              'rejected': [for (final r in rejected) r.toJson()],
+            });
+}
+
+class _KeyAt {
+  const _KeyAt(this.gen, this.key);
+  final int gen;
+  final List<int> key;
+}
+
+/// Thrown when an erase happened while the key was being read: the key that
+/// came back belongs to the erased data and is used for nothing.
+class _ErasedMeanwhile implements Exception {
+  const _ErasedMeanwhile();
+}
+
+/// Loads, keeps and saves the [SessionState]s. The copy is saved coalesced (a
+/// burst of changes costs one write at a time). The queue is different:
+/// [persistQueue] writes it at once and tells whether it reached the disk, and
+/// the scan screen answers only after that. [flush] waits for everything
+/// written so far.
+///
+/// Every load, write and delete of one session's files runs under that
+/// session's lock, one after another: a drop never deletes what a newer
+/// state of the same session wrote.
+class OfflineStore {
+  OfflineStore({
+    required this.files,
+    required this.keys,
+    Sealer? sealer,
+  }) : _sealer = sealer ?? Sealer();
+
+  final OfflineFiles files;
+  final OfflineKeyStore keys;
+  final Sealer _sealer;
+
+  final Map<String, SessionState> _states = {};
+  final Map<String, Future<SessionState>> _loading = {};
+  final Set<String> _listed = {};
+  final Map<String, Future<void>> _locks = {};
+  final Map<String, _KeyAt> _keyCache = {};
+
+  /// How many times each organization was erased: a load or a write that
+  /// began before an erase must leave nothing behind.
+  final Map<String, int> _erasures = {};
+
+  /// Called when a state is dropped (for its timers).
+  void Function(SessionState)? onDropped;
+
+  /// Called once for every state read from disk.
+  void Function(SessionState)? onLoaded;
+
+  int generation(String org) => _erasures[org] ?? 0;
+
+  String _id(String org, String session) => '$org|$session';
+
+  /// Runs [f] when every earlier load, write and delete of [id] is done.
+  Future<T> _locked<T>(String id, Future<T> Function() f) {
+    final prev = _locks[id] ?? Future<void>.value();
+    final done = Completer<void>();
+    final mine = done.future;
+    _locks[id] = mine;
+    return prev.then((_) => f()).whenComplete(() {
+      done.complete();
+      if (identical(_locks[id], mine)) _locks.remove(id);
+    });
+  }
+
+  /// Every state held in memory for [org].
+  Iterable<SessionState> loaded(String org) =>
+      _states.values.where((s) => s.orgId == org);
+
+  Iterable<SessionState> loadedAll() => _states.values;
+
+  SessionState? peek(String org, String session) =>
+      _states[_id(org, session)];
+
+  /// The state of a session, read from disk the first time. A file that is
+  /// missing is an empty part of the state; a file that does not open is put
+  /// aside (`.bad`) and counts as empty, so a damaged copy file never takes
+  /// the queue with it. A state whose files could not be read is retried here.
+  Future<SessionState> state(String org, String session) {
+    final id = _id(org, session);
+    final have = _states[id];
+    if (have != null && !have.unreadable) return Future.value(have);
+    return _loading[id] ??=
+        _locked(id, () => _load(org, session, have)).whenComplete(() {
+      _loading.remove(id); // a block: never wait for the removed future
+    });
+  }
+
+  /// The key of [org], or null when it has none. A read that began before an
+  /// erase throws [_ErasedMeanwhile]; any other failure is thrown as it is.
+  Future<List<int>?> _readKey(String org) async {
+    final gen = _erasures[org] ?? 0;
+    final cached = _keyCache[org];
+    if (cached != null && cached.gen == gen) return cached.key;
+    final key = await keys.read(org);
+    if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
+    if (key != null) _keyCache[org] = _KeyAt(gen, key);
+    return key;
+  }
+
+  Future<void> _keepAside(String name) async {
+    try {
+      await files.rename(name, '$name.bad');
+    } catch (_) {
+      // it stays where it is; it is never read as valid anyway
+    }
+  }
+
+  Future<SessionState> _load(
+      String org, String session, SessionState? mem) async {
+    final gen = _erasures[org] ?? 0;
+    final id = _id(org, session);
+    final current = _states[id];
+    if (current != null && !current.unreadable) return current;
+    var state = SessionState(org, session);
+    var unreadable = false;
+    final copyName = offlineFileName(org, session);
+    final queueName = offlineQueueFileName(org, session);
+    try {
+      final key = await _readKey(org);
+      final copyBytes = await files.read(copyName);
+      final queueBytes = await files.read(queueName);
+      if (key == null) {
+        // Files without their key can never open again: kept aside, never
+        // written over by a new key.
+        if (copyBytes != null) await _keepAside(copyName);
+        if (queueBytes != null) await _keepAside(queueName);
+      } else {
+        if (copyBytes != null) {
+          try {
+            final json = await _sealer.open(key, org, session, copyBytes);
+            state = SessionState.fromJson(org, session,
+                (jsonDecode(json) as Map).cast<String, dynamic>());
+          } on SealedFileException {
+            await _keepAside(copyName);
+            state = SessionState(org, session);
+          } on FormatException {
+            await _keepAside(copyName);
+            state = SessionState(org, session);
+          } on TypeError {
+            await _keepAside(copyName);
+            state = SessionState(org, session);
+          }
+        }
+        if (queueBytes != null) {
+          try {
+            final json = await _sealer.open(key, org, session, queueBytes,
+                queue: true);
+            state.applyQueueJson(
+                (jsonDecode(json) as Map).cast<String, dynamic>());
+            state._qWritten = state.encodeQueue();
+          } on SealedFileException {
+            await _keepAside(queueName);
+          } on FormatException {
+            await _keepAside(queueName);
+          } on TypeError {
+            await _keepAside(queueName);
+          }
+        }
+      }
+    } on _ErasedMeanwhile {
+      state = SessionState(org, session)..gen = -1;
+      return state; // an orphan: never saved
+    } catch (_) {
+      // The key or a file could not be READ: nothing of it is known.
+      unreadable = true;
+      state = SessionState(org, session);
+    }
+    if ((_erasures[org] ?? 0) != gen) {
+      return SessionState(org, session)..gen = -1;
+    }
+    state.gen = gen;
+    if (unreadable) {
+      if (mem != null) {
+        mem.unreadable = true;
+        return mem;
+      }
+      state.unreadable = true;
+      _states[id] = state;
+      return state;
+    }
+    final again = _states[id];
+    if (again != null && !again.unreadable) return again;
+    if (mem != null) {
+      state.absorb(mem);
+      mem.dropped = true; // the files' state takes over
+      onDropped?.call(mem);
+    }
+    _states[id] = state;
+    try {
+      onLoaded?.call(state);
+    } catch (_) {}
+    if (mem != null) unawaited(persistQueue(state));
+    return state;
+  }
+
+  /// Loads every session file of [org] (once), so the queue of sessions that
+  /// are not open now can be uploaded too.
+  Future<List<SessionState>> allOf(String org) async {
+    if (_listed.add(org)) {
+      final gen = _erasures[org] ?? 0;
+      try {
+        final prefix = offlineFilePrefix(org);
+        final seen = <String>{};
+        for (final name in await files.list()) {
+          final ext = name.endsWith('.sealed')
+              ? '.sealed'
+              : name.endsWith('.queue')
+                  ? '.queue'
+                  : null;
+          if (!name.startsWith(prefix) || ext == null) continue;
+          final session =
+              name.substring(prefix.length, name.length - ext.length);
+          if (!seen.add(session)) continue;
+          await state(org, session);
+          if ((_erasures[org] ?? 0) != gen) break;
+        }
+      } catch (_) {
+        _listed.remove(org); // try again next time
+      }
+    }
+    final out = loaded(org).toList();
+    // states whose files could not be read are tried again
+    for (final s in out.where((s) => s.unreadable).toList()) {
+      try {
+        await state(org, s.sessionId);
+      } catch (_) {}
+    }
+    return loaded(org).toList();
+  }
+
+  bool _writable(SessionState s) =>
+      !s.dropped && !s.unreadable && s.gen == (_erasures[s.orgId] ?? 0);
+
+  /// Marks [s] changed and writes it as soon as the previous write is done.
+  void save(SessionState s) {
+    if (!_writable(s)) return;
+    s._dirty = true;
+    s._saving ??= _saveLoop(s).whenComplete(() => s._saving = null);
+  }
+
+  final Map<String, Future<List<int>>> _keyFlights = {};
+
+  /// The organization's key, made once even when two writes ask together. A
+  /// flight belongs to one erase generation: a write after an erase never
+  /// shares a key read that began before it.
+  Future<List<int>> _ensureKey(String org) {
+    final k = '$org#${_erasures[org] ?? 0}';
+    return _keyFlights[k] ??= _makeKey(org).whenComplete(() {
+      _keyFlights.remove(k);
+    });
+  }
+
+  Future<List<int>> _makeKey(String org) async {
+    final gen = _erasures[org] ?? 0;
+    // A key that cannot be READ is an error, never a reason for a new key.
+    var key = await _readKey(org);
+    if (key == null) {
+      key = _sealer.newKey();
+      await keys.write(org, key);
+      if ((_erasures[org] ?? 0) != gen) {
+        // erased while the key was being made: it must not outlive it
+        await keys.delete(org);
+        throw StateError('erased');
+      }
+      _keyCache[org] = _KeyAt(gen, key);
+    }
+    return key;
+  }
+
+  /// Writes the queue file of [s] now (atomic temp + rename) and says whether
+  /// it is on disk. False for a state that was dropped (the caller looks the
+  /// session up again) or whose files could not be read. True for a state of
+  /// an erased organization: there is nothing to keep. Writes of one session
+  /// run one after another, each with the queue as it is when its turn comes;
+  /// an unchanged queue costs nothing.
+  Future<bool> persistQueue(SessionState s) {
+    if (s.gen != (_erasures[s.orgId] ?? 0)) return Future.value(true);
+    if (s.dropped || s.unreadable) return Future.value(false);
+    final f = s._qChain.then((_) => _locked(
+        _id(s.orgId, s.sessionId), () => _writeQueue(s)));
+    s._qChain = f.then<void>((_) {}, onError: (Object _) {});
+    return f;
+  }
+
+  Future<bool> _writeQueue(SessionState s) async {
+    final gen = _erasures[s.orgId] ?? 0;
+    if (s.gen != gen) return true;
+    if (s.dropped || s.unreadable) return false;
+    final body = s.encodeQueue();
+    if (body == s._qWritten) return true;
+    final name = offlineQueueFileName(s.orgId, s.sessionId);
+    try {
+      if (body == null) {
+        await files.delete(name);
+        s._qWritten = null;
+        return true;
+      }
+      final key = await _ensureKey(s.orgId);
+      final bytes =
+          await _sealer.seal(key, s.orgId, s.sessionId, body, queue: true);
+      if (s.dropped) return false;
+      await files.write(name, bytes);
+      if ((_erasures[s.orgId] ?? 0) != gen) {
+        try {
+          await files.delete(name);
+        } catch (_) {}
+        return true;
+      }
+      s._qWritten = body;
+      return true;
+    } catch (_) {
+      return (_erasures[s.orgId] ?? 0) != gen;
+    }
+  }
+
+  Future<void> _saveLoop(SessionState s) async {
+    while (s._dirty && _writable(s)) {
+      s._dirty = false;
+      final gen = _erasures[s.orgId] ?? 0;
+      final name = offlineFileName(s.orgId, s.sessionId);
+      try {
+        // the queue first: whatever happens to the copy, it is on disk
+        if (!await persistQueue(s)) throw StateError('queue not saved');
+        await _locked(_id(s.orgId, s.sessionId), () async {
+          if (!_writable(s)) return;
+          if (s.copy == null) {
+            await files.delete(name);
+          } else {
+            final key = await _ensureKey(s.orgId);
+            final bytes =
+                await _sealer.seal(key, s.orgId, s.sessionId, s.encode());
+            if (!_writable(s)) return;
+            await files.write(name, bytes);
+          }
+        });
+      } catch (_) {
+        // the next change or flush tries again
+        s._dirty = _writable(s);
+        if ((_erasures[s.orgId] ?? 0) != gen) s._dirty = false;
+        return;
+      }
+      if ((_erasures[s.orgId] ?? 0) != gen) {
+        // erased while writing: take the file back out
+        s._dirty = false;
+        try {
+          await files.delete(name);
+        } catch (_) {}
+        return;
+      }
+    }
+  }
+
+  /// Completes when every started write is done.
+  Future<void> flush() async {
+    for (final s in _states.values.toList()) {
+      if (s._dirty && s._saving == null) save(s);
+      final f = s._saving;
+      if (f != null) await f;
+      await persistQueue(s); // a queue write that failed earlier is retried
+    }
+  }
+
+  /// Everything of [org]: files, key, memory.
+  Future<void> eraseOrg(String org) async {
+    _erasures[org] = (_erasures[org] ?? 0) + 1;
+    _listed.remove(org);
+    _keyCache.remove(org);
+    for (final id in _states.keys.where((k) => k.startsWith('$org|')).toList()) {
+      final s = _states.remove(id)!;
+      s._dirty = false;
+      onDropped?.call(s);
+    }
+    _loading.removeWhere((k, _) => k.startsWith('$org|'));
+    try {
+      final prefix = offlineFilePrefix(org);
+      for (final name in await files.list()) {
+        if (name.startsWith(prefix)) await files.delete(name);
+      }
+    } catch (_) {
+      // an undeletable file is unreadable anyway once the key is gone
+    }
+    try {
+      await keys.delete(org);
+    } catch (_) {
+      // the files are gone; a key left behind opens nothing
+    }
+  }
+
+  /// A session's copy and queue, when nothing is left to keep. The files are
+  /// deleted under the session's lock: a write of [s] already running ends
+  /// first, a later one sees [SessionState.dropped] and writes nothing, and a
+  /// new state of the session is read only after the delete.
+  Future<void> dropSession(SessionState s) {
+    final id = _id(s.orgId, s.sessionId);
+    s.dropped = true;
+    s._dirty = false;
+    final registered = _states[id];
+    final mine = registered == null || identical(registered, s);
+    if (identical(registered, s)) _states.remove(id);
+    onDropped?.call(s);
+    if (!mine || s.unreadable) return Future.value();
+    final gen = _erasures[s.orgId] ?? 0;
+    return _locked(id, () async {
+      // a newer state of the session owns the files now
+      final now = _states[id];
+      if (now != null && !identical(now, s)) return;
+      if ((_erasures[s.orgId] ?? 0) != gen) return;
+      try {
+        await files.delete(offlineFileName(s.orgId, s.sessionId));
+      } catch (_) {}
+      try {
+        await files.delete(offlineQueueFileName(s.orgId, s.sessionId));
+      } catch (_) {}
+    });
+  }
+}

@@ -50,9 +50,9 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     });
     PairError? err;
     try {
-      err = await ref
-          .read(deviceProvider.notifier)
-          .pair(_controller.text, controllerName: _name.text);
+      err = await ref.read(deviceProvider.notifier).pair(_controller.text,
+          controllerName: _name.text,
+          confirmUnsent: (n) => confirmUnsentScans(context, n));
     } catch (_) {
       err = const PairError(PairFailure.network);
     } finally {
@@ -195,5 +195,33 @@ String pairErrorText(AppLocalizations l, PairError e) {
       return l.pairErrorNetwork;
     case PairFailure.badResponse:
       return l.pairErrorBadResponse;
+    case PairFailure.unsentKept:
+      return l.pairErrorUnsentKept;
   }
+}
+
+/// "N scans were not sent. Continue?" before a new device of an organization
+/// this phone already holds erases the old one's scans. True only on "yes".
+Future<bool> confirmUnsentScans(BuildContext context, int count) async {
+  if (!context.mounted) return false;
+  final l = AppLocalizations.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const ValueKey('repair-unsent'),
+      title: Text(l.leaveQueueTitle),
+      content: Text(l.repairUnsentBody(count)),
+      actions: [
+        TextButton(
+            key: const ValueKey('repair-keep'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel)),
+        TextButton(
+            key: const ValueKey('repair-anyway'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l.confirm)),
+      ],
+    ),
+  );
+  return ok == true;
 }

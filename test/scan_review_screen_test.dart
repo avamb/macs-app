@@ -45,6 +45,9 @@ class MovableDevice implements DeviceRepository {
       throw UnimplementedError();
   @override
   Future<void> unpair() => throw UnimplementedError();
+
+  @override
+  Future<int> uploadBeforeUnpair() async => 0;
   @override
   Future<DeviceInfo?> selectOrganization(String id) async => current;
 }

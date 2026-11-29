@@ -223,9 +223,14 @@ class ScanResult {
     this.ticketNumber,
     this.replayed = false,
     this.conflict = false,
+    this.decidedByPhone = false,
   });
 
   final ScanVerdict verdict;
+
+  /// The server did not answer in time (or at all): this PHONE decided by the
+  /// offline copy. The screen says so with a small marker.
+  final bool decidedByPhone;
 
   /// The id this scan has on the server (null in demo data).
   final String? scanId;
@@ -291,6 +296,7 @@ class ScanStatus {
     required this.connection,
     required this.unsynced,
     this.offlineSince,
+    this.notAccepted = 0,
   });
 
   final int entered;
@@ -298,8 +304,71 @@ class ScanStatus {
   final LinkState connection;
   final int unsynced;
 
+  /// Scans the server refused to take (kept on the phone, never sent again).
+  final int notAccepted;
+
   /// Since when the phone has had no connection (null while online).
   final DateTime? offlineSince;
+}
+
+/// The server's late answer to a scan the phone had decided on its own, when
+/// the two differ (spec 69, V.4): shown on the scan screen and kept in the
+/// local log (no list screen yet).
+class SyncNotice {
+  const SyncNotice({
+    required this.scanId,
+    required this.at,
+    required this.code,
+    required this.phoneAdmitted,
+    required this.serverAdmitted,
+    this.ticketNumber,
+    this.serverReason,
+    this.conflict = false,
+    this.saveFailed = false,
+  });
+
+  factory SyncNotice.fromJson(Map<String, dynamic> j) => SyncNotice(
+        scanId: '${j['scan_id']}',
+        at: DateTime.parse('${j['at']}'),
+        code: '${j['code'] ?? ''}',
+        phoneAdmitted: j['phone_admitted'] == true,
+        serverAdmitted: j['server_admitted'] == true,
+        ticketNumber: j['ticket_number'] as String?,
+        serverReason: j['server_reason'] as String?,
+        conflict: j['conflict'] == true,
+        saveFailed: j['save_failed'] == true,
+      );
+
+  final String scanId;
+  final DateTime at;
+  final String code;
+  final bool phoneAdmitted;
+  final bool serverAdmitted;
+
+  /// The number printed on the ticket, when known.
+  final String? ticketNumber;
+
+  /// The server's `reason` as sent.
+  final String? serverReason;
+
+  /// The server says another entry came first in time.
+  final bool conflict;
+
+  /// Not a disagreement: the phone could not write this scan to its own
+  /// storage (it is shown and kept in memory, not on disk). Never logged.
+  final bool saveFailed;
+
+  Map<String, dynamic> toJson() => {
+        'scan_id': scanId,
+        'at': at.toUtc().toIso8601String(),
+        'code': code,
+        'phone_admitted': phoneAdmitted,
+        'server_admitted': serverAdmitted,
+        'ticket_number': ticketNumber,
+        'server_reason': serverReason,
+        'conflict': conflict,
+        'save_failed': saveFailed,
+      };
 }
 
 class SummaryRow {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -34,7 +36,49 @@ class SettingsScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (ok == true) await ref.read(deviceProvider.notifier).unpair();
+    if (ok != true || !context.mounted) return;
+    final notifier = ref.read(deviceProvider.notifier);
+    // The scans still waiting on this phone go up first (bounded); only what
+    // could not be sent is a loss, and the person confirms it with its count.
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(
+          key: ValueKey('unpair-uploading'),
+          child: CircularProgressIndicator(),
+        ),
+      ),
+    ));
+    int left;
+    try {
+      left = await notifier.uploadBeforeUnpair();
+    } finally {
+      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
+    if (left > 0) {
+      if (!context.mounted) return;
+      final really = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const ValueKey('unpair-unsent'),
+          title: Text(l.leaveQueueTitle),
+          content: Text(l.unpairUnsentBody(left)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l.cancel)),
+            TextButton(
+                key: const ValueKey('unpair-anyway'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(l.confirm)),
+          ],
+        ),
+      );
+      if (really != true) return;
+    }
+    await notifier.unpair();
   }
 
   @override

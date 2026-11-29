@@ -231,5 +231,20 @@
   "undoNotYours": "הכניסה הזו נרשמה על ידי סורק אחר.",
   "undoNothing": "אין מה לבטל.",
   "undoOther": "לא ניתן היה לבטל את הכניסה.",
-  "overrideNotAllowed": "המכשיר הזה אינו רשאי להחליט לגבי הכרטיס."
+  "overrideNotAllowed": "המכשיר הזה אינו רשאי להחליט לגבי הכרטיס.",
+  "resultByPhone": "הטלפון הזה החליט",
+  "syncNoticeRefused": "הטלפון הזה הכניס את {ticket}, אבל השרת סירב: {reason}",
+  "syncNoticeConflict": "הייתה כניסה קודמת של {ticket}. השרת סופר אותה.",
+  "syncNoticeOk": "הבנתי",
+  "scanNotSavedNotice": "לא ניתן היה לשמור את הסריקה הזו בטלפון. השאירו את האפליקציה פתוחה עד שהטלפון יתחבר.",
+  "unpairUnsentBody": "{count, plural, one{סריקה אחת לא נשלחה. לנתק בכל זאת?} other{{count} סריקות לא נשלחו. לנתק בכל זאת?}}",
+  "@unpairUnsentBody": {"placeholders": {"count": {"type": "int"}}},
+  "leaveQueueTitle": "סריקות שלא נשלחו",
+  "leaveQueueBody": "{count, plural, one{סריקה אחת שמורה בטלפון הזה ועדיין לא נשלחה. היא לא תאבד, אבל המארגן לא יראה אותה עד שהטלפון יתחבר.} other{{count} סריקות שמורות בטלפון הזה ועדיין לא נשלחו. הן לא יאבדו, אבל המארגן לא יראה אותן עד שהטלפון יתחבר.}}",
+  "leaveStay": "להישאר",
+  "leaveAnyway": "לצאת בכל זאת",
+  "repairUnsentBody": "{count, plural, one{סריקה אחת של הארגון הזה לא נשלחה. להתחבר בכל זאת? היא תאבד.} other{{count} סריקות של הארגון הזה לא נשלחו. להתחבר בכל זאת? הן יאבדו.}}",
+  "pairErrorUnsentKept": "לא חובר: בטלפון יש סריקות של הארגון הזה שלא נשלחו. התחברו שוב כשיהיה חיבור.",
+  "notAcceptedNotice": "{count, plural, one{השרת לא קיבל סריקה אחת. היא שמורה בטלפון.} other{השרת לא קיבל {count} סריקות. הן שמורות בטלפון.}}",
+  "syncNoticeAdmittedByServer": "הטלפון סירב ל-{ticket}, אבל השרת הכניס אותו."
 }

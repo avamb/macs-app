@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../api/scanner_models.dart';
 import '../../data/providers.dart';
 import '../../data/repositories.dart';
 import '../../domain/models.dart';
@@ -63,6 +64,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   /// `me` re-read while the closed state is shown.
   Timer? _meTimer;
+
+  /// The server's late answer differed from this phone's decision.
+  StreamSubscription<SyncNotice>? _noticeSub;
+  SyncNotice? _notice;
+
+  /// Scans waiting on this phone, from the latest status.
+  int _unsynced = 0;
   static const _countersEvery = Duration(seconds: 30);
   static const _meEvery = Duration(minutes: 1);
 
@@ -91,6 +99,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_onKey);
     _deviceClosed = ref.read(deviceProvider)?.passClosed ?? false;
+    final repo = ref.read(scanRepositoryProvider);
+    if (repo is ScanNoticeSource) {
+      _noticeSub = (repo as ScanNoticeSource).notices.listen((n) {
+        if (mounted) setState(() => _notice = n);
+      });
+    }
     _refreshLast();
     _syncActive();
   }
@@ -203,6 +217,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     HardwareKeyboard.instance.removeHandler(_onKey);
     unawaited(_readsSub?.cancel());
     unawaited(_errorsSub?.cancel());
+    unawaited(_noticeSub?.cancel());
     _lastTimer?.cancel();
     _countersTimer?.cancel();
     _meTimer?.cancel();
@@ -419,6 +434,33 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         .showSnackBar(SnackBar(content: Text(l.loadError)));
   }
 
+  /// Leaving with scans still on the phone asks first: they are safe, but
+  /// the organizer does not see them until the phone uploads them.
+  Future<void> _confirmLeave() async {
+    final l = AppLocalizations.of(context);
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('leave-queue-dialog'),
+        title: Text(l.leaveQueueTitle),
+        content: Text(l.leaveQueueBody(_unsynced)),
+        actions: [
+          TextButton(
+            key: const ValueKey('leave-stay'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l.leaveStay),
+          ),
+          FilledButton(
+            key: const ValueKey('leave-anyway'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l.leaveAnyway),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted && context.canPop()) context.pop();
+  }
+
   Future<void> _syncNow() async {
     await ref.read(scanRepositoryProvider).syncNow();
     ref.invalidate(scanStatusProvider(widget.sessionId));
@@ -513,8 +555,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     // A yellow result must be answered with its buttons: back does not leave.
     final mustDecide =
         _result?.verdict == ScanVerdict.needsDecision && !_resultCheckOnly;
+    if (status != null) _unsynced = status.unsynced;
     return PopScope(
-      canPop: !mustDecide,
+      canPop: !mustDecide && _unsynced == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !mustDecide && _unsynced > 0) unawaited(_confirmLeave());
+      },
       child: Scaffold(
         appBar: AppBar(
           title: Text(session?.name ?? l.scanTitle),
@@ -556,6 +602,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                   Material(
                     color: surface,
                     child: _StatusBar(status: status, onSync: _syncNow),
+                  ),
+                if (_notice != null)
+                  Material(
+                    color: Tokens.resultYellow,
+                    child: _NoticeStrip(
+                        notice: _notice!,
+                        onDismiss: () => setState(() => _notice = null)),
                   ),
                 if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
                 Expanded(
@@ -720,6 +773,56 @@ class _UndoStrip extends StatelessWidget {
             style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
             onPressed: onUndo,
             child: Text(l.undoButton),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The server answered a scan differently from what this phone decided.
+class _NoticeStrip extends StatelessWidget {
+  const _NoticeStrip({required this.notice, required this.onDismiss});
+  final SyncNotice notice;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final ticket = notice.ticketNumber ?? notice.code;
+    final String text;
+    if (notice.saveFailed) {
+      text = l.scanNotSavedNotice;
+    } else if (notice.phoneAdmitted && !notice.serverAdmitted) {
+      final reason = ScanResultView.reasonFor(
+          context,
+          l,
+          ScanResult(
+              verdict: ScanVerdict.refused,
+              reason: ScanAnswer.reasonOf(notice.serverReason)));
+      text = l.syncNoticeRefused(ticket, reason);
+    } else if (!notice.phoneAdmitted && notice.serverAdmitted) {
+      text = l.syncNoticeAdmittedByServer(ticket);
+    } else {
+      text = l.syncNoticeConflict(ticket);
+    }
+    return Padding(
+      key: const ValueKey('sync-notice'),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 8, 6),
+      child: Row(
+        children: [
+          const Icon(Icons.sync_problem, color: Tokens.onResultDark),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: Tokens.onResultDark, fontWeight: FontWeight.w700)),
+          ),
+          TextButton(
+            key: const ValueKey('sync-notice-ok'),
+            onPressed: onDismiss,
+            child: Text(l.syncNoticeOk,
+                style: const TextStyle(color: Tokens.onResultDark)),
           ),
         ],
       ),
@@ -1027,6 +1130,25 @@ class _StatusBar extends StatelessWidget {
             ],
           ),
         ),
+        if (status.notAccepted > 0)
+          Container(
+            key: const ValueKey('not-accepted'),
+            color: Tokens.resultYellow,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            margin: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                const Icon(Icons.report_problem, color: Tokens.onResultDark),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(l.notAcceptedNotice(status.notAccepted),
+                      style: text.titleMedium?.copyWith(
+                          color: Tokens.onResultDark,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

@@ -643,4 +643,102 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get overrideNotAllowed =>
       'Это устройство не может решать по этому билету.';
+
+  @override
+  String get resultByPhone => 'Решил этот телефон';
+
+  @override
+  String syncNoticeRefused(String ticket, String reason) {
+    return 'Этот телефон пропустил $ticket, но сервер отказал: $reason';
+  }
+
+  @override
+  String syncNoticeConflict(String ticket) {
+    return 'Раньше был другой вход по $ticket. Сервер считает его.';
+  }
+
+  @override
+  String get syncNoticeOk => 'Понятно';
+
+  @override
+  String get scanNotSavedNotice =>
+      'Этот скан не удалось сохранить на телефоне. Не закрывайте приложение, пока телефон не выйдет на связь.';
+
+  @override
+  String unpairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count скана не отправлено. Всё равно отвязать?',
+      many: '$count сканов не отправлено. Всё равно отвязать?',
+      few: '$count скана не отправлены. Всё равно отвязать?',
+      one: '$count скан не отправлен. Всё равно отвязать?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveQueueTitle => 'Сканы не отправлены';
+
+  @override
+  String leaveQueueBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count скана сохранены на этом телефоне и ещё не отправлены. Они не пропадут, но организатор не увидит их, пока телефон не выйдет на связь.',
+      many:
+          '$count сканов сохранены на этом телефоне и ещё не отправлены. Они не пропадут, но организатор не увидит их, пока телефон не выйдет на связь.',
+      few:
+          '$count скана сохранены на этом телефоне и ещё не отправлены. Они не пропадут, но организатор не увидит их, пока телефон не выйдет на связь.',
+      one:
+          '1 скан сохранён на этом телефоне и ещё не отправлен. Он не пропадёт, но организатор не увидит его, пока телефон не выйдет на связь.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveStay => 'Остаться';
+
+  @override
+  String get leaveAnyway => 'Всё равно выйти';
+
+  @override
+  String repairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count скана этой организации не отправлено. Всё равно подключить? Они пропадут.',
+      many:
+          '$count сканов этой организации не отправлено. Всё равно подключить? Они пропадут.',
+      few:
+          '$count скана этой организации не отправлены. Всё равно подключить? Они пропадут.',
+      one:
+          '$count скан этой организации не отправлен. Всё равно подключить? Он пропадёт.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pairErrorUnsentKept =>
+      'Не подключено: на телефоне есть неотправленные сканы этой организации. Подключите снова, когда появится связь.';
+
+  @override
+  String notAcceptedNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Сервер не принял $count скана. Они сохранены на телефоне.',
+      many: 'Сервер не принял $count сканов. Они сохранены на телефоне.',
+      few: 'Сервер не принял $count скана. Они сохранены на телефоне.',
+      one: 'Сервер не принял $count скан. Он сохранён на телефоне.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeAdmittedByServer(String ticket) {
+    return 'Телефон отказал $ticket, а сервер пропустил.';
+  }
 }

@@ -162,6 +162,7 @@ class _ScanResultViewState extends State<ScanResultView> {
       if (checkOnly) l.checkOnlyBanner,
       word,
       if (reason != null) reason,
+      if (result.decidedByPhone) l.resultByPhone,
       if (decision) l.decisionHint,
       if (guest != null && widget.canSeeGuestName && guest.name.isNotEmpty)
         guest.name,
@@ -242,6 +243,22 @@ class _ScanResultViewState extends State<ScanResultView> {
                       size: 32, color: fg),
                   const SizedBox(height: 4),
                   Text(reason, style: text.headlineSmall?.copyWith(color: fg)),
+                ],
+                if (result.decidedByPhone) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    key: const ValueKey('decided-by-phone'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.smartphone, size: 20, color: fg),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(l.resultByPhone,
+                            textAlign: TextAlign.center,
+                            style: text.titleSmall?.copyWith(color: fg)),
+                      ),
+                    ],
+                  ),
                 ],
                 if (decision) ...[
                   const SizedBox(height: 12),

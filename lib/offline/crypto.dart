@@ -1,0 +1,246 @@
+/// Encrypted files of the offline copy: AES-256-GCM, one random 32-byte key
+/// per organization kept in the secure storage, one file per organization
+/// and session, written atomically (spec 69, MA-24a).
+///
+/// The package `cryptography` is used in its pure Dart form: no native build.
+/// The spec's drift + sqlite3mc idea needs a native toolchain this project
+/// does not have; the copy and the queue are sealed files (the queue in its
+/// own small one, so a scan is never lost with a damaged copy).
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../api/token_store.dart';
+
+/// Where the key of an organization lives. Erased with the organization.
+abstract class OfflineKeyStore {
+  Future<List<int>?> read(String orgId);
+  Future<void> write(String orgId, List<int> key);
+  Future<void> delete(String orgId);
+}
+
+class MemoryOfflineKeyStore implements OfflineKeyStore {
+  final Map<String, List<int>> keys = {};
+  @override
+  Future<List<int>?> read(String orgId) async => keys[orgId];
+  @override
+  Future<void> write(String orgId, List<int> key) async =>
+      keys[orgId] = List.of(key);
+  @override
+  Future<void> delete(String orgId) async => keys.remove(orgId);
+}
+
+/// Keychain on iOS, Keystore-backed storage on Android.
+class SecureOfflineKeyStore implements OfflineKeyStore {
+  SecureOfflineKeyStore([FlutterSecureStorage? storage])
+      : _storage = storage ?? SecureTokenStore.defaultStorage;
+  final FlutterSecureStorage _storage;
+  static String keyOf(String orgId) => 'scanner_offline_key_v1_$orgId';
+
+  @override
+  Future<List<int>?> read(String orgId) async {
+    final v = await _storage.read(key: keyOf(orgId));
+    if (v == null) return null;
+    final bytes = base64Decode(v);
+    return bytes.length == 32 ? bytes : null;
+  }
+
+  @override
+  Future<void> write(String orgId, List<int> key) =>
+      _storage.write(key: keyOf(orgId), value: base64Encode(key));
+
+  @override
+  Future<void> delete(String orgId) => _storage.delete(key: keyOf(orgId));
+}
+
+/// Named blobs. A write is atomic: either the whole new content is there or
+/// the old one is.
+abstract class OfflineFiles {
+  Future<List<int>?> read(String name);
+  Future<void> write(String name, List<int> bytes);
+  Future<void> delete(String name);
+  Future<List<String>> list();
+
+  /// Moves [from] to [to] (replacing it). A file that does not open is kept
+  /// aside this way instead of being written over.
+  Future<void> rename(String from, String to);
+}
+
+class MemoryOfflineFiles implements OfflineFiles {
+  final Map<String, List<int>> files = {};
+  @override
+  Future<List<int>?> read(String name) async => files[name];
+  @override
+  Future<void> write(String name, List<int> bytes) async =>
+      files[name] = List.of(bytes);
+  @override
+  Future<void> delete(String name) async => files.remove(name);
+  @override
+  Future<List<String>> list() async => files.keys.toList();
+  @override
+  Future<void> rename(String from, String to) async {
+    final b = files.remove(from);
+    if (b != null) files[to] = b;
+  }
+}
+
+/// Files in a directory (the app's support directory by default).
+class DirOfflineFiles implements OfflineFiles {
+  DirOfflineFiles(this._dir);
+
+  /// Under `getApplicationSupportDirectory()`, which is private to the app
+  /// and not part of the user's visible files.
+  factory DirOfflineFiles.inSupportDirectory() =>
+      DirOfflineFiles(() async {
+        final base = await getApplicationSupportDirectory();
+        return Directory('${base.path}${Platform.pathSeparator}scanner_offline');
+      });
+
+  final Future<Directory> Function() _dir;
+  Directory? _resolved;
+
+  Future<Directory> _d() async {
+    final d = _resolved ??= await _dir();
+    if (!await d.exists()) await d.create(recursive: true);
+    return d;
+  }
+
+  Future<File> _file(String name) async =>
+      File('${(await _d()).path}${Platform.pathSeparator}$name');
+
+  @override
+  Future<List<int>?> read(String name) async {
+    final f = await _file(name);
+    if (!await f.exists()) return null;
+    return f.readAsBytes();
+  }
+
+  @override
+  Future<void> write(String name, List<int> bytes) async {
+    final f = await _file(name);
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(f.path);
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    final f = await _file(name);
+    for (final x in [f, File('${f.path}.tmp')]) {
+      try {
+        if (await x.exists()) await x.delete();
+      } on FileSystemException {
+        // already gone
+      }
+    }
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    final f = await _file(from);
+    if (await f.exists()) await f.rename((await _file(to)).path);
+  }
+
+  @override
+  Future<List<String>> list() async {
+    final d = await _d();
+    return [
+      await for (final e in d.list())
+        if (e is File && !e.path.endsWith('.tmp'))
+          e.uri.pathSegments.last,
+    ];
+  }
+}
+
+/// A file that cannot be opened: wrong format, wrong key, or changed after it
+/// was written. The copy in it counts as not there.
+class SealedFileException implements Exception {
+  const SealedFileException(this.reason);
+  final String reason;
+  @override
+  String toString() => 'SealedFileException($reason)';
+}
+
+/// Seals and opens the bytes of one file. The organization and session are
+/// bound into the sealed data, so a file copied under another name will not
+/// open.
+class Sealer {
+  Sealer({Random? random}) : _random = random ?? Random.secure();
+  final Random _random;
+  static final _algo = AesGcm.with256bits();
+  static const _magic = [0x41, 0x53, 0x4f, 0x31]; // "ASO1"
+  static const _nonceLength = 12;
+  static const _macLength = 16;
+
+  List<int> newKey() => [for (var i = 0; i < 32; i++) _random.nextInt(256)];
+
+  /// [queue] seals the queue file: its data is bound apart from the copy
+  /// file's, so one can never be opened as the other.
+  List<int> _aad(String org, String session, bool queue) => utf8.encode(
+      '${queue ? 'arena-offline-queue-v1' : 'arena-offline-v1'}'
+      '|${_safe(org)}|${_safe(session)}');
+
+  Future<List<int>> seal(
+      List<int> key, String org, String session, String json,
+      {bool queue = false}) async {
+    final plain = gzip.encode(utf8.encode(json));
+    final box = await _algo.encrypt(
+      plain,
+      secretKey: SecretKey(key),
+      nonce: [for (var i = 0; i < _nonceLength; i++) _random.nextInt(256)],
+      aad: _aad(org, session, queue),
+    );
+    return [..._magic, ...box.concatenation()];
+  }
+
+  Future<String> open(
+      List<int> key, String org, String session, List<int> bytes,
+      {bool queue = false}) async {
+    if (bytes.length < _magic.length + _nonceLength + _macLength ||
+        !_startsWithMagic(bytes)) {
+      throw const SealedFileException('not a sealed file');
+    }
+    try {
+      final box = SecretBox.fromConcatenation(
+        bytes.sublist(_magic.length),
+        nonceLength: _nonceLength,
+        macLength: _macLength,
+      );
+      final plain = await _algo.decrypt(box,
+          secretKey: SecretKey(key), aad: _aad(org, session, queue));
+      return utf8.decode(gzip.decode(plain));
+    } on SecretBoxAuthenticationError {
+      throw const SealedFileException('does not authenticate');
+    } on FormatException {
+      throw const SealedFileException('unreadable content');
+    }
+  }
+
+  static bool _startsWithMagic(List<int> b) {
+    for (var i = 0; i < _magic.length; i++) {
+      if (b[i] != _magic[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// File name of one organization's session. Everything outside
+/// `[A-Za-z0-9-]` becomes `_`, and the two parts are told apart by `__`.
+String offlineFileName(String org, String session) =>
+    '${_safe(org)}__${_safe(session)}.sealed';
+
+/// The queue (and the notice log) of the same session: its own small file,
+/// written before anything is shown, never held back by the big copy file.
+String offlineQueueFileName(String org, String session) =>
+    '${_safe(org)}__${_safe(session)}.queue';
+
+String offlineFilePrefix(String org) => '${_safe(org)}__';
+
+String _safe(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9-]'), '_');

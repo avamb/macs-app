@@ -637,4 +637,91 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get overrideNotAllowed => 'This device may not decide on this ticket.';
+
+  @override
+  String get resultByPhone => 'Decided by this phone';
+
+  @override
+  String syncNoticeRefused(String ticket, String reason) {
+    return 'This phone let in $ticket, but the server refused it: $reason';
+  }
+
+  @override
+  String syncNoticeConflict(String ticket) {
+    return 'Another entry of $ticket came first. The server counts that one.';
+  }
+
+  @override
+  String get syncNoticeOk => 'Got it';
+
+  @override
+  String get scanNotSavedNotice =>
+      'This scan could not be saved on the phone. Keep the app open until the phone is online.';
+
+  @override
+  String unpairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count scans were not sent. Disconnect anyway?',
+      one: '1 scan was not sent. Disconnect anyway?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveQueueTitle => 'Scans not uploaded';
+
+  @override
+  String leaveQueueBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count scans are saved on this phone and not uploaded yet. They are safe, but the organizer will not see them until the phone is online.',
+      one:
+          '1 scan is saved on this phone and not uploaded yet. It is safe, but the organizer will not see it until the phone is online.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get leaveStay => 'Stay';
+
+  @override
+  String get leaveAnyway => 'Leave anyway';
+
+  @override
+  String repairUnsentBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count scans of this organization were not sent. Connect anyway? They will be lost.',
+      one:
+          '1 scan of this organization was not sent. Connect anyway? It will be lost.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pairErrorUnsentKept =>
+      'Not connected: this phone still has scans of this organization that were not sent. Connect again when it is online.';
+
+  @override
+  String notAcceptedNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count scans were not accepted by the server. They are kept on this phone.',
+      one: '1 scan was not accepted by the server. It is kept on this phone.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeAdmittedByServer(String ticket) {
+    return 'This phone refused $ticket, but the server let it in.';
+  }
 }

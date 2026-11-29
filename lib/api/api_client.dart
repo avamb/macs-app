@@ -286,6 +286,26 @@ class ApiClient {
     }
   }
 
+  final List<void Function(bool ok)> _linkListeners = [];
+
+  /// [listener] hears every request: true when the server answered (below
+  /// 500), false when it could not be reached or failed. Returns a function
+  /// that removes it.
+  void Function() addLinkListener(void Function(bool ok) listener) {
+    _linkListeners.add(listener);
+    return () => _linkListeners.remove(listener);
+  }
+
+  void _link(bool ok) {
+    for (final l in List.of(_linkListeners)) {
+      try {
+        l(ok);
+      } catch (_) {
+        // a listener never breaks a request
+      }
+    }
+  }
+
   String _newPairingId() =>
       '${_now().microsecondsSinceEpoch}-${_pairingSeq++}-${_random.nextInt(1 << 32)}';
 
@@ -532,10 +552,12 @@ class ApiClient {
       res = await (() async =>
           http.Response.fromStream(await _http.send(req)))().timeout(timeout);
     } catch (e) {
+      _link(false);
       throw NetworkException(e);
     } finally {
       if (!abort.isCompleted) abort.complete();
     }
+    _link(res.statusCode < 500);
     if (res.statusCode >= 200 && res.statusCode < 300) return res;
     // 304 answers only a request that sent If-None-Match (conditional GET).
     if (res.statusCode == 304 && headers?['If-None-Match'] != null) return res;

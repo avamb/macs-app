@@ -8,6 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 import '../api/pair_code.dart';
 import '../domain/models.dart';
+import '../offline/crypto.dart';
+import '../offline/engine.dart';
+import '../offline/store.dart';
+import '../offline/uploader.dart';
 import '../util/venue_time.dart';
 import 'api_repositories.dart';
 import 'memory_repositories.dart';
@@ -55,7 +59,9 @@ final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
     return MemoryDeviceRepository(ref.watch(memoryStoreProvider));
   }
   final repo = ApiDeviceRepository(ref.watch(apiClientProvider),
-      platform: _platformName, deviceLabel: _deviceLabel);
+      platform: _platformName,
+      deviceLabel: _deviceLabel,
+      offline: ref.watch(offlineEngineProvider));
   ref.onDispose(repo.dispose);
   return repo;
 });
@@ -64,7 +70,14 @@ final sessionsCacheStoreProvider = Provider<SessionsCacheStore>((ref) =>
     kIsWeb ? MemorySessionsCacheStore() : SecureSessionsCacheStore());
 
 /// The phone-to-server clock offset, shared by the sessions list and scans.
-final serverClockProvider = Provider<ServerClock>((ref) => ServerClock());
+/// The last offset is kept in the secure storage, so a phone restarted
+/// without a connection still knows it.
+final serverClockProvider = Provider<ServerClock>((ref) {
+  final clock =
+      ServerClock(store: kIsWeb ? null : SecureClockOffsetStore());
+  unawaited(clock.restore());
+  return clock;
+});
 
 /// A route answered 403 `scanner_app.pass_closed`: the device re-reads `me`
 /// and the screens switch to the closed-pass state.
@@ -82,10 +95,53 @@ final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) {
   ref.onDispose(repo.dispose);
   return repo;
 });
+
+/// The offline copy and scan queue (spec 69, MA-24a): encrypted files in the
+/// app's support directory, the key in the secure storage. Not in the demo
+/// build (memory repositories) and not in the browser (no files there);
+/// tests override it.
+final offlineEngineProvider = Provider<OfflineEngine?>((ref) {
+  if (_demo(ref) || kIsWeb) return null;
+  final engine = OfflineEngine(
+    client: ref.watch(apiClientProvider),
+    store: OfflineStore(
+        files: DirOfflineFiles.inSupportDirectory(),
+        keys: SecureOfflineKeyStore()),
+    clock: ref.watch(serverClockProvider),
+    onPassClosed: (org) => _passClosed(ref, org),
+  );
+  ref.onDispose(engine.dispose);
+  return engine;
+});
+
+/// Uploads every queue with no scan screen open (resume, link back, every
+/// minute in the foreground). Alive while the phone holds an organization;
+/// the app watches it.
+final offlineUploaderProvider = Provider<OfflineUploader?>((ref) {
+  if (_demo(ref)) return null;
+  final paired =
+      ref.watch(pairedOrganizationsProvider.select((l) => l.isNotEmpty));
+  if (!paired) return null;
+  final OfflineEngine? engine;
+  final ApiClient client;
+  try {
+    engine = ref.watch(offlineEngineProvider);
+    client = ref.watch(apiClientProvider);
+  } catch (_) {
+    return null; // a build or a test without the real client
+  }
+  if (engine == null) return null;
+  final u = OfflineUploader(engine: engine, client: client);
+  u.start();
+  ref.onDispose(u.dispose);
+  return u;
+});
+
 final scanRepositoryProvider = Provider<ScanRepository>((ref) {
   if (_demo(ref)) return MemoryScanRepository(ref.watch(memoryStoreProvider));
   final repo = ApiScanRepository(ref.watch(apiClientProvider),
       clock: ref.watch(serverClockProvider),
+      offline: ref.watch(offlineEngineProvider),
       onPassClosed: (org) => _passClosed(ref, org));
   ref.onDispose(repo.dispose);
   return repo;
@@ -195,11 +251,17 @@ class DeviceController extends Notifier<DeviceInfo?> {
   String? lastPairedCode;
 
   /// Returns null on success, else why it failed. Never throws.
-  Future<PairError?> pair(String linkOrCode, {String? controllerName}) async {
+  /// [confirmUnsent] is asked when pairing an organization this phone already
+  /// holds would lose scans that could not be sent (the count).
+  Future<PairError?> pair(String linkOrCode,
+      {String? controllerName,
+      Future<bool> Function(int unsent)? confirmUnsent}) async {
     try {
-      final info = await ref
-          .read(deviceRepositoryProvider)
-          .pair(linkOrCode, controllerName: controllerName);
+      final repo = ref.read(deviceRepositoryProvider);
+      final info = repo is ApiDeviceRepository
+          ? await repo.pairConfirming(linkOrCode,
+              controllerName: controllerName, confirmUnsent: confirmUnsent)
+          : await repo.pair(linkOrCode, controllerName: controllerName);
       if (info == null) return const PairError(PairFailure.invalid);
       lastPairedCode = parsePairInput(linkOrCode) ?? linkOrCode.trim();
       ref.read(revokedNoticeProvider.notifier).set(null);
@@ -227,6 +289,11 @@ class DeviceController extends Notifier<DeviceInfo?> {
     final d = state;
     if (d != null && !d.passClosed) state = d.copyWith(passClosed: true);
   }
+
+  /// First step of "Disconnect": the queue goes up (bounded); the answer is
+  /// how many scans are still not sent.
+  Future<int> uploadBeforeUnpair() =>
+      ref.read(deviceRepositoryProvider).uploadBeforeUnpair();
 
   /// The person disconnects the phone: no "revoked" sentence afterwards.
   Future<void> unpair() async {

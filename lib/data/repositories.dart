@@ -14,6 +14,10 @@ enum PairFailure {
 
   /// The server answered, but not with what the contract promises.
   badResponse,
+
+  /// The phone already holds this organization and still has scans of it
+  /// that could not be sent: the person kept them (or was not asked).
+  unsentKept,
 }
 
 class PairException implements Exception {
@@ -106,6 +110,12 @@ abstract class DeviceRepository {
   /// server could not be reached.
   Future<void> unpair();
 
+  /// Before "Disconnect": uploads the scans still waiting on this phone
+  /// (bounded in time) and returns how many are STILL not sent, which the
+  /// person must confirm to lose. 0 when nothing is left (or the device was
+  /// revoked meanwhile: the server refuses the upload anyway).
+  Future<int> uploadBeforeUnpair();
+
   /// Asks the server who this device is; keeps the cached answer on a
   /// network error.
   Future<void> refresh();
@@ -159,6 +169,16 @@ abstract class ScanRepository {
 
   /// Uploads the queued scans now. Does nothing while there is no connection.
   Future<void> syncNow();
+}
+
+/// A scan repository that can tell the screen the server disagreed with the
+/// phone's own decision (spec 69, V.4).
+abstract class ScanNoticeSource {
+  /// A late server answer that differs from what this phone decided.
+  Stream<SyncNotice> get notices;
+
+  /// The local log of such disagreements, oldest first.
+  Future<List<SyncNotice>> noticeLog();
 }
 
 abstract class GuestsRepository {

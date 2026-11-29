@@ -10,16 +10,26 @@ import 'dart:math';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/api_client.dart';
+import '../api/server_clock.dart';
 import '../api/token_store.dart';
 import '../api/api_exception.dart';
 import '../api/pair_code.dart';
 import '../api/scanner_models.dart';
 import '../domain/models.dart';
+import '../offline/decider.dart' show kOfflineDecisionTimeout;
+import '../offline/engine.dart';
 import 'repositories.dart';
+
+export '../api/server_clock.dart';
 
 class ApiDeviceRepository implements DeviceRepository {
   ApiDeviceRepository(this._client,
-      {required this.platform, this.deviceLabel = '', this.linkHost}) {
+      {required this.platform,
+      this.deviceLabel = '',
+      this.linkHost,
+      OfflineEngine? offline,
+      this.unpairUploadTimeout = const Duration(seconds: 10)})
+      : _offline = offline {
     _current = _fromState();
     _sub = _client.revoked.listen((e) {
       // Another organization than the one in use: it just disappears from
@@ -34,6 +44,10 @@ class ApiDeviceRepository implements DeviceRepository {
   }
 
   final ApiClient _client;
+  final OfflineEngine? _offline;
+
+  /// How long "Disconnect" waits for the queue to go up.
+  final Duration unpairUploadTimeout;
 
   /// `ios`, `android` or `other`.
   final String platform;
@@ -101,7 +115,43 @@ class ApiDeviceRepository implements DeviceRepository {
   }
 
   @override
-  Future<DeviceInfo?> pair(String linkOrCode, {String? controllerName}) async {
+  Future<DeviceInfo?> pair(String linkOrCode, {String? controllerName}) =>
+      pairConfirming(linkOrCode, controllerName: controllerName);
+
+  /// The organization a pairing answer names, or null.
+  static String? _orgOf(Map<String, dynamic> res) {
+    final me = res['me'];
+    final org = me is Map ? me['organization'] : null;
+    final id = org is Map ? org['id'] : null;
+    return id is String && id.isNotEmpty ? id : null;
+  }
+
+  /// Before a new device of an organization the phone already holds replaces
+  /// the old one (which erases the old one's local data): the old device's
+  /// queue goes up with its own tokens, bounded by [unpairUploadTimeout].
+  /// What is still not sent is lost only when [confirmUnsent] says so; without
+  /// it, or on "no", the old device and its scans stay and
+  /// [PairFailure.unsentKept] is thrown.
+  Future<void> _uploadBeforeReplacing(
+      String org, Future<bool> Function(int unsent)? confirmUnsent) async {
+    final e = _offline;
+    if (e == null || !_client.state.orgs.containsKey(org)) return;
+    try {
+      await e.uploadOrg(org).timeout(unpairUploadTimeout);
+    } on TimeoutException {
+      // what is left is counted below
+    }
+    if (!_client.state.orgs.containsKey(org)) return; // revoked meanwhile
+    final left = await e.unsynced(org);
+    if (left == 0) return;
+    final go = confirmUnsent == null ? false : await confirmUnsent(left);
+    if (!go) throw const PairException(PairFailure.unsentKept);
+  }
+
+  /// [pair], with the question asked when a re-pairing would lose scans.
+  Future<DeviceInfo?> pairConfirming(String linkOrCode,
+      {String? controllerName,
+      Future<bool> Function(int unsent)? confirmUnsent}) async {
     // Checked here, so a wrong length, a foreign host or scheme never
     // reaches the server.
     final code = parsePairInput(linkOrCode, host: linkHost);
@@ -114,6 +164,8 @@ class ApiDeviceRepository implements DeviceRepository {
         'device_label': deviceLabel,
         if (name.isNotEmpty) 'controller_name': name,
       });
+      final org = _orgOf(res);
+      if (org != null) await _uploadBeforeReplacing(org, confirmUnsent);
       await _client.addDevice(res);
       _closedSeen.clear();
     } on ApiException catch (e) {
@@ -133,6 +185,22 @@ class ApiDeviceRepository implements DeviceRepository {
       throw const PairException(PairFailure.network);
     }
     return _current = _fromState();
+  }
+
+  @override
+  Future<int> uploadBeforeUnpair() async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (org == null || e == null) return 0;
+    try {
+      await e.uploadOrg(org).timeout(unpairUploadTimeout);
+    } on TimeoutException {
+      // what is left is counted below and the person decides
+    }
+    // A revocation during the upload erased the organization already: there
+    // is nothing to keep, and the server would refuse the scans anyway.
+    if (!_client.state.orgs.containsKey(org)) return 0;
+    return e.unsynced(org);
   }
 
   @override
@@ -391,26 +459,6 @@ class _CachedList {
       };
 }
 
-/// The difference between the server's clock and the phone's, kept from the
-/// latest answers (sessions list, scans). Until one answer was seen the phone
-/// reports `clock_synced: false`.
-class ServerClock {
-  Duration _offset = Duration.zero;
-  bool _synced = false;
-
-  bool get synced => _synced;
-  Duration get offset => _offset;
-
-  /// [serverTime] came with an answer the phone received at [receivedAt].
-  void observe(DateTime serverTime, {required DateTime receivedAt}) {
-    _offset = serverTime.difference(receivedAt);
-    _synced = true;
-  }
-
-  /// The server's time for the phone's time [phone].
-  DateTime estimate(DateTime phone) => phone.add(_offset);
-}
-
 /// A v4 UUID from [random] (`Random.secure()` in the app).
 String newUuidV4(Random random) {
   final b = List<int>.generate(16, (_) => random.nextInt(256));
@@ -431,11 +479,15 @@ class _PendingScan {
 }
 
 class _LastEntry {
-  _LastEntry(this.sessionId, this.scanId, this.label, this.at);
+  _LastEntry(this.sessionId, this.scanId, this.label, this.at, {this.ticketId});
   final String sessionId;
   final String scanId;
   final String label;
   final DateTime at;
+
+  /// The ticket this entry marked, to take the mark out of the offline copy
+  /// when the entry is undone.
+  final String? ticketId;
 }
 
 class _CountersAt {
@@ -446,10 +498,12 @@ class _CountersAt {
   final int tick;
 }
 
-/// Scans on the real API (spec 69, appendix B). One request per scan; there
-/// is no offline copy and no queue yet: a scan that got no answer is reported
-/// as "not confirmed" and the person scans again.
-class ApiScanRepository implements ScanRepository {
+/// Scans on the real API (spec 69, appendices B and G). One request per scan.
+/// With an [OfflineEngine] a scan the server does not answer within
+/// [decisionTimeout] (or at all) is decided by the phone from its copy of the
+/// session and queued with the same `scan_id`; without one, such a scan is
+/// reported as "not confirmed" and the person scans again.
+class ApiScanRepository implements ScanRepository, ScanNoticeSource {
   ApiScanRepository(
     this._client, {
     ServerClock? clock,
@@ -457,10 +511,18 @@ class ApiScanRepository implements ScanRepository {
     Random? random,
     this.onPassClosed,
     this.retryWindow = const Duration(minutes: 10),
+    OfflineEngine? offline,
+    this.decisionTimeout = kOfflineDecisionTimeout,
   })  : clock = clock ?? ServerClock(),
         _now = now ?? DateTime.now,
-        _random = random ?? Random.secure() {
+        _random = random ?? Random.secure(),
+        _offline = offline {
     _removeListener = _client.addErasedListener((_) => _forget());
+    final e = _offline;
+    if (e != null) {
+      e.onLink = (ok) => ok ? _ok() : _failed();
+      e.onCounters = (c) => _counters[c.sessionId] = _CountersAt(c, ++_tick);
+    }
   }
 
   static const scansPath = '/v1/scanner-app/scans';
@@ -469,6 +531,10 @@ class ApiScanRepository implements ScanRepository {
   final ServerClock clock;
   final DateTime Function() _now;
   final Random _random;
+  final OfflineEngine? _offline;
+
+  /// How long the server has to answer before the phone decides by its copy.
+  final Duration decisionTimeout;
 
   /// A route answered 403 `scanner_app.pass_closed` for the organization the
   /// request was sent for (re-reads `me`).
@@ -495,6 +561,17 @@ class ApiScanRepository implements ScanRepository {
 
   void dispose() => _removeListener();
 
+  @override
+  Stream<SyncNotice> get notices => _offline?.notices ?? const Stream.empty();
+
+  @override
+  Future<List<SyncNotice>> noticeLog() async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (org == null || e == null) return const [];
+    return e.log(org);
+  }
+
   void _forget() {
     _gen++;
     _pending.clear();
@@ -504,8 +581,13 @@ class ApiScanRepository implements ScanRepository {
   }
 
   void _ok() {
+    final wasOffline = !_online;
     _online = true;
     _offlineSince = null;
+    // A request got through after a failure: the queue and the changes go at
+    // once, not at the next tick.
+    final org = _client.state.selected;
+    if (wasOffline && org != null) unawaited(_offline?.syncOrg(org));
   }
 
   void _failed() {
@@ -520,6 +602,8 @@ class ApiScanRepository implements ScanRepository {
     } catch (_) {
       // telling the app is best effort
     }
+    // The queue goes up first, then the copies go (V.1).
+    if (org != null) unawaited(_offline?.closeOrg(org));
   }
 
   void _purge() {
@@ -527,13 +611,10 @@ class ApiScanRepository implements ScanRepository {
     _pending.removeWhere((_, p) => now.difference(p.createdAt) >= retryWindow);
   }
 
-  /// Sends one record. [key] names what is being asked, so the same question
-  /// asked again after a failure keeps its `scan_id`.
-  Future<ScanAnswer> _post(String key, Map<String, dynamic> fields) async {
+  /// The pending record of [key]; a question asked again after a failure
+  /// keeps its `scan_id`.
+  _PendingScan _pendingFor(String key, Map<String, dynamic> fields) {
     _purge();
-    // The organization this request belongs to, fixed before it is sent.
-    final org = _client.state.selected;
-    final gen = _gen;
     var p = _pending[key];
     if (p == null) {
       final id = newUuidV4(_random);
@@ -546,6 +627,15 @@ class ApiScanRepository implements ScanRepository {
       });
       _pending[key] = p;
     }
+    return p;
+  }
+
+  void _settle(String key, _PendingScan p) {
+    if (identical(_pending[key], p)) _pending.remove(key);
+  }
+
+  Future<ScanAnswer> _send(String key, _PendingScan p, String? org) async {
+    final gen = _gen;
     final Map<String, dynamic> body;
     try {
       body = await _client.authed('POST', scansPath, orgId: org, body: {
@@ -556,7 +646,7 @@ class ApiScanRepository implements ScanRepository {
       throw const ScanNotConfirmedException();
     } on ApiException catch (e) {
       if (e.status == 403 && e.code == kPassClosed) {
-        _pending.remove(key);
+        _settle(key, p);
         await _closed(org);
         throw const PassClosedException();
       }
@@ -565,7 +655,7 @@ class ApiScanRepository implements ScanRepository {
         throw const ScanNotConfirmedException();
       }
       if (e.status == 429) throw const ScanNotConfirmedException();
-      _pending.remove(key);
+      _settle(key, p);
       rethrow;
     } on BadResponseException {
       throw const ScanNotConfirmedException();
@@ -582,7 +672,7 @@ class ApiScanRepository implements ScanRepository {
     } on FormatException {
       throw const ScanNotConfirmedException();
     }
-    _pending.remove(key);
+    _settle(key, p);
     final c = a.counters;
     if (c != null) _counters[c.sessionId] = _CountersAt(c, ++_tick);
     if (a.reason == 'pass_closed') {
@@ -592,23 +682,121 @@ class ApiScanRepository implements ScanRepository {
     return a;
   }
 
+  /// Asks the server, and when it does not answer within [decisionTimeout]
+  /// (or cannot be reached) hands the record to [offline] and answers null:
+  /// the phone decided. The question stays in flight after the timeout; its
+  /// late answer is compared with the phone's decision.
+  Future<ScanAnswer?> _ask(
+    String key,
+    Map<String, dynamic> fields, {
+    required Future<void> Function(String org, Map<String, dynamic> record)
+        offline,
+  }) async {
+    final org = _client.state.selected;
+    final gen = _gen;
+    final p = _pendingFor(key, fields);
+    final sent = _send(key, p, org);
+    final eng = _offline;
+    if (eng == null || org == null) return sent;
+    try {
+      return await sent.timeout(decisionTimeout);
+    } on TimeoutException {
+      unawaited(sent.then((a) {
+        if (gen == _gen) eng.resolve(org, a);
+      }, onError: (Object _) {}));
+    } on ScanNotConfirmedException {
+      // no connection, 5xx, 429 or a broken body: the phone decides
+    }
+    if (gen != _gen) throw const ScanNotConfirmedException();
+    _settle(key, p); // settled by the phone: a new scan is a new scan_id
+    await offline(org, p.record);
+    return null;
+  }
+
+  /// This phone let the ticket of [code] in by a record still in its queue:
+  /// the queue goes up first (within [decisionTimeout]). True when that
+  /// record is still not on the server, and the phone must decide itself —
+  /// a question now could let the same ticket in a second time.
+  Future<bool> _mustDecideLocally(
+      String org, String sessionId, String code) async {
+    final e = _offline;
+    if (e == null) return false;
+    try {
+      if (!await e.hasUnsentOwnEntry(org, sessionId, code)) return false;
+      try {
+        await e.uploadOrg(org).timeout(decisionTimeout);
+      } on TimeoutException {
+        // still going up in the background
+      }
+      return await e.hasUnsentOwnEntry(org, sessionId, code);
+    } catch (_) {
+      return true; // when in doubt, never ask a question that admits
+    }
+  }
+
   @override
   Future<ScanResult> submit(String sessionId, String code,
       {bool checkOnly = false}) async {
     final kind = checkOnly ? 'check' : 'entry';
-    final a = await _post('$kind|$sessionId|$code', {
+    final key = '$kind|$sessionId|$code';
+    final fields = {
       'kind': kind,
       'session_ids': [sessionId],
       'code': code,
-    });
+    };
+    ScanResult? byPhone;
+    final org0 = _client.state.selected;
+    final ScanAnswer? a;
+    if (org0 != null && await _mustDecideLocally(org0, sessionId, code)) {
+      final p = _pendingFor(key, fields);
+      _settle(key, p);
+      byPhone = await _offline!
+          .decide(org0, sessionId, p.record, code, checkOnly: checkOnly);
+      a = null;
+    } else {
+      a = await _ask(key, fields, offline: (org, record) async {
+        byPhone = await _offline!
+            .decide(org, sessionId, record, code, checkOnly: checkOnly);
+      });
+    }
     final sk = '$sessionId|$code';
+    if (a == null) {
+      final r = byPhone!;
+      _scanIds.remove(sk);
+      _scanIds[sk] = r.scanId!;
+      if (!checkOnly && r.verdict == ScanVerdict.admitted) {
+        _last = _LastEntry(sessionId, r.scanId!, r.ticketNumber ?? code, _now(),
+            ticketId: r.guest?.ticketId);
+        _bumpEntered(sessionId, 1);
+      }
+      return r;
+    }
     _scanIds.remove(sk);
     _scanIds[sk] = a.scanId;
     if (_scanIds.length > 100) _scanIds.remove(_scanIds.keys.first);
+    final ticketId = a.ticket?['ticket_id'];
     if (!checkOnly && a.admitted) {
-      _last = _LastEntry(sessionId, a.scanId, a.ticketNumber ?? code, _now());
+      _last = _LastEntry(sessionId, a.scanId, a.ticketNumber ?? code, _now(),
+          ticketId: ticketId is String ? ticketId : null);
+      final org = _client.state.selected;
+      final e = _offline;
+      if (a.marked && ticketId is String && org != null && e != null) {
+        // in the overlay before the green is shown: offline, the same ticket
+        // is refused at once
+        await e.markLocal(org, sessionId, ticketId, true, scanId: a.scanId);
+      }
     }
     return a.toResult(code: code);
+  }
+
+  /// The entered count the screen holds moves with the phone's own entries.
+  void _bumpEntered(String sessionId, int by) {
+    final have = _counters[sessionId];
+    if (have == null) return;
+    final c = have.counters;
+    _counters[sessionId] = _CountersAt(
+        ScanCounters(sessionId, c.total, (c.entered + by).clamp(0, c.total)),
+        ++_tick);
   }
 
   @override
@@ -619,14 +807,34 @@ class ApiScanRepository implements ScanRepository {
       throw StateError('no scan of this code to decide on');
     }
     final decision = admit ? 'admit' : 'deny';
-    final a = await _post('override|$sessionId|$target|$decision', {
+    final key = 'override|$sessionId|$target|$decision';
+    final fields = {
       'kind': 'override',
       'session_ids': [sessionId],
       'target_scan_id': target,
       'decision': decision,
-    });
+    };
+    final verdict = admit ? 'admitted' : 'refused';
+    final org = _client.state.selected;
+    final e = _offline;
+    // The scan this decision is about still waits in the queue: the server
+    // does not know it yet, so the decision goes up behind it.
+    if (e != null && org != null && e.findQueued(org, target) != null) {
+      final p = _pendingFor(key, fields);
+      _settle(key, p);
+      await e.enqueue(org, sessionId, p.record, verdict: verdict);
+      return;
+    }
+    final a = await _ask(key, fields,
+        offline: (org, record) =>
+            e!.enqueue(org, sessionId, record, verdict: verdict));
+    if (a == null) return;
     if (!a.admitted && a.reason == 'override_not_allowed') {
       throw const OverrideNotAllowedException();
+    }
+    final tid = a.ticket?['ticket_id'];
+    if (admit && a.marked && tid is String && org != null && e != null) {
+      await e.markLocal(org, sessionId, tid, true, scanId: a.scanId);
     }
   }
 
@@ -646,13 +854,44 @@ class ApiScanRepository implements ScanRepository {
     if (l == null || l.sessionId != sessionId || l.scanId != scanId) {
       throw const UndoRefusedException(UndoRefusal.nothingToUndo);
     }
-    final a = await _post('undo|$sessionId|${l.scanId}', {
+    final key = 'undo|$sessionId|${l.scanId}';
+    final fields = {
       'kind': 'undo',
       'session_ids': [sessionId],
       'target_scan_id': l.scanId,
+    };
+    final org = _client.state.selected;
+    final e = _offline;
+
+    void undone() {
+      if (identical(_last, l)) _last = null;
+      _bumpEntered(sessionId, -1);
+    }
+
+    if (e != null && org != null && e.findQueued(org, l.scanId) != null) {
+      // not uploaded yet: the undo goes up behind the entry
+      final p = _pendingFor(key, fields);
+      _settle(key, p);
+      e.undoQueued(org, l.scanId);
+      await e.enqueue(org, sessionId, p.record, verdict: 'admitted');
+      undone();
+      return;
+    }
+    final a = await _ask(key, fields, offline: (org, record) async {
+      final t = l.ticketId;
+      if (t != null) await e!.markLocal(org, sessionId, t, false);
+      await e!.enqueue(org, sessionId, record, verdict: 'admitted');
     });
+    if (a == null) {
+      undone();
+      return;
+    }
     // Undo success is verdict `admitted` (documented by the server).
     if (a.admitted) {
+      final t = l.ticketId;
+      if (t != null && org != null) {
+        unawaited(_offline?.markLocal(org, sessionId, t, false));
+      }
       if (identical(_last, l)) _last = null;
       return;
     }
@@ -689,14 +928,21 @@ class ApiScanRepository implements ScanRepository {
   @override
   Future<void> refreshCounters(String sessionId) async {
     final org = _client.state.selected;
+    final e = _offline;
+    if (e != null && org != null) {
+      // The copy's changes and the queue ride along with the counters, which
+      // the screen asks for every 30 seconds while it is in front.
+      await e.syncSession(org, sessionId);
+      await e.uploadOrg(org);
+    }
     try {
       await _readSession(sessionId, org);
     } on NetworkException {
       _failed();
-    } on ApiException catch (e) {
-      if (e.isServerError) {
+    } on ApiException catch (ex) {
+      if (ex.isServerError) {
         _failed();
-      } else if (e.status == 403 && e.code == kPassClosed) {
+      } else if (ex.status == 403 && ex.code == kPassClosed) {
         await _closed(org);
       }
     } catch (_) {
@@ -706,9 +952,11 @@ class ApiScanRepository implements ScanRepository {
 
   @override
   Future<ScanStatus> status(String sessionId) async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (e != null && org != null) unawaited(e.attach(org, sessionId));
     var c = _counters[sessionId]?.counters;
     if (c == null) {
-      final org = _client.state.selected;
       try {
         c = await _readSession(sessionId, org);
       } on NetworkException {
@@ -717,27 +965,47 @@ class ApiScanRepository implements ScanRepository {
         // keep what there is
       } on FormatException {
         // keep what there is
-      } on ApiException catch (e) {
-        if (e.isServerError) {
+      } on ApiException catch (ex) {
+        if (ex.isServerError) {
           _failed();
         } else {
-          if (e.status == 403 && e.code == kPassClosed) await _closed(org);
+          if (ex.status == 403 && ex.code == kPassClosed) await _closed(org);
           rethrow;
         }
       }
     }
+    var unsynced = 0;
+    var notAccepted = 0;
+    var syncing = false;
+    if (e != null && org != null) {
+      unsynced = await e.unsynced(org);
+      notAccepted = await e.notAccepted(org);
+      syncing = e.uploading(org) && unsynced > 0;
+      c ??= await e.copyCounters(org, sessionId);
+    }
     return ScanStatus(
       entered: c?.entered ?? 0,
       total: c?.total ?? 0,
-      connection: _online ? LinkState.online : LinkState.offline,
-      unsynced: 0,
+      connection: !_online
+          ? LinkState.offline
+          : syncing
+              ? LinkState.syncing
+              : LinkState.online,
+      unsynced: unsynced,
       offlineSince: _online ? null : _offlineSince,
+      notAccepted: notAccepted,
     );
   }
 
-  /// Nothing is queued yet.
+  /// Uploads the queue now, then asks for the changes of every open session.
   @override
-  Future<void> syncNow() async {}
+  Future<void> syncNow() async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (e == null || org == null) return;
+    await e.syncOrg(org);
+    await e.idle;
+  }
 }
 
 class UnavailableGuestsRepository implements GuestsRepository {
