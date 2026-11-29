@@ -16,6 +16,7 @@ class QueuedScan implements ScanRepository, ScanNoticeSource {
   int unsynced;
   int synced = 0;
   int notAccepted = 0;
+  int setAside = 0;
   ScanResult result = const ScanResult(verdict: ScanVerdict.admitted);
   final notice = StreamController<SyncNotice>.broadcast();
 
@@ -38,7 +39,8 @@ class QueuedScan implements ScanRepository, ScanNoticeSource {
       connection: LinkState.offline,
       unsynced: unsynced,
       offlineSince: fixedNow,
-      notAccepted: notAccepted);
+      notAccepted: notAccepted,
+      setAside: setAside);
   @override
   Future<void> syncNow() async {
     synced++;
@@ -194,5 +196,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This phone refused A-7, but the server let it in.'),
         findsOneWidget);
+  });
+
+  testWidgets('saved scan files that could not be opened are counted',
+      (tester) async {
+    await openScan(tester, QueuedScan(0)..setAside = 1);
+    expect(key('set-aside'), findsOneWidget);
+    expect(
+        find.text('1 saved scan file could not be opened. Its scans were not '
+            'uploaded.'),
+        findsOneWidget);
+  });
+
+  testWidgets('a refused undo is told', (tester) async {
+    final scan = QueuedScan(0);
+    await openScan(tester, scan);
+    scan.notice.add(SyncNotice(
+      scanId: 'u',
+      at: fixedNow,
+      code: 'C',
+      ticketNumber: 'A-9',
+      phoneAdmitted: true,
+      serverAdmitted: true,
+      undoRefused: true,
+    ));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('The server did not accept undoing the entry of A-9: the '
+            'ticket stays entered.'),
+        findsOneWidget);
+  });
+
+  testWidgets('a yellow the server let in later turns green: no admit or '
+      'refuse buttons are left', (tester) async {
+    final scan = QueuedScan(0)
+      ..result = const ScanResult(
+          verdict: ScanVerdict.needsDecision,
+          scanId: 'y1',
+          code: 'NOPE',
+          decidedByPhone: true);
+    await openScan(tester, scan);
+    await tester.tap(key('manual-entry'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('manual-field'), 'NOPE');
+    await tester.tap(key('manual-submit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Let in'), findsOneWidget);
+    scan.notice.add(SyncNotice(
+      scanId: 'y1',
+      at: fixedNow,
+      code: 'NOPE',
+      phoneAdmitted: false,
+      serverAdmitted: true,
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Let in'), findsNothing);
+    expect(find.text('Refuse'), findsNothing);
+    expect(find.text('ENTRY OK'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 }

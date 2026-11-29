@@ -102,7 +102,28 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final repo = ref.read(scanRepositoryProvider);
     if (repo is ScanNoticeSource) {
       _noticeSub = (repo as ScanNoticeSource).notices.listen((n) {
-        if (mounted) setState(() => _notice = n);
+        if (!mounted) return;
+        setState(() {
+          _notice = n;
+          // The server let in the person this phone answered yellow for: the
+          // yellow and its admit / don't-admit buttons give way to the
+          // server's green, so no contradicting choice is offered.
+          final r = _result;
+          if (r != null &&
+              r.scanId == n.scanId &&
+              r.verdict == ScanVerdict.needsDecision &&
+              !n.phoneAdmitted &&
+              n.serverAdmitted &&
+              !n.undoRefused) {
+            _result = ScanResult(
+              verdict: ScanVerdict.admitted,
+              code: r.code,
+              scanId: r.scanId,
+              guest: r.guest,
+              ticketNumber: n.ticketNumber ?? r.ticketNumber,
+            );
+          }
+        });
       });
     }
     _refreshLast();
@@ -793,6 +814,8 @@ class _NoticeStrip extends StatelessWidget {
     final String text;
     if (notice.saveFailed) {
       text = l.scanNotSavedNotice;
+    } else if (notice.undoRefused) {
+      text = l.syncNoticeUndoRefused(ticket);
     } else if (notice.phoneAdmitted && !notice.serverAdmitted) {
       final reason = ScanResultView.reasonFor(
           context,
@@ -1130,6 +1153,25 @@ class _StatusBar extends StatelessWidget {
             ],
           ),
         ),
+        if (status.setAside > 0)
+          Container(
+            key: const ValueKey('set-aside'),
+            color: Tokens.resultYellow,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            margin: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                const Icon(Icons.report_problem, color: Tokens.onResultDark),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(l.setAsideNotice(status.setAside),
+                      style: text.titleMedium?.copyWith(
+                          color: Tokens.onResultDark,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
         if (status.notAccepted > 0)
           Container(
             key: const ValueKey('not-accepted'),

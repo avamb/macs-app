@@ -172,10 +172,12 @@ class SecureTokenStore implements TokenStore {
   final FlutterSecureStorage _storage;
   static const _key = 'scanner_tokens_v1';
 
-  /// `first_unlock`: a renewal that lands while the screen is locked (a
-  /// phone in a pocket at the door) can still be written.
+  /// `first_unlock_this_device`: a renewal that lands while the screen is
+  /// locked (a phone in a pocket at the door) can still be written, and the
+  /// tokens and offline keys never move to another phone with a backup.
   static const defaultStorage = FlutterSecureStorage(
-    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+    iOptions: IOSOptions(
+        accessibility: KeychainAccessibility.first_unlock_this_device),
   );
 
   @override

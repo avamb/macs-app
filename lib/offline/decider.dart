@@ -26,6 +26,7 @@ class OfflineDecision {
     this.ticket,
     this.opensAt,
     this.yellow,
+    this.ownAt,
   });
 
   final ScanVerdict verdict;
@@ -39,6 +40,10 @@ class OfflineDecision {
   final DateTime? opensAt;
   final YellowWhy? yellow;
 
+  /// This phone's own entry the refusal is about, when no ticket is known
+  /// (a yellow code the controller let in).
+  final DateTime? ownAt;
+
   bool get admitted => verdict == ScanVerdict.admitted;
 }
 
@@ -47,13 +52,16 @@ class OfflineDecision {
 /// have gone stale (G.6). [margin] moves the term and the doors-open time
 /// toward the safe side (see [kUnsyncedClockMargin]). [ownEntryAt] is this
 /// phone's own entry of a ticket (the overlay): such a ticket is inside,
-/// whatever the copy says.
+/// whatever the copy says. [ownEntryForCode] finds this phone's own entry by
+/// the read code: such a code is refused `already_used` even when the copy
+/// does not know it, or is missing or too old.
 OfflineDecision decideByCopy(
   SessionCopy? copy,
   String code, {
   required DateTime serverNow,
   Duration margin = Duration.zero,
   DateTime? Function(String ticketId)? ownEntryAt,
+  DateTime? Function(String code)? ownEntryForCode,
 }) {
   // A cancelled date admits nobody, whatever the code is (and whatever the
   // age of the copy: red is the safe side of a stale copy).
@@ -63,15 +71,29 @@ OfflineDecision decideByCopy(
         reason: RefusalReason.cancelled,
         wireReason: 'cancelled');
   }
-  if (copy == null || !serverNow.add(margin).isBefore(copy.validUntil)) {
+  final byCode = ownEntryForCode?.call(code);
+  final usable =
+      copy != null && serverNow.add(margin).isBefore(copy.validUntil);
+  final known = usable ? copy.index.find(code) : null;
+  if (byCode != null && known == null) {
+    // let in by this phone, the copy cannot say more
+    return OfflineDecision(
+        verdict: ScanVerdict.refused,
+        reason: RefusalReason.alreadyUsed,
+        wireReason: 'already_used',
+        ownAt: byCode);
+  }
+  if (copy == null || !usable) {
     return const OfflineDecision(
         verdict: ScanVerdict.needsDecision,
         wireReason: 'copy_expired',
         yellow: YellowWhy.copyExpired);
   }
-  final hit = copy.index.find(code);
+  final hit = known;
   final stored = hit == null ? null : copy.tickets[hit.ticketId];
-  final own = stored == null ? null : ownEntryAt?.call(stored.ticketId);
+  final own = stored == null
+      ? null
+      : (ownEntryAt?.call(stored.ticketId) ?? byCode);
   final ticket = stored == null || own == null
       ? stored
       : stored.copyWith(
@@ -145,7 +167,7 @@ ScanResult resultOf(
     guest: guest,
     code: code,
     enteredAt: d.reason == RefusalReason.alreadyUsed
-        ? (fe?.at ?? t?.enteredAt)
+        ? (fe?.at ?? t?.enteredAt ?? d.ownAt)
         : null,
     enteredGate: d.reason == RefusalReason.alreadyUsed ? fe?.gate : null,
     enteredBy: d.reason == RefusalReason.alreadyUsed ? fe?.controllerName : null,

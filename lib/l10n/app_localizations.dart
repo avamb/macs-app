@@ -1274,6 +1274,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone refused {ticket}, but the server let it in.'**
   String syncNoticeAdmittedByServer(String ticket);
+
+  /// No description provided for @setAsideNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 saved scan file could not be opened. Its scans were not uploaded.} other{{count} saved scan files could not be opened. Their scans were not uploaded.}}'**
+  String setAsideNotice(int count);
+
+  /// No description provided for @syncNoticeUndoRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept undoing the entry of {ticket}: the ticket stays entered.'**
+  String syncNoticeUndoRefused(String ticket);
 }
 
 class _AppLocalizationsDelegate

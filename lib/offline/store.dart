@@ -13,6 +13,7 @@ import 'dart:convert';
 import '../domain/models.dart';
 import 'copy.dart';
 import 'crypto.dart';
+import 'matcher.dart';
 
 /// One scan waiting to be uploaded (V.2). [record] is exactly what is sent;
 /// the rest is the phone's own bookkeeping and never leaves it.
@@ -83,30 +84,51 @@ class QueuedScan {
 /// An entry this phone let in, or that the server let in for this phone's
 /// question. It counts as "inside" for every offline decision until the
 /// server's own data shows it (or, once uploaded, for at least
-/// [SessionState.ownEntryKeep]).
+/// [SessionState.ownEntryKeep]). It is found by its ticket and also by the
+/// read code: a yellow code let in by the controller has no ticket in the
+/// copy, and the same code read again on this phone must not pass twice.
+///
+/// An undo does not take it out: [undoScanId] names the undo that waits for
+/// the server, and the entry goes only when the server accepts that undo.
 class OwnEntry {
-  const OwnEntry(
-      {required this.scanId, required this.ticketId, required this.at});
+  OwnEntry({
+    required this.scanId,
+    required this.ticketId,
+    required this.at,
+    this.code,
+    this.undoScanId,
+  });
 
   factory OwnEntry.fromJson(Map<String, dynamic> j) => OwnEntry(
         scanId: '${j['scan_id']}',
-        ticketId: '${j['ticket_id']}',
+        ticketId: j['ticket_id'] is String ? j['ticket_id'] as String : null,
         at: DateTime.parse('${j['at']}'),
+        code: j['code'] as String?,
+        undoScanId: j['undo_scan_id'] as String?,
       );
 
   final String scanId;
-  final String ticketId;
+
+  /// Null for a code that is not in the copy (until the server names it).
+  String? ticketId;
 
   /// The server's time of the entry, as the phone estimated it.
   final DateTime at;
+
+  /// The read code, when the entry came from a scan of this phone.
+  final String? code;
+
+  /// An undo of this entry that the server has not answered yet.
+  String? undoScanId;
 
   Map<String, dynamic> toJson() => {
         'scan_id': scanId,
         'ticket_id': ticketId,
         'at': at.toUtc().toIso8601String(),
+        if (code != null) 'code': code,
+        if (undoScanId != null) 'undo_scan_id': undoScanId,
       };
 }
-
 /// A record the server refused to take (a 400 for it alone, or a result the
 /// app cannot read). It never goes up again, but it is never dropped either:
 /// it is counted on the scan screen and kept here.
@@ -230,6 +252,9 @@ class SessionState {
   /// Taken out of the store (nothing left to keep): never written again.
   bool dropped = false;
 
+  /// The leftovers that may carry names were deleted after the names' time.
+  bool namesPurged = false;
+
   /// Its files could not be READ (a storage error, not "no file"): nothing
   /// is written over them, the phone decides nothing by it (yellow) and the
   /// read is tried again on the next access. What happens meanwhile is kept
@@ -276,8 +301,43 @@ class SessionState {
     return at;
   }
 
+  /// The earliest own entry made by a read of [code] (any of its EAN-13
+  /// forms), or null.
+  DateTime? ownEntryForCode(String code) {
+    final c = lookupCode(code);
+    if (c == null) return null;
+    final forms = codeCandidates(c).toSet();
+    DateTime? at;
+    for (final o in overlay) {
+      final oc = o.code == null ? null : lookupCode(o.code!);
+      if (oc == null || !codeCandidates(oc).any(forms.contains)) continue;
+      if (at == null || o.at.isBefore(at)) at = o.at;
+    }
+    return at;
+  }
+
+  /// An own entry for [code] (by its ticket or by the code itself) whose
+  /// record has not reached the server yet.
+  bool hasUnsentOwn(String code) {
+    final hit = copy?.index.find(code);
+    final c = lookupCode(code);
+    final forms = c == null ? const <String>{} : codeCandidates(c).toSet();
+    return overlay.any((o) {
+      if (!isQueued(o.scanId)) return false;
+      if (hit != null && o.ticketId == hit.ticketId) return true;
+      final oc = o.code == null ? null : lookupCode(o.code!);
+      return oc != null && codeCandidates(oc).any(forms.contains);
+    });
+  }
+
+  /// Adds [e]; an entry already held for its `scan_id` only learns the
+  /// ticket it lacked.
   void addOwn(OwnEntry e) {
-    if (overlay.any((o) => o.scanId == e.scanId)) return;
+    for (final o in overlay) {
+      if (o.scanId != e.scanId) continue;
+      o.ticketId ??= e.ticketId;
+      return;
+    }
     overlay.add(e);
   }
 
@@ -324,6 +384,11 @@ class _KeyAt {
   const _KeyAt(this.gen, this.key);
   final int gen;
   final List<int> key;
+}
+
+/// Sealed files of the organization exist, but the keystore has no key.
+class _NoKeyForFiles implements Exception {
+  const _NoKeyForFiles();
 }
 
 /// Thrown when an erase happened while the key was being read: the key that
@@ -419,9 +484,14 @@ class OfflineStore {
     return key;
   }
 
+  int _asideSeq = 0;
+
+  /// Moves [name] aside under a name of its own (`<name>.<n>.bad`), so a
+  /// second damaged file never replaces the first one set aside.
   Future<void> _keepAside(String name) async {
     try {
-      await files.rename(name, '$name.bad');
+      final n = '${DateTime.now().microsecondsSinceEpoch}${_asideSeq++}';
+      await files.rename(name, '$name.$n.bad');
     } catch (_) {
       // it stays where it is; it is never read as valid anyway
     }
@@ -442,10 +512,12 @@ class OfflineStore {
       final copyBytes = await files.read(copyName);
       final queueBytes = await files.read(queueName);
       if (key == null) {
-        // Files without their key can never open again: kept aside, never
-        // written over by a new key.
-        if (copyBytes != null) await _keepAside(copyName);
-        if (queueBytes != null) await _keepAside(queueName);
+        // Sealed files but no key: the keystore may answer "nothing" for a
+        // while (locked, restored) — never a reason to set the files aside or
+        // to make a new key over them. Nothing of it is known: yellow.
+        if (copyBytes != null || queueBytes != null) {
+          throw const _NoKeyForFiles();
+        }
       } else {
         if (copyBytes != null) {
           try {
@@ -515,6 +587,51 @@ class OfflineStore {
     return state;
   }
 
+  /// Whether any sealed copy or queue file of [org] is on disk.
+  Future<bool> hasSealedFiles(String org) async {
+    final prefix = offlineFilePrefix(org);
+    for (final name in await files.list()) {
+      if (name.startsWith(prefix) &&
+          (name.endsWith('.sealed') || name.endsWith('.queue'))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Queue files of [org] that could not be opened and were set aside: the
+  /// scans in them are lost to this phone, and the person is told how many.
+  Future<int> setAsideQueues(String org) async {
+    final prefix = offlineFilePrefix(org);
+    var n = 0;
+    try {
+      for (final name in await files.list()) {
+        if (name.startsWith(prefix) &&
+            name.contains('.queue.') &&
+            name.endsWith('.bad')) {
+          n++;
+        }
+      }
+    } catch (_) {}
+    return n;
+  }
+
+  /// Leftovers of a session's copy that may still carry names: a half
+  /// written `.tmp` and copies set aside as `.bad`. The set-aside queue
+  /// files stay (no names in them; they are counted).
+  Future<void> purgeCopyLeftovers(String org, String session) =>
+      _locked(_id(org, session), () async {
+    final copyName = offlineFileName(org, session);
+    try {
+      for (final name in await files.list()) {
+        if (name == '$copyName.tmp' ||
+            (name.startsWith('$copyName.') && name.endsWith('.bad'))) {
+          await files.delete(name);
+        }
+      }
+    } catch (_) {}
+  });
+
   /// Loads every session file of [org] (once), so the queue of sessions that
   /// are not open now can be uploaded too.
   Future<List<SessionState>> allOf(String org) async {
@@ -577,6 +694,10 @@ class OfflineStore {
     // A key that cannot be READ is an error, never a reason for a new key.
     var key = await _readKey(org);
     if (key == null) {
+      // A sealed file of this organization means a key existed: a new key
+      // would make every one of them unreadable for ever.
+      if (await hasSealedFiles(org)) throw const _NoKeyForFiles();
+      if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
       key = _sealer.newKey();
       await keys.write(org, key);
       if ((_erasures[org] ?? 0) != gen) {

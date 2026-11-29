@@ -54,7 +54,8 @@ String get _deviceLabel => kIsWeb
         _ => '',
       };
 
-final deviceRepositoryProvider = Provider<DeviceRepository>((ref) {
+final Provider<DeviceRepository> deviceRepositoryProvider =
+    Provider<DeviceRepository>((ref) {
   if (_demo(ref)) {
     return MemoryDeviceRepository(ref.watch(memoryStoreProvider));
   }
@@ -100,7 +101,8 @@ final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) {
 /// app's support directory, the key in the secure storage. Not in the demo
 /// build (memory repositories) and not in the browser (no files there);
 /// tests override it.
-final offlineEngineProvider = Provider<OfflineEngine?>((ref) {
+final Provider<OfflineEngine?> offlineEngineProvider =
+    Provider<OfflineEngine?>((ref) {
   if (_demo(ref) || kIsWeb) return null;
   final engine = OfflineEngine(
     client: ref.watch(apiClientProvider),
@@ -110,6 +112,10 @@ final offlineEngineProvider = Provider<OfflineEngine?>((ref) {
     clock: ref.watch(serverClockProvider),
     onPassClosed: (org) => _passClosed(ref, org),
   );
+  engine.onWiped = (org) {
+    final d = ref.read(deviceRepositoryProvider);
+    if (d is ApiDeviceRepository) d.orgWiped(org);
+  };
   ref.onDispose(engine.dispose);
   return engine;
 });

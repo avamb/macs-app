@@ -297,6 +297,7 @@ class ScanStatus {
     required this.unsynced,
     this.offlineSince,
     this.notAccepted = 0,
+    this.setAside = 0,
   });
 
   final int entered;
@@ -306,6 +307,10 @@ class ScanStatus {
 
   /// Scans the server refused to take (kept on the phone, never sent again).
   final int notAccepted;
+
+  /// Saved queue files that could not be opened and were put aside: the
+  /// scans in them could not be uploaded.
+  final int setAside;
 
   /// Since when the phone has had no connection (null while online).
   final DateTime? offlineSince;
@@ -325,6 +330,7 @@ class SyncNotice {
     this.serverReason,
     this.conflict = false,
     this.saveFailed = false,
+    this.undoRefused = false,
   });
 
   factory SyncNotice.fromJson(Map<String, dynamic> j) => SyncNotice(
@@ -337,6 +343,7 @@ class SyncNotice {
         serverReason: j['server_reason'] as String?,
         conflict: j['conflict'] == true,
         saveFailed: j['save_failed'] == true,
+        undoRefused: j['undo_refused'] == true,
       );
 
   final String scanId;
@@ -358,6 +365,10 @@ class SyncNotice {
   /// storage (it is shown and kept in memory, not on disk). Never logged.
   final bool saveFailed;
 
+  /// The server refused an undo of this phone (too late, not this phone's):
+  /// the ticket stays entered.
+  final bool undoRefused;
+
   Map<String, dynamic> toJson() => {
         'scan_id': scanId,
         'at': at.toUtc().toIso8601String(),
@@ -368,6 +379,7 @@ class SyncNotice {
         'server_reason': serverReason,
         'conflict': conflict,
         'save_failed': saveFailed,
+        'undo_refused': undoRefused,
       };
 }
 

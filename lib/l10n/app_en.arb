@@ -401,5 +401,9 @@
   "notAcceptedNotice": "{count, plural, one{1 scan was not accepted by the server. It is kept on this phone.} other{{count} scans were not accepted by the server. They are kept on this phone.}}",
   "@notAcceptedNotice": {"placeholders": {"count": {"type": "int"}}},
   "syncNoticeAdmittedByServer": "This phone refused {ticket}, but the server let it in.",
-  "@syncNoticeAdmittedByServer": {"placeholders": {"ticket": {"type": "String"}}}
+  "@syncNoticeAdmittedByServer": {"placeholders": {"ticket": {"type": "String"}}},
+  "setAsideNotice": "{count, plural, one{1 saved scan file could not be opened. Its scans were not uploaded.} other{{count} saved scan files could not be opened. Their scans were not uploaded.}}",
+  "@setAsideNotice": {"placeholders": {"count": {"type": "int"}}},
+  "syncNoticeUndoRefused": "The server did not accept undoing the entry of {ticket}: the ticket stays entered.",
+  "@syncNoticeUndoRefused": {"placeholders": {"ticket": {"type": "String"}}}
 }

@@ -57,7 +57,16 @@ class OfflineEngine {
       s.namesTimer?.cancel();
       s.namesTimer = null;
     };
-    store.onLoaded = (s) => scheduleMicrotask(() => _housekeep(s));
+    // Names and old copies are judged by the server's time: only once the
+    // kept clock offset was read.
+    store.onLoaded = (s) => unawaited(_afterClock(() => _housekeep(s)));
+  }
+
+  Future<void> _afterClock(void Function() f) async {
+    try {
+      await clock.restored;
+    } catch (_) {}
+    f();
   }
 
   final ApiClient client;
@@ -81,6 +90,10 @@ class OfflineEngine {
 
   /// A request succeeded (true) or got no answer (false).
   void Function(bool ok)? onLink;
+
+  /// The tokens of an organization were wiped after its closed pass had
+  /// nothing left to upload (V.1): the device screens follow.
+  void Function(String org)? onWiped;
 
   /// The counters of a session came with an upload answer.
   void Function(ScanCounters counters)? onCounters;
@@ -135,6 +148,10 @@ class OfflineEngine {
   /// file), the names timers are set, and copies whose term passed long ago
   /// are deleted.
   Future<void> start() async {
+    // The cleanup reads the server's time: the kept offset comes first.
+    try {
+      await clock.restored;
+    } catch (_) {}
     for (final org in client.state.orgs.keys.toList()) {
       try {
         for (final s in await store.allOf(org)) {
@@ -167,7 +184,9 @@ class OfflineEngine {
   // ---- erase --------------------------------------------------------------
 
   void _onErased(String org) {
-    _holdUntil.removeWhere((k, _) => k.startsWith('$org|') || k == org);
+    // every hold of the old device, the upload's ('up|<org>') included
+    _holdUntil.removeWhere(
+        (k, _) => k.startsWith('$org|') || k == org || k == 'up|$org');
     _lastSync.removeWhere((k, _) => k.startsWith('$org|'));
     _attached.remove(org);
     final f = store.eraseOrg(org);
@@ -377,6 +396,19 @@ class OfflineEngine {
             store.save(s);
           }
         }
+        // V.1: the tokens go once the queue is empty. With them goes
+        // everything kept for the organization (copies, notices, the
+        // not-accepted list): the erase listener deletes the files and key.
+        if (store.generation(org) != gen || !client.state.orgs.containsKey(org)) {
+          return;
+        }
+        final all = await store.allOf(org);
+        if (all.any((s) => s.queue.isNotEmpty || s.unreadable)) return;
+        if (store.generation(org) != gen) return;
+        await client.forget(org);
+        try {
+          onWiped?.call(org);
+        } catch (_) {}
       });
 
   // ---- names --------------------------------------------------------------
@@ -391,6 +423,11 @@ class OfflineEngine {
       s.namesTimer?.cancel();
       s.namesTimer = null;
       if (c.eraseNames()) store.save(s);
+      if (!s.namesPurged) {
+        // a half-written or set-aside copy may still carry the names
+        s.namesPurged = true;
+        unawaited(store.purgeCopyLeftovers(s.orgId, s.sessionId));
+      }
       return;
     }
     if (s.namesTimer == null && !_closed) {
@@ -418,10 +455,9 @@ class OfflineEngine {
   Future<bool> hasUnsentOwnEntry(
       String org, String sessionId, String code) async {
     final s = await open(org, sessionId);
-    final hit = s.copy?.index.find(code);
-    if (hit == null) return false;
-    return s.overlay
-        .any((o) => o.ticketId == hit.ticketId && s.isQueued(o.scanId));
+    // by its ticket in the copy, or by the read code itself (a yellow code
+    // the controller let in has no ticket here)
+    return s.hasUnsentOwn(code);
   }
 
   /// Adds something to the state of a session and writes the queue file. A
@@ -463,7 +499,10 @@ class OfflineEngine {
     var s = await open(org, sessionId);
     OfflineDecision judge(SessionState st) => decideByCopy(
         st.unreadable ? null : st.copy, code,
-        serverNow: serverNow(), margin: _margin, ownEntryAt: st.ownEntryAt);
+        serverNow: serverNow(),
+        margin: _margin,
+        ownEntryAt: st.ownEntryAt,
+        ownEntryForCode: st.ownEntryForCode);
     var d = judge(s);
     var result = resultOf(d, s.copy, code: code, scanId: scanId);
     if (checkOnly) return result;
@@ -498,7 +537,10 @@ class OfflineEngine {
       st.queue.add(q!);
       if (admits) {
         st.addOwn(OwnEntry(
-            scanId: scanId, ticketId: ticket.ticketId, at: serverNow()));
+            scanId: scanId,
+            ticketId: ticket.ticketId,
+            at: serverNow(),
+            code: code));
       }
     }, (st) {
       st.queue.remove(q);
@@ -526,14 +568,22 @@ class OfflineEngine {
   }
 
   /// Puts another record (an undo, a decision on a yellow) in the queue.
+  /// [admitsCode]: the record lets the person with this read code in (an
+  /// "admit" on a yellow) — an own entry by that code, so the same code is
+  /// refused on this phone afterwards. [undoes]: the record is an undo of
+  /// this entry's `scan_id` — the entry stays (red) until the server
+  /// accepts the undo.
   Future<void> enqueue(
     String org,
     String sessionId,
     Map<String, dynamic> record, {
     required String verdict,
     String? reason,
+    String? admitsCode,
+    String? undoes,
   }) async {
     QueuedScan? q;
+    final scanId = '${record['scan_id']}';
     final saved = await _addDurably(org, sessionId, (s) {
       q = QueuedScan(
         seq: s.nextSeq++,
@@ -543,9 +593,25 @@ class OfflineEngine {
         },
         sessionId: sessionId,
         phoneAdmitted: false,
+        code: admitsCode ?? '',
       );
       s.queue.add(q!);
-    }, (s) => s.queue.remove(q));
+      if (admitsCode != null) {
+        s.addOwn(OwnEntry(
+            scanId: scanId, ticketId: null, at: serverNow(), code: admitsCode));
+      }
+      if (undoes != null) {
+        for (final o in s.overlay) {
+          if (o.scanId == undoes) o.undoScanId = scanId;
+        }
+      }
+    }, (s) {
+      s.queue.remove(q);
+      s.overlay.removeWhere((o) => o.scanId == scanId);
+      for (final o in s.overlay) {
+        if (o.undoScanId == scanId) o.undoScanId = null;
+      }
+    });
     if (!saved && q != null) _saveFailed(q!);
   }
 
@@ -559,42 +625,72 @@ class OfflineEngine {
     return null;
   }
 
-  /// An entry is undone while it still waits in the queue: it leaves the
-  /// overlay now (the undo record itself is queued behind it).
+  /// An entry is undone while it still waits in the queue. The undo record
+  /// goes behind it ([enqueue] with `undoes`); the entry itself keeps
+  /// counting until the server accepts the undo (a pass's undo can come too
+  /// late, and then the person is still inside).
   void undoQueued(String org, String scanId) {
     for (final s in store.loaded(org)) {
       for (final q in s.queue) {
         if (q.scanId != scanId) continue;
         q.undone = true;
-        s.overlay.removeWhere((o) => o.scanId == scanId);
         store.save(s);
         return;
       }
     }
   }
 
-  /// A server verdict of an entry that went through the network: an entry
-  /// joins the overlay (so the phone refuses the ticket offline at once); an
-  /// undo takes the ticket's own entries out, and its mark out of the copy.
+  /// A server verdict of an entry that went through the network: it joins
+  /// the overlay, so the phone refuses the ticket offline at once.
   Future<void> markLocal(
       String org, String sessionId, String ticketId, bool entered,
-      {String? scanId}) async {
+      {String? scanId, String? code}) async {
     try {
       if (entered) {
         await _addDurably(org, sessionId, (s) {
           s.addOwn(OwnEntry(
-              scanId: scanId ?? 'server:$ticketId:${serverNow().toIso8601String()}',
+              scanId: scanId ??
+                  'server:$ticketId:${serverNow().toIso8601String()}',
               ticketId: ticketId,
-              at: serverNow()));
+              at: serverNow(),
+              code: code));
         }, (s) {});
         return;
       }
-      final s = await open(org, sessionId);
-      s.overlay.removeWhere((o) => o.ticketId == ticketId);
-      s.copy?.unmarkEntered(ticketId);
-      store.save(s);
+      await undoAccepted(org, sessionId, ticketId: ticketId);
     } catch (_) {
       // best effort: the copy's own data still decides
+    }
+  }
+
+  /// The server ACCEPTED the undo of the entry [targetScanId] (or of the
+  /// own entries of [ticketId]): they leave the overlay, and the copy's
+  /// entry is taken back only when it is this phone's own one (its time is
+  /// that of the entry) — never another device's.
+  Future<void> undoAccepted(String org, String sessionId,
+      {String? targetScanId, String? ticketId}) async {
+    final s = await open(org, sessionId);
+    _takeBack(s, targetScanId: targetScanId, ticketId: ticketId);
+    store.save(s);
+  }
+
+  void _takeBack(SessionState s, {String? targetScanId, String? ticketId}) {
+    final gone = s.overlay
+        .where((o) =>
+            (targetScanId != null && o.scanId == targetScanId) ||
+            (ticketId != null && o.ticketId == ticketId))
+        .toList();
+    s.overlay.removeWhere(gone.contains);
+    final c = s.copy;
+    if (c == null) return;
+    for (final o in gone) {
+      final id = o.ticketId;
+      final t = id == null ? null : c.tickets[id];
+      final first = t?.enteredAt;
+      if (first != null &&
+          (first.difference(o.at)).abs() <= kOwnEntryTolerance) {
+        c.unmarkEntered(id!);
+      }
     }
   }
 
@@ -609,6 +705,23 @@ class OfflineEngine {
       n += s.queue.length;
     }
     return n;
+  }
+
+  /// Saved queue files of [org] that could not be opened and were put aside.
+  Future<int> setAsideQueues(String org) async {
+    final erasing = _erasing[org];
+    if (erasing != null) await erasing;
+    return store.setAsideQueues(org);
+  }
+
+  /// Everything kept on this phone for [org], which the phone does not hold
+  /// (any more): files and key of no device.
+  ///
+  /// The erase is registered at once (every later [open] of [org] waits for
+  /// it); it runs in the background.
+  void discardLocal(String org) {
+    if (client.state.orgs.containsKey(org)) return;
+    _onErased(org);
   }
 
   /// Records the server did not accept, over all sessions of [org].
@@ -653,11 +766,42 @@ class OfflineEngine {
           (q.ticketNumber == null || q.ticketNumber!.isEmpty
               ? null
               : q.ticketNumber);
+      if (q.kind == 'undo' && !a.admitted) {
+        // The undo was refused (too late, not this phone's...): the person
+        // is still inside, and the controller is told.
+        final target = '${q.record['target_scan_id']}';
+        String? number;
+        String code = q.code;
+        for (final o in s.overlay) {
+          if (o.scanId != target) continue;
+          o.undoScanId = null;
+          code = o.code ?? code;
+          final t = o.ticketId == null ? null : s.copy?.tickets[o.ticketId];
+          number = t == null || t.number.isEmpty ? null : t.number;
+        }
+        _notify(
+            s,
+            SyncNotice(
+              scanId: q.scanId,
+              at: _now(),
+              code: code,
+              phoneAdmitted: true,
+              serverAdmitted: true,
+              ticketNumber: a.ticketNumber ?? number,
+              serverReason: a.reason,
+              undoRefused: true,
+            ));
+      }
       if (q.kind == 'entry') {
         final phoneRefused = q.phoneVerdict == 'refused';
+        // A yellow the server answered later with a pass: the person is in.
+        final yellowLetIn = q.phoneVerdict == 'needs_decision' &&
+            a.admitted &&
+            a.marked;
         final differs = a.conflict ||
             (q.phoneAdmitted && !a.admitted) ||
-            (phoneRefused && a.admitted);
+            (phoneRefused && a.admitted) ||
+            yellowLetIn;
         if (differs) {
           _notify(
               s,
@@ -674,7 +818,9 @@ class OfflineEngine {
         }
       }
       _ownFromAnswer(s, q.kind, a,
-          undoneTarget: q.kind == 'undo' ? '${q.record['target_scan_id']}' : null);
+          code: q.code.isEmpty ? null : q.code,
+          undoneTarget:
+              q.kind == 'undo' ? '${q.record['target_scan_id']}' : null);
       final c = a.counters;
       if (c != null) onCounters?.call(c);
       store.save(s);
@@ -685,17 +831,18 @@ class OfflineEngine {
   /// The server let a ticket in for this phone (a mark that changed the
   /// ticket): it joins the overlay. An admitted undo takes its target out.
   void _ownFromAnswer(SessionState s, String kind, ScanAnswer a,
-      {String? undoneTarget}) {
+      {String? undoneTarget, String? code}) {
     if (kind == 'undo') {
       if (a.admitted && undoneTarget != null) {
-        s.overlay.removeWhere((o) => o.scanId == undoneTarget);
+        _takeBack(s, targetScanId: undoneTarget);
       }
       return;
     }
     if (kind != 'entry' && kind != 'manual' && kind != 'override') return;
     final tid = a.ticket?['ticket_id'];
     if (!a.marked || tid is! String || tid.isEmpty) return;
-    s.addOwn(OwnEntry(scanId: a.scanId, ticketId: tid, at: serverNow()));
+    s.addOwn(OwnEntry(
+        scanId: a.scanId, ticketId: tid, at: serverNow(), code: code));
   }
 
   /// Uploads the queue of [org] in batches of up to [batchSize], oldest
@@ -758,11 +905,6 @@ class OfflineEngine {
         _holdUntil['up|$org'] = _now().add(e.retryAfter ?? defaultRetry);
       } else if (e.isServerError) {
         onLink?.call(false);
-      } else if (e.status == 400 && batch.length == 1) {
-        // This one record is refused, and will be every time: set aside,
-        // counted and shown, never sent again, never dropped.
-        _rejected(batch.single, e.code);
-        return 1;
       } else if (e.status == 400 &&
           e.code == kInvalidBatch &&
           batch.length > 1) {
@@ -774,6 +916,14 @@ class OfflineEngine {
           n += r;
         }
         return n;
+      } else if (e.status == 400 || e.status == 403 || e.status == 404) {
+        // Refused, and it would be every time: sending it again would block
+        // the queue for ever. Set aside, counted and shown, never dropped.
+        if (store.generation(org) != gen) return null;
+        for (final one in batch) {
+          _rejected(one, e.code);
+        }
+        return batch.length;
       }
       return null;
     } on BadResponseException {

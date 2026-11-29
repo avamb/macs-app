@@ -741,4 +741,26 @@ class AppLocalizationsRu extends AppLocalizations {
   String syncNoticeAdmittedByServer(String ticket) {
     return 'Телефон отказал $ticket, а сервер пропустил.';
   }
+
+  @override
+  String setAsideNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count файла сохранённых сканов не открылись. Их сканы не выгружены.',
+      many:
+          '$count файлов сохранённых сканов не открылись. Их сканы не выгружены.',
+      few:
+          '$count файла сохранённых сканов не открылись. Их сканы не выгружены.',
+      one:
+          '$count файл сохранённых сканов не открылся. Его сканы не выгружены.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeUndoRefused(String ticket) {
+    return 'Сервер не принял отмену входа по $ticket: билет остаётся отмеченным.';
+  }
 }

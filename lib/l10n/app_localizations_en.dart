@@ -724,4 +724,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String syncNoticeAdmittedByServer(String ticket) {
     return 'This phone refused $ticket, but the server let it in.';
   }
+
+  @override
+  String setAsideNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count saved scan files could not be opened. Their scans were not uploaded.',
+      one:
+          '1 saved scan file could not be opened. Its scans were not uploaded.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeUndoRefused(String ticket) {
+    return 'The server did not accept undoing the entry of $ticket: the ticket stays entered.';
+  }
 }

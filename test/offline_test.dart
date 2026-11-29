@@ -687,6 +687,12 @@ void main() {
       expect([for (final x in q) x.kind], ['entry', 'undo']);
       expect(q[1].record['target_scan_id'], res.scanId);
       expect(r.copy.tickets['t1']!.inside, isFalse);
+      // the server may still refuse the undo: red until it accepts it
+      expect((await r.repo.submit('s1', 'CODE-t1')).reason,
+          RefusalReason.alreadyUsed);
+      r.server.offline = false;
+      await r.engine.uploadOrg('o1');
+      r.server.offline = true;
       expect((await r.repo.submit('s1', 'CODE-t1')).verdict,
           ScanVerdict.admitted);
       await r.close();

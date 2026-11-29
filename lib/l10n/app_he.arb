@@ -246,5 +246,7 @@
   "repairUnsentBody": "{count, plural, one{סריקה אחת של הארגון הזה לא נשלחה. להתחבר בכל זאת? היא תאבד.} other{{count} סריקות של הארגון הזה לא נשלחו. להתחבר בכל זאת? הן יאבדו.}}",
   "pairErrorUnsentKept": "לא חובר: בטלפון יש סריקות של הארגון הזה שלא נשלחו. התחברו שוב כשיהיה חיבור.",
   "notAcceptedNotice": "{count, plural, one{השרת לא קיבל סריקה אחת. היא שמורה בטלפון.} other{השרת לא קיבל {count} סריקות. הן שמורות בטלפון.}}",
-  "syncNoticeAdmittedByServer": "הטלפון סירב ל-{ticket}, אבל השרת הכניס אותו."
+  "syncNoticeAdmittedByServer": "הטלפון סירב ל-{ticket}, אבל השרת הכניס אותו.",
+  "setAsideNotice": "{count, plural, one{קובץ סריקות שמור אחד לא נפתח. הסריקות שבו לא הועלו.} other{{count} קובצי סריקות שמורים לא נפתחו. הסריקות שבהם לא הועלו.}}",
+  "syncNoticeUndoRefused": "השרת לא קיבל את ביטול הכניסה של {ticket}: הכרטיס נשאר מסומן כנכנס."
 }

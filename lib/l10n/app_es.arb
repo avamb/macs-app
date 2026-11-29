@@ -246,5 +246,7 @@
   "repairUnsentBody": "{count, plural, one{1 escaneo de esta organización no se envió. ¿Conectar de todos modos? Se perderá.} other{{count} escaneos de esta organización no se enviaron. ¿Conectar de todos modos? Se perderán.}}",
   "pairErrorUnsentKept": "No conectado: este teléfono aún tiene escaneos de esta organización sin enviar. Vuelve a conectar cuando haya conexión.",
   "notAcceptedNotice": "{count, plural, one{El servidor no aceptó 1 escaneo. Se guarda en este teléfono.} other{El servidor no aceptó {count} escaneos. Se guardan en este teléfono.}}",
-  "syncNoticeAdmittedByServer": "Este teléfono rechazó {ticket}, pero el servidor lo dejó entrar."
+  "syncNoticeAdmittedByServer": "Este teléfono rechazó {ticket}, pero el servidor lo dejó entrar.",
+  "setAsideNotice": "{count, plural, one{No se pudo abrir 1 archivo de escaneos guardados. Sus escaneos no se subieron.} other{No se pudieron abrir {count} archivos de escaneos guardados. Sus escaneos no se subieron.}}",
+  "syncNoticeUndoRefused": "El servidor no aceptó deshacer la entrada de {ticket}: la entrada sigue marcada."
 }

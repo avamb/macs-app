@@ -730,4 +730,22 @@ class AppLocalizationsEs extends AppLocalizations {
   String syncNoticeAdmittedByServer(String ticket) {
     return 'Este teléfono rechazó $ticket, pero el servidor lo dejó entrar.';
   }
+
+  @override
+  String setAsideNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'No se pudieron abrir $count archivos de escaneos guardados. Sus escaneos no se subieron.',
+      one:
+          'No se pudo abrir 1 archivo de escaneos guardados. Sus escaneos no se subieron.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeUndoRefused(String ticket) {
+    return 'El servidor no aceptó deshacer la entrada de $ticket: la entrada sigue marcada.';
+  }
 }

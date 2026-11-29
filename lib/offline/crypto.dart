@@ -14,6 +14,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -60,6 +62,22 @@ class SecureOfflineKeyStore implements OfflineKeyStore {
   Future<void> delete(String orgId) => _storage.delete(key: keyOf(orgId));
 }
 
+const _backupChannel = MethodChannel('arenasoldout/backup');
+
+/// iOS: marks [path] `isExcludedFromBackup` (the app's own channel in
+/// `AppDelegate.swift`). Elsewhere nothing to do: Android leaves the files
+/// out by its manifest rules.
+Future<void> excludeFromBackup(String path) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+  try {
+    await _backupChannel.invokeMethod<void>('exclude', {'path': path});
+  } on MissingPluginException {
+    // an older build without the channel
+  } on PlatformException {
+    // the mark could not be set; the key still never leaves the device
+  }
+}
+
 /// Named blobs. A write is atomic: either the whole new content is there or
 /// the old one is.
 abstract class OfflineFiles {
@@ -93,15 +111,23 @@ class MemoryOfflineFiles implements OfflineFiles {
 
 /// Files in a directory (the app's support directory by default).
 class DirOfflineFiles implements OfflineFiles {
-  DirOfflineFiles(this._dir);
+  DirOfflineFiles(this._dir, {this.onCreated});
+
+  /// Called once with the directory before it is first used.
+  final Future<void> Function(String path)? onCreated;
+  bool _prepared = false;
 
   /// Under `getApplicationSupportDirectory()`, which is private to the app
-  /// and not part of the user's visible files.
+  /// and not part of the user's visible files. The directory never goes into
+  /// a backup: on iOS it is marked `isExcludedFromBackup` (the app's own
+  /// channel), on Android the manifest turns backups off and the data
+  /// extraction rules leave it out of a device transfer. Its key never
+  /// leaves the device anyway (`..._this_device` keychain accessibility).
   factory DirOfflineFiles.inSupportDirectory() =>
       DirOfflineFiles(() async {
         final base = await getApplicationSupportDirectory();
         return Directory('${base.path}${Platform.pathSeparator}scanner_offline');
-      });
+      }, onCreated: excludeFromBackup);
 
   final Future<Directory> Function() _dir;
   Directory? _resolved;
@@ -109,6 +135,14 @@ class DirOfflineFiles implements OfflineFiles {
   Future<Directory> _d() async {
     final d = _resolved ??= await _dir();
     if (!await d.exists()) await d.create(recursive: true);
+    if (!_prepared) {
+      _prepared = true;
+      try {
+        await onCreated?.call(d.path);
+      } catch (_) {
+        // best effort: the key does not leave the device either way
+      }
+    }
     return d;
   }
 
@@ -152,9 +186,9 @@ class DirOfflineFiles implements OfflineFiles {
   Future<List<String>> list() async {
     final d = await _d();
     return [
+      // `.tmp` leftovers too: an erase must take them with the rest
       await for (final e in d.list())
-        if (e is File && !e.path.endsWith('.tmp'))
-          e.uri.pathSegments.last,
+        if (e is File) e.uri.pathSegments.last,
     ];
   }
 }

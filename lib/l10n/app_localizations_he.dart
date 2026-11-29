@@ -708,4 +708,20 @@ class AppLocalizationsHe extends AppLocalizations {
   String syncNoticeAdmittedByServer(String ticket) {
     return 'הטלפון סירב ל-$ticket, אבל השרת הכניס אותו.';
   }
+
+  @override
+  String setAsideNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count קובצי סריקות שמורים לא נפתחו. הסריקות שבהם לא הועלו.',
+      one: 'קובץ סריקות שמור אחד לא נפתח. הסריקות שבו לא הועלו.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeUndoRefused(String ticket) {
+    return 'השרת לא קיבל את ביטול הכניסה של $ticket: הכרטיס נשאר מסומן כנכנס.';
+  }
 }

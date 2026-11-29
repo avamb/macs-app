@@ -8,6 +8,9 @@
         android:label="MACS ArenaSoldOut "
         tools:replace="android:label"
         android:icon="@mipmap/launcher_icon"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:requestLegacyExternalStorage="true">
 
         <activity

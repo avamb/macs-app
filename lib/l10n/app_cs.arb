@@ -246,5 +246,7 @@
   "repairUnsentBody": "{count, plural, one{{count} skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.} few{{count} skenování této organizace nebyla odeslána. Přesto připojit? Ztratí se.} many{{count} skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.} other{{count} skenování této organizace nebylo odesláno. Přesto připojit? Ztratí se.}}",
   "pairErrorUnsentKept": "Nepřipojeno: v telefonu jsou neodeslaná skenování této organizace. Připojte znovu, až bude spojení.",
   "notAcceptedNotice": "{count, plural, one{Server nepřijal {count} skenování. Je uloženo v telefonu.} few{Server nepřijal {count} skenování. Jsou uložena v telefonu.} many{Server nepřijal {count} skenování. Jsou uložena v telefonu.} other{Server nepřijal {count} skenování. Jsou uložena v telefonu.}}",
-  "syncNoticeAdmittedByServer": "Telefon {ticket} odmítl, ale server ho pustil dovnitř."
+  "syncNoticeAdmittedByServer": "Telefon {ticket} odmítl, ale server ho pustil dovnitř.",
+  "setAsideNotice": "{count, plural, one{{count} soubor uložených skenování nešel otevřít. Jeho skenování nebyla nahrána.} few{{count} soubory uložených skenování nešly otevřít. Jejich skenování nebyla nahrána.} many{{count} souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.} other{{count} souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.}}",
+  "syncNoticeUndoRefused": "Server nepřijal zrušení vstupu {ticket}: vstupenka zůstává označená."
 }

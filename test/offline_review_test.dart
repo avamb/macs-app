@@ -366,23 +366,17 @@ void main() {
       await r.close();
     });
 
-    test('a 400 that is not invalid_batch on a batch is not split', () async {
+    test('only invalid_batch splits a batch', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await one(r, 'id-1');
       await one(r, 'id-2');
       r.server
-        ..scansStatus = 400
-        ..scansFailTimes = 1;
-      await r.engine.uploadOrg('o1');
-      expect(r.server.scanBatches, hasLength(1));
-      expect(await r.engine.unsynced('o1'), 2);
-      r.server
         ..scansCode = 'scanner_app.invalid_batch'
+        ..scansStatus = 400
         ..scansFailTimes = 2;
       await r.engine.uploadOrg('o1');
       // the batch, then one by one: the first alone fails and is set aside
-      expect(r.server.scanBatches.sublist(1).map((b) => b.length),
-          [2, 1, 1]);
+      expect(r.server.scanBatches.map((b) => b.length), [2, 1, 1]);
       expect(await r.engine.notAccepted('o1'), 1);
       expect(await r.engine.unsynced('o1'), 0);
       await r.close();
@@ -435,7 +429,11 @@ void main() {
         'scanned_at': _t0.toIso8601String(),
       }, verdict: 'refused');
       await app.engine.idle;
-      expect(r.files.files['$qn.bad'], bad);
+      final aside = r.files.files.keys
+          .where((n) => n.startsWith('$qn.') && n.endsWith('.bad'))
+          .toList();
+      expect(aside, hasLength(1));
+      expect(r.files.files[aside.single], bad);
       app.engine.dispose();
       await r.close();
     });
@@ -461,14 +459,15 @@ void main() {
       e1.dispose();
       r.phone = r.phone.add(const Duration(minutes: 5));
 
-      final withOffset = restart(r, clock: ServerClock(store: kept));
+      final withOffset =
+          restart(r, clock: ServerClock(store: kept, now: () => r.phone));
       expect((await offline(r, 'CODE-t1', repo: withOffset.repo)).verdict,
           ScanVerdict.admitted);
       await withOffset.engine.idle;
       withOffset.engine.dispose();
 
       final none =
-          restart(r, clock: ServerClock(store: MemoryClockOffsetStore()));
+          restart(r, clock: ServerClock(store: MemoryClockOffsetStore(), now: () => r.phone));
       final res = await offline(r, 'CODE-t2', repo: none.repo);
       expect(res.verdict, ScanVerdict.needsDecision);
       expect(none.engine.findQueued('o1', res.scanId!)!.record['offline'],

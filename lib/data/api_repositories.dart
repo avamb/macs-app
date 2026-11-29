@@ -87,6 +87,14 @@ class ApiDeviceRepository implements DeviceRepository {
     await _refreshOrg(org);
   }
 
+  /// The tokens of [org] were wiped after its closed pass had nothing left
+  /// to upload (V.1): the screens follow the device state.
+  void orgWiped(String org) {
+    _closedSeen.remove(org);
+    _current = _fromState();
+    if (!_changes.isClosed) _changes.add(DeviceChange(_current));
+  }
+
   @override
   DeviceInfo? get current => _current;
 
@@ -166,6 +174,17 @@ class ApiDeviceRepository implements DeviceRepository {
       });
       final org = _orgOf(res);
       if (org != null) await _uploadBeforeReplacing(org, confirmUnsent);
+      // An organization this phone does not hold: whatever is left of it on
+      // disk (a restored backup, an old install) belongs to nobody — its key
+      // is gone — and must not block the new device's files.
+      final eng = _offline;
+      if (org != null &&
+          eng != null &&
+          _client.storageReadable &&
+          !_client.state.orgs.containsKey(org)) {
+        // registered at once: every later open of the organization waits for it
+        eng.discardLocal(org);
+      }
       await _client.addDevice(res);
       _closedSeen.clear();
     } on ApiException catch (e) {
@@ -783,7 +802,8 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
       if (a.marked && ticketId is String && org != null && e != null) {
         // in the overlay before the green is shown: offline, the same ticket
         // is refused at once
-        await e.markLocal(org, sessionId, ticketId, true, scanId: a.scanId);
+        await e.markLocal(org, sessionId, ticketId, true,
+            scanId: a.scanId, code: code);
       }
     }
     return a.toResult(code: code);
@@ -822,19 +842,21 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
     if (e != null && org != null && e.findQueued(org, target) != null) {
       final p = _pendingFor(key, fields);
       _settle(key, p);
-      await e.enqueue(org, sessionId, p.record, verdict: verdict);
+      await e.enqueue(org, sessionId, p.record,
+          verdict: verdict, admitsCode: admit ? code : null);
       return;
     }
     final a = await _ask(key, fields,
-        offline: (org, record) =>
-            e!.enqueue(org, sessionId, record, verdict: verdict));
+        offline: (org, record) => e!.enqueue(org, sessionId, record,
+            verdict: verdict, admitsCode: admit ? code : null));
     if (a == null) return;
     if (!a.admitted && a.reason == 'override_not_allowed') {
       throw const OverrideNotAllowedException();
     }
     final tid = a.ticket?['ticket_id'];
     if (admit && a.marked && tid is String && org != null && e != null) {
-      await e.markLocal(org, sessionId, tid, true, scanId: a.scanId);
+      await e.markLocal(org, sessionId, tid, true,
+          scanId: a.scanId, code: code);
     }
   }
 
@@ -873,14 +895,17 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
       final p = _pendingFor(key, fields);
       _settle(key, p);
       e.undoQueued(org, l.scanId);
-      await e.enqueue(org, sessionId, p.record, verdict: 'admitted');
+      // the entry keeps counting until the server accepts the undo
+      await e.enqueue(org, sessionId, p.record,
+          verdict: 'admitted', undoes: l.scanId);
       undone();
       return;
     }
     final a = await _ask(key, fields, offline: (org, record) async {
-      final t = l.ticketId;
-      if (t != null) await e!.markLocal(org, sessionId, t, false);
-      await e!.enqueue(org, sessionId, record, verdict: 'admitted');
+      // Never taken out of the copy here: the server may still refuse the
+      // undo (too late), and then the person is inside.
+      await e!.enqueue(org, sessionId, record,
+          verdict: 'admitted', undoes: l.scanId);
     });
     if (a == null) {
       undone();
@@ -889,8 +914,9 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
     // Undo success is verdict `admitted` (documented by the server).
     if (a.admitted) {
       final t = l.ticketId;
-      if (t != null && org != null) {
-        unawaited(_offline?.markLocal(org, sessionId, t, false));
+      if (org != null && e != null) {
+        await e.undoAccepted(org, sessionId,
+            targetScanId: l.scanId, ticketId: t);
       }
       if (identical(_last, l)) _last = null;
       return;
@@ -976,10 +1002,12 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
     }
     var unsynced = 0;
     var notAccepted = 0;
+    var setAside = 0;
     var syncing = false;
     if (e != null && org != null) {
       unsynced = await e.unsynced(org);
       notAccepted = await e.notAccepted(org);
+      setAside = await e.setAsideQueues(org);
       syncing = e.uploading(org) && unsynced > 0;
       c ??= await e.copyCounters(org, sessionId);
     }
@@ -994,6 +1022,7 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
       unsynced: unsynced,
       offlineSince: _online ? null : _offlineSince,
       notAccepted: notAccepted,
+      setAside: setAside,
     );
   }
 

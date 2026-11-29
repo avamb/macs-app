@@ -739,4 +739,26 @@ class AppLocalizationsCs extends AppLocalizations {
   String syncNoticeAdmittedByServer(String ticket) {
     return 'Telefon $ticket odmítl, ale server ho pustil dovnitř.';
   }
+
+  @override
+  String setAsideNotice(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.',
+      many:
+          '$count souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.',
+      few:
+          '$count soubory uložených skenování nešly otevřít. Jejich skenování nebyla nahrána.',
+      one:
+          '$count soubor uložených skenování nešel otevřít. Jeho skenování nebyla nahrána.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String syncNoticeUndoRefused(String ticket) {
+    return 'Server nepřijal zrušení vstupu $ticket: vstupenka zůstává označená.';
+  }
 }

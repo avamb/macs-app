@@ -73,7 +73,15 @@ class SecureClockOffsetStore implements ClockOffsetStore {
 }
 
 class ServerClock {
-  ServerClock({this.store, this.saveEvery = const Duration(minutes: 5)}) {
+  ServerClock({
+    this.store,
+    this.saveEvery = const Duration(minutes: 5),
+    this.maxSampleAge = const Duration(hours: 12),
+    this.maxDrift = const Duration(minutes: 2),
+    DateTime Function()? now,
+    Duration Function()? elapsed,
+  })  : _now = now ?? DateTime.now,
+        _elapsed = elapsed ?? Stopwatch().elapsedFn() {
     if (store == null) _restored.complete();
   }
 
@@ -84,13 +92,51 @@ class ServerClock {
   /// long (every scan answer observes the clock).
   final Duration saveEvery;
 
+  /// A kept offset older than this (the longest term of a copy, G.6) is not
+  /// trusted after a restart: the phone judges with the margin instead.
+  final Duration maxSampleAge;
+
+  /// The phone's wall clock may drift this much against the time that really
+  /// passed before the offset stops counting.
+  final Duration maxDrift;
+
+  /// The phone's wall clock and a monotonic count of the time that passed.
+  final DateTime Function() _now;
+  final Duration Function() _elapsed;
+
   Duration _offset = Duration.zero;
   bool _synced = false;
   bool _observed = false;
   ClockSample? _saved;
   final _restored = Completer<void>();
 
-  bool get synced => _synced;
+  /// Where the offset was learned: the wall clock and the monotonic count at
+  /// that moment. A wall clock moved by hand (or by the network) shows as a
+  /// difference between the two, and the offset is dropped.
+  DateTime? _anchorWall;
+  Duration _anchorElapsed = Duration.zero;
+
+  void _anchor() {
+    _anchorWall = _now();
+    _anchorElapsed = _elapsed();
+  }
+
+  /// The phone knows the server's clock: an offset was learned (in this run,
+  /// or kept from a recent one) and the wall clock has not moved since.
+  bool get synced {
+    if (!_synced) return false;
+    final w = _anchorWall;
+    if (w != null) {
+      final wall = _now().difference(w);
+      final real = _elapsed() - _anchorElapsed;
+      if ((wall - real).abs() > maxDrift) {
+        _synced = false; // until the next answer of the server
+        return false;
+      }
+    }
+    return true;
+  }
+
   Duration get offset => _offset;
 
   /// Completes once the kept offset was read (at once without a store); the
@@ -106,10 +152,11 @@ class ServerClock {
     if (_restored.isCompleted) return;
     try {
       final s = await store!.read();
-      if (s != null && !_observed) {
+      if (s != null && !_observed && _fresh(s)) {
         _offset = s.offset;
         _synced = true;
         _saved = s;
+        _anchor();
       }
     } catch (_) {
       // nothing kept, or unreadable: the phone judges with a margin
@@ -118,11 +165,19 @@ class ServerClock {
     }
   }
 
+  /// A kept offset counts only when it was measured at most [maxSampleAge]
+  /// ago by the wall clock, and not in its future (a clock moved back).
+  bool _fresh(ClockSample s) {
+    final age = _now().difference(s.measuredAt);
+    return age >= -maxDrift && age <= maxSampleAge;
+  }
+
   /// [serverTime] came with an answer the phone received at [receivedAt].
   void observe(DateTime serverTime, {required DateTime receivedAt}) {
     _offset = serverTime.difference(receivedAt);
     _synced = true;
     _observed = true;
+    _anchor();
     final st = store;
     if (st == null) return;
     final last = _saved;
@@ -138,4 +193,12 @@ class ServerClock {
 
   /// The server's time for the phone's time [phone].
   DateTime estimate(DateTime phone) => phone.add(_offset);
+}
+
+extension on Stopwatch {
+  /// A monotonic count that starts now.
+  Duration Function() elapsedFn() {
+    start();
+    return () => elapsed;
+  }
 }
