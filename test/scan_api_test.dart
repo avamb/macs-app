@@ -672,4 +672,230 @@ void main() {
       }
     });
   });
+
+  group('review fixes', () {
+    http.Response sessionBody(int entered, {int total = 320}) => _json(200, {
+          'session_id': 's1',
+          'title': 'Show',
+          'venue_timezone': 'Europe/Prague',
+          'start_at': '2026-12-05T19:00:00Z',
+          'end_at': '2026-12-05T22:00:00Z',
+          'status': 'scheduled',
+          'counters': {'tickets_total': total, 'entered': entered},
+          'server_time': '2026-11-28T18:00:00Z',
+        });
+
+    Map<String, dynamic> pairBody(String org) => {
+          'me': {
+            'device': {'id': 'd2'},
+            'organization': {'id': org, 'name': 'Org $org'},
+            'kind': 'pass',
+            'pass': {'label': 'Door', 'state': 'active'},
+          },
+          'access_token': 'a2-$org',
+          'access_expires_at':
+              _t0.add(const Duration(hours: 1)).toIso8601String(),
+          'refresh_token': 'r2-$org',
+        };
+
+    Map<String, dynamic> meBody(String org, String state) => {
+          'device': {'id': 'd'},
+          'organization': {'id': org, 'name': 'Org $org'},
+          'kind': 'pass',
+          'pass': {'label': 'Door', 'state': state},
+        };
+
+    // (1) undo hits exactly what was confirmed
+    test('undo with the id of an older entry sends nothing', () async {
+      final r = await _ready(Rig(answering((rec) => _result(
+          rec['scan_id'] as String,
+          kind: rec['kind'] as String))));
+      await r.repo.submit('s1', 'A');
+      final a = r.repo.lastAdmission('s1')!.scanId;
+      await r.repo.submit('s1', 'B');
+      final b = r.repo.lastAdmission('s1')!.scanId;
+      expect(a, isNot(b));
+      await expectLater(
+          r.repo.undoLast('s1', a),
+          throwsA(isA<UndoRefusedException>().having(
+              (e) => e.refusal, 'refusal', UndoRefusal.nothingToUndo)));
+      expect(r.scanCalls, hasLength(2), reason: 'nothing was sent');
+      expect(r.repo.lastAdmission('s1')?.scanId, b, reason: 'B stays');
+      await r.repo.undoLast('s1', b);
+      expect(r.record(2)['target_scan_id'], b);
+    });
+
+    // (2) re-pairing drops everything remembered
+    test(
+        're-pairing the same organization forgets pending ids, last entry, '
+        'counters and the sessions cache', () async {
+      var fail = false;
+      final r = await _ready(Rig((req) {
+        if (req.method == 'GET') return sessionBody(3);
+        if (fail) throw TimeoutException('slow');
+        return answering((rec) => _result(rec['scan_id'] as String,
+            kind: rec['kind'] as String))(req);
+      }));
+      final cache = MemorySessionsCacheStore()..data['o1'] = 'old list';
+      final sessions = ApiSessionsRepository(r.client, cache);
+      await r.repo.submit('s1', 'ZZZ');
+      expect(r.repo.lastAdmission('s1'), isNotNull);
+      fail = true;
+      await expectLater(r.repo.submit('s1', 'AAA'),
+          throwsA(isA<ScanNotConfirmedException>()));
+
+      await r.client.addDevice(pairBody('o1'));
+      await Future<void>.delayed(Duration.zero);
+      expect(r.repo.lastAdmission('s1'), isNull, reason: 'no undo strip');
+      expect(cache.data, isEmpty, reason: 'sessions cache is gone');
+      final before = r.calls.where((c) => c.method == 'GET').length;
+      await r.repo.status('s1');
+      expect(r.calls.where((c) => c.method == 'GET').length, before + 1,
+          reason: 'counters were dropped, the session is read again');
+
+      fail = false;
+      await r.repo.submit('s1', 'AAA');
+      expect(r.record(2)['scan_id'], isNot(r.record(1)['scan_id']),
+          reason: 'a retry of the same code is a new scan');
+      sessions.dispose();
+    });
+
+    test('pass_closed after an organization switch marks the original one',
+        () async {
+      late final Rig r;
+      late final ApiDeviceRepository dev;
+      r = Rig((req) async {
+        if (req.url.path.endsWith('/scanner-app/me')) {
+          final org =
+              req.headers['Authorization']!.endsWith('o1') ? 'o1' : 'o2';
+          return _json(200, meBody(org, org == 'o1' ? 'closed' : 'active'));
+        }
+        // the person switches while the request is in flight
+        await r.client.selectOrganization('o2');
+        return _json(403, {
+          'error': {'code': kPassClosed, 'message': 'closed'}
+        });
+      }, more: ['o2'], onClosed: (org) => dev.passClosedSeen(org));
+      await r.client.init();
+      dev = ApiDeviceRepository(r.client, platform: 'other');
+      await expectLater(
+          r.repo.submit('s1', 'X'), throwsA(isA<PassClosedException>()));
+      expect(r.closedOrgs, ['o1']);
+      expect(dev.current?.passClosed, isFalse, reason: 'o2 is in use');
+      await dev.selectOrganization('o1');
+      expect(dev.current?.passClosed, isTrue);
+      dev.dispose();
+    });
+
+    // (3) the closed state clears when me says so
+    test('me active after closed: the device is open again', () async {
+      var state = 'closed';
+      final r = Rig((req) => _json(200, meBody('o1', state)),
+          me: meBody('o1', 'closed'));
+      await r.client.init();
+      final dev = ApiDeviceRepository(r.client, platform: 'other');
+      expect(dev.current?.passClosed, isTrue);
+      state = 'active';
+      await dev.refresh();
+      expect(dev.current?.passClosed, isFalse);
+      // a 403 seen while me already says active does not stick
+      await dev.passClosedSeen('o1');
+      expect(dev.current?.passClosed, isFalse);
+      state = 'closed';
+      await dev.refresh();
+      expect(dev.current?.passClosed, isTrue);
+      dev.dispose();
+    });
+
+    // (4) counters: newer of the scan answer and the re-read
+    test('the newer of a scan answer and a re-read wins', () async {
+      var entered = 9;
+      Completer<void>? hold;
+      final r = await _ready(Rig((req) async {
+        if (req.method == 'GET') {
+          final value = entered;
+          if (hold != null) await hold.future;
+          return sessionBody(value);
+        }
+        return answering((rec) => _result(rec['scan_id'] as String, extra: {
+              'counters': {
+                'session_id': 's1',
+                'tickets_total': 320,
+                'entered': 12,
+              }
+            }))(req);
+      }));
+      await r.repo.submit('s1', 'C');
+      expect((await r.repo.status('s1')).entered, 12);
+      await r.repo.refreshCounters('s1');
+      expect((await r.repo.status('s1')).entered, 9,
+          reason: 'the later re-read is newer');
+      // a re-read that began before a scan answer must not overwrite it
+      hold = Completer<void>();
+      final reread = r.repo.refreshCounters('s1');
+      await Future<void>.delayed(Duration.zero);
+      await r.repo.submit('s1', 'D');
+      hold.complete();
+      await reread;
+      expect((await r.repo.status('s1')).entered, 12);
+    });
+
+    // (5) no result entry for the sent scan_id
+    test('no entry with the sent scan_id is not confirmed, never the first',
+        () async {
+      final r = await _ready(Rig((_) => _json(200, {
+            'server_time': _t0.toIso8601String(),
+            'results': [_result('someone-elses-scan')],
+          })));
+      await expectLater(r.repo.submit('s1', 'X'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      expect(r.repo.lastAdmission('s1'), isNull);
+    });
+
+    test('ScanAnswer.fromBody picks its own entry among several', () {
+      final a = ScanAnswer.fromBody({
+        'results': [
+          _result('other'),
+          _result('mine', verdict: 'refused', reason: 'not_found'),
+        ],
+      }, 'mine');
+      expect(a.admitted, isFalse);
+      expect(a.reason, 'not_found');
+      expect(
+          () => ScanAnswer.fromBody({
+                'results': [_result('other')]
+              }, 'mine'),
+          throwsFormatException);
+    });
+
+    // (6) names
+    test('holder_name sent: the guest has it', () async {
+      final r = await _ready(Rig(answering((rec) => _result(
+          rec['scan_id'] as String,
+          extra: {'ticket': _ticket(holder: '  Anna Novak ')}))));
+      expect((await r.repo.submit('s1', 'X')).guest?.name, 'Anna Novak');
+    });
+
+    // (7) undo
+    test('undo success is the verdict admitted', () async {
+      final r = await _ready(Rig(answering((rec) => _result(
+          rec['scan_id'] as String,
+          kind: rec['kind'] as String))));
+      await r.repo.submit('s1', 'C');
+      await r.repo.undoLast('s1', r.repo.lastAdmission('s1')!.scanId);
+      expect(r.repo.lastAdmission('s1'), isNull);
+    });
+
+    test('undo refused without a reason is the generic refusal', () async {
+      final r = await _ready(Rig(answering((rec) => rec['kind'] == 'entry'
+          ? _result(rec['scan_id'] as String)
+          : _result(rec['scan_id'] as String,
+              kind: 'undo', verdict: 'refused'))));
+      await r.repo.submit('s1', 'C');
+      await expectLater(
+          r.repo.undoLast('s1', r.repo.lastAdmission('s1')!.scanId),
+          throwsA(isA<UndoRefusedException>()
+              .having((e) => e.refusal, 'refusal', UndoRefusal.other)));
+    });
+  });
 }
