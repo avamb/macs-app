@@ -866,4 +866,84 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get markNotRecorded => 'הטלפון לא הצליח לרשום את הסימון. נסו שוב.';
+
+  @override
+  String summaryUpdatedAt(String time) {
+    return 'עודכן ב-$time';
+  }
+
+  @override
+  String get summaryNoCopy =>
+      'בטלפון הזה עדיין אין עותק של המופע. התחברו לאינטרנט כדי להוריד אותו.';
+
+  @override
+  String get summaryGateUnknown => 'כניסה לא ידועה';
+
+  @override
+  String get summaryNoCategory => 'ללא קטגוריה';
+
+  @override
+  String get summaryRecentEmpty => 'עדיין אף אחד לא נכנס.';
+
+  @override
+  String get summarySearchHint => 'חיפוש אורח: שם, הזמנה או כרטיס';
+
+  @override
+  String get summarySearchAction => 'פתיחת רשימת האורחים';
+
+  @override
+  String get conflictsTitle => 'התנגשויות';
+
+  @override
+  String get summaryConflictsOpenHint => 'כרטיסים שנכנסו יותר מפעם אחת';
+
+  @override
+  String conflictsMore(int count) {
+    return '$count+ התנגשויות';
+  }
+
+  @override
+  String get conflictsUnavailable => 'התנגשויות מוצגות רק במכשיר של המארגן.';
+
+  @override
+  String get conflictsSessionGone => 'המופע הזה כבר אינו זמין למכשיר הזה.';
+
+  @override
+  String conflictsLoadedAt(String time) {
+    return 'הרשימה נטענה ב-$time';
+  }
+
+  @override
+  String conflictsOfflineAt(String time) {
+    return 'אין חיבור. הרשימה נטענה ב-$time';
+  }
+
+  @override
+  String conflictsCut(int count) {
+    return 'מוצגות $count ההתנגשויות הראשונות.';
+  }
+
+  @override
+  String get conflictsFirst => 'כניסה ראשונה';
+
+  @override
+  String get conflictsSecond => 'כניסה שנייה';
+
+  @override
+  String get conflictsSourceArenaApp => 'אפליקציית Arena';
+
+  @override
+  String get conflictsSourceMacs => 'MACS';
+
+  @override
+  String get conflictsSourceArenaScanner => 'סורק Arena';
+
+  @override
+  String get conflictsSourceLegacy => 'סורק ישן';
+
+  @override
+  String get conflictsMarkOffline => 'ללא חיבור';
+
+  @override
+  String get conflictsMarkTimeSuspect => 'השעה לא מאומתת';
 }

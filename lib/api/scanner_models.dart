@@ -312,3 +312,44 @@ class ScanAnswer {
     );
   }
 }
+
+/// 403: the route is for the organizer's device only (appendix B.6).
+const kOrganizerOnly = 'scanner_app.organizer_only';
+
+/// The conflicts of a session (appendix B.6): the list and whether the server
+/// cut it. A missing required field is a [FormatException].
+({List<ScanConflict> conflicts, bool hasMore}) parseConflicts(
+    Map<String, dynamic> j) {
+  final list = j['conflicts'];
+  if (list is! List) {
+    throw const FormatException('"conflicts" is missing or not a list');
+  }
+  ConflictPass pass(Object? raw, String what) {
+    if (raw is! Map) throw FormatException('"$what" is missing');
+    final m = raw.cast<String, dynamic>();
+    return ConflictPass(
+      at: requireTime(m, 'at'),
+      gate: _text(m['gate']),
+      controllerName: _text(m['controller_name']),
+      deviceLabel: _text(m['device_label']),
+      source: _text(m['source']) ?? '',
+      offline: m['offline'] == true,
+      timeSuspect: m['time_suspect'] == true,
+    );
+  }
+
+  final out = <ScanConflict>[];
+  for (final raw in list) {
+    if (raw is! Map) throw const FormatException('a conflict is not an object');
+    final m = raw.cast<String, dynamic>();
+    out.add(ScanConflict(
+      scanRecordId: requireString(m, 'scan_record_id'),
+      ticketId: requireString(m, 'ticket_id'),
+      ticketNumber: _text(m['ticket_number']) ?? '',
+      holderName: _text(m['holder_name']),
+      first: pass(m['first'], 'first'),
+      second: pass(m['second'], 'second'),
+    ));
+  }
+  return (conflicts: out, hasMore: j['has_more'] == true);
+}

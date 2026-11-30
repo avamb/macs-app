@@ -8,6 +8,7 @@ import '../../api/scanner_socket.dart';
 import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_theme.dart';
 import '../../util/format.dart';
 import '../../util/venue_time.dart';
 import '../common/error_view.dart';
@@ -84,6 +85,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final snapshot = ref.watch(sessionsSnapshotProvider);
     final now = ref.watch(clockProvider)();
     final passClosed = ref.watch(deviceProvider)?.passClosed ?? false;
+    final isOrganizer = ref.watch(deviceProvider)?.canSeeSummary ?? false;
     // Nothing of the previous organization stays: not even its search text.
     ref.listen(currentOrganizationProvider.select((o) => o?.id), (prev, next) {
       if (prev != next && _query.isNotEmpty) {
@@ -150,10 +152,13 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                       ),
                     Expanded(
                       child: TabBarView(children: [
-                        _SessionList(of(SessionBucket.today), _pull),
-                        _SessionList(of(SessionBucket.upcoming), _pull),
+                        _SessionList(of(SessionBucket.today), _pull,
+            organizer: isOrganizer),
+                        _SessionList(of(SessionBucket.upcoming), _pull,
+            organizer: isOrganizer),
                         _SessionList(
-                            of(SessionBucket.past).reversed.toList(), _pull),
+                            of(SessionBucket.past).reversed.toList(), _pull,
+                            organizer: isOrganizer),
                       ]),
                     ),
                   ]);
@@ -198,8 +203,9 @@ class _PassClosedBanner extends StatelessWidget {
 }
 
 class _SessionList extends StatelessWidget {
-  const _SessionList(this.items, this.onRefresh);
+  const _SessionList(this.items, this.onRefresh, {this.organizer = false});
   final List<EventSession> items;
+  final bool organizer;
   final Future<void> Function() onRefresh;
 
   @override
@@ -236,7 +242,15 @@ class _SessionList extends StatelessWidget {
                           : null,
                     ),
                     isThreeLine: true,
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: organizer
+                        ? IconButton(
+                            constraints: BoxConstraints.tight(Tokens.minTouch),
+                            tooltip: l.openSummary,
+                            icon: const Icon(Icons.bar_chart),
+                            onPressed: () =>
+                                context.push('/session/${s.id}/summary'),
+                          )
+                        : const Icon(Icons.chevron_right),
                     onTap: () => context.push('/session/${s.id}/scan'),
                   ),
                 );

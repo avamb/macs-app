@@ -19,6 +19,7 @@ import '../domain/models.dart';
 import '../offline/decider.dart' show OfflineDecision, kOfflineDecisionTimeout;
 import '../offline/engine.dart';
 import 'repositories.dart';
+import 'summary_builder.dart';
 
 export '../api/server_clock.dart';
 
@@ -339,8 +340,12 @@ const kSessionNotFound = 'scanner_app.session_not_found';
 /// Sessions of this device (spec 69, appendix B).
 class ApiSessionsRepository implements SessionsRepository {
   ApiSessionsRepository(this._client, this._cache,
-      {DateTime Function()? now, this.clock, this.onPassClosed})
-      : _now = now ?? DateTime.now {
+      {DateTime Function()? now,
+      this.clock,
+      this.onPassClosed,
+      OfflineEngine? offline})
+      : _now = now ?? DateTime.now,
+        _offline = offline {
     _removeListener = _client.addErasedListener(_erase);
   }
 
@@ -349,6 +354,7 @@ class ApiSessionsRepository implements SessionsRepository {
   final ApiClient _client;
   final SessionsCacheStore _cache;
   final DateTime Function() _now;
+  final OfflineEngine? _offline;
   late final void Function() _removeListener;
 
   /// Learns the server's clock from every fresh list.
@@ -490,9 +496,37 @@ class ApiSessionsRepository implements SessionsRepository {
     }
   }
 
+  /// Built from the offline copy only (spec 69, G.9): there is no server
+  /// route for the summary. Without a copy it asks for one once.
   @override
-  Future<SessionSummary> summary(String sessionId) =>
-      Future.error(const NotAvailableYetException());
+  Future<SessionSummary> summary(String sessionId) async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (e == null) throw const NotAvailableYetException();
+    if (org == null) throw NotPairedException('');
+    var view = await e.guestCopy(org, sessionId);
+    if (view == null) {
+      await e.syncSession(org, sessionId);
+      view = await e.guestCopy(org, sessionId);
+    }
+    if (view == null) return const SessionSummary.noCopy();
+    return summaryFromCopy(view);
+  }
+
+  /// The summary screen of [sessionId] opened: the session is followed (the
+  /// socket's hints bring its changes) and brought up to date once, when
+  /// there is a connection. Never throws.
+  Future<void> followSession(String sessionId) async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (org == null || e == null) return;
+    try {
+      await e.attach(org, sessionId);
+      await e.idle;
+    } catch (_) {
+      // the screen shows what the phone holds
+    }
+  }
 }
 
 class _CachedList {
@@ -1316,6 +1350,73 @@ class ApiGuestsRepository implements GuestsRepository {
     final scans = _scans;
     if (scans == null) throw const NotAvailableYetException();
     await scans.undoManual(sessionId, ticketId);
+  }
+}
+
+/// The double passes of a session (appendix B.6), asked from the server
+/// through the same client, with the same renewal and revocation rules.
+/// The last list stays in memory only (it may carry guests' names, which the
+/// phone keeps on disk only inside the encrypted offline copy).
+class ApiConflictsRepository implements ConflictsRepository {
+  ApiConflictsRepository(this._client, {DateTime Function()? now, this.onPassClosed})
+      : _now = now ?? DateTime.now {
+    _removeListener = _client.addErasedListener((org) {
+      _last.removeWhere((k, _) => k.startsWith('$org|'));
+    });
+  }
+
+  final ApiClient _client;
+  final DateTime Function() _now;
+  final Future<void> Function(String? orgId)? onPassClosed;
+  late final void Function() _removeListener;
+  final Map<String, ConflictsSnapshot> _last = {};
+
+  void dispose() => _removeListener();
+
+  static String path(String sessionId) =>
+      '/v1/scanner-app/sessions/${Uri.encodeComponent(sessionId)}/conflicts';
+
+  @override
+  Future<ConflictsSnapshot> load(String sessionId) async {
+    final org = _client.state.selected;
+    if (org == null) throw NotPairedException('');
+    final key = '$org|$sessionId';
+    try {
+      final j = await _client.authed('GET', path(sessionId), orgId: org);
+      final ({List<ScanConflict> conflicts, bool hasMore}) parsed;
+      try {
+        parsed = parseConflicts(j);
+      } on FormatException catch (e) {
+        throw BadResponseException(e.message);
+      }
+      final snap = ConflictsSnapshot(parsed.conflicts,
+          loadedAt: _now(), hasMore: parsed.hasMore);
+      // the organization may have been erased while the call was in flight
+      if (_client.state.orgs.containsKey(org)) _last[key] = snap;
+      return snap;
+    } on NetworkException {
+      final last = _last[key];
+      if (last != null) return last.asCached();
+      rethrow;
+    } on ApiException catch (e) {
+      if (e.status == 403 && e.code == kOrganizerOnly) {
+        throw const ConflictsHiddenException();
+      }
+      if (e.status == 404 && e.code == kSessionNotFound) {
+        _last.remove(key);
+        throw const SessionGoneException();
+      }
+      if (e.status == 403 && e.code == kPassClosed) {
+        try {
+          await onPassClosed?.call(org);
+        } catch (_) {}
+      }
+      final last = _last[key];
+      if ((e.isServerError || e.code == kPassClosed) && last != null) {
+        return last.asCached();
+      }
+      rethrow;
+    }
   }
 }
 

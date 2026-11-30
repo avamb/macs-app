@@ -896,4 +896,86 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get markNotRecorded =>
       'Este teléfono no pudo registrar la marca. Inténtalo de nuevo.';
+
+  @override
+  String summaryUpdatedAt(String time) {
+    return 'Actualizado a las $time';
+  }
+
+  @override
+  String get summaryNoCopy =>
+      'Este teléfono aún no tiene copia de la sesión. Conéctese a internet para descargarla.';
+
+  @override
+  String get summaryGateUnknown => 'Acceso no indicado';
+
+  @override
+  String get summaryNoCategory => 'Sin categoría';
+
+  @override
+  String get summaryRecentEmpty => 'Todavía no ha entrado nadie.';
+
+  @override
+  String get summarySearchHint => 'Buscar invitado: nombre, pedido o entrada';
+
+  @override
+  String get summarySearchAction => 'Abrir la lista de invitados';
+
+  @override
+  String get conflictsTitle => 'Conflictos';
+
+  @override
+  String get summaryConflictsOpenHint => 'Entradas que pasaron más de una vez';
+
+  @override
+  String conflictsMore(int count) {
+    return '$count+ conflictos';
+  }
+
+  @override
+  String get conflictsUnavailable =>
+      'Los conflictos solo se ven en el dispositivo del organizador.';
+
+  @override
+  String get conflictsSessionGone =>
+      'Esta sesión ya no está disponible para este dispositivo.';
+
+  @override
+  String conflictsLoadedAt(String time) {
+    return 'Lista cargada a las $time';
+  }
+
+  @override
+  String conflictsOfflineAt(String time) {
+    return 'Sin conexión. Lista cargada a las $time';
+  }
+
+  @override
+  String conflictsCut(int count) {
+    return 'Se muestran los primeros $count conflictos.';
+  }
+
+  @override
+  String get conflictsFirst => 'Primer acceso';
+
+  @override
+  String get conflictsSecond => 'Segundo acceso';
+
+  @override
+  String get conflictsSourceArenaApp => 'App Arena';
+
+  @override
+  String get conflictsSourceMacs => 'MACS';
+
+  @override
+  String get conflictsSourceArenaScanner => 'Escáner Arena';
+
+  @override
+  String get conflictsSourceLegacy => 'Escáner antiguo';
+
+  @override
+  String get conflictsMarkOffline => 'Sin conexión';
+
+  @override
+  String get conflictsMarkTimeSuspect => 'Hora no verificada';
 }

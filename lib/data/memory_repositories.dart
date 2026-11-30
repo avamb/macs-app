@@ -272,13 +272,13 @@ class MemorySessionsRepository implements SessionsRepository {
     final entered = g.where((x) => x.entered).toList();
     return SessionSummary(
       byCategory: group((x) => x.category),
+      entered: entered.length,
+      total: g.length,
+      updatedAt: _store.now(),
+      namesIncluded: true,
       byGate: [
-        SummaryRow(
-            label: 'Main door',
-            entered: (entered.length + 1) ~/ 2,
-            total: g.length),
-        SummaryRow(
-            label: 'Side door', entered: entered.length ~/ 2, total: g.length),
+        GateCount(label: 'Main door', entered: (entered.length + 1) ~/ 2),
+        GateCount(label: 'Side door', entered: entered.length ~/ 2),
       ],
       recent: [
         ...(_store._recent[sessionId] ?? const <RecentScan>[]),
@@ -288,10 +288,41 @@ class MemorySessionsRepository implements SessionsRepository {
             guestName: x.name,
             verdict: ScanVerdict.admitted,
             gate: 'Main door',
+            ticketNumber: x.displayNumber,
           ),
       ].take(8).toList(),
       conflicts: 1,
     );
+  }
+}
+
+/// Demo data: one ticket that went in twice.
+class MemoryConflictsRepository implements ConflictsRepository {
+  MemoryConflictsRepository(this._store);
+  final MemoryStore _store;
+
+  @override
+  Future<ConflictsSnapshot> load(String sessionId) async {
+    final now = _store.now();
+    return ConflictsSnapshot([
+      ScanConflict(
+        scanRecordId: 'demo-conflict-1',
+        ticketId: 'demo-ticket-1',
+        ticketNumber: 'D-1001',
+        holderName: 'Anna Novak',
+        first: ConflictPass(
+            at: now.subtract(const Duration(minutes: 40)),
+            gate: 'Main door',
+            controllerName: 'Eva',
+            source: 'arena_app'),
+        second: ConflictPass(
+            at: now.subtract(const Duration(minutes: 12)),
+            gate: 'Side door',
+            controllerName: 'Pavel',
+            source: 'arena_app',
+            offline: true),
+      ),
+    ], loadedAt: now);
   }
 }
 

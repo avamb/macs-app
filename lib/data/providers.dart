@@ -93,7 +93,8 @@ final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) {
   final repo = ApiSessionsRepository(
       ref.watch(apiClientProvider), ref.watch(sessionsCacheStoreProvider),
       clock: ref.watch(serverClockProvider),
-      onPassClosed: (org) => _passClosed(ref, org));
+      onPassClosed: (org) => _passClosed(ref, org),
+      offline: ref.watch(offlineEngineProvider));
   ref.onDispose(repo.dispose);
   return repo;
 });
@@ -162,10 +163,14 @@ final scannerSocketProvider = Provider<ScannerSocketClient?>((ref) {
   final socket = ScannerSocketClient(
     client: client,
     onChanges: (org, sid) async {
-      if (await engine!.changesHint(org, sid)) {
+      final ran = await engine!.changesHint(org, sid);
+      if (ran) {
         ref.invalidate(scanStatusProvider(sid));
         ref.invalidate(guestListingProvider(sid));
+        ref.invalidate(summaryProvider(sid));
       }
+      // the conflicts come from their own route, hinted or not
+      ref.invalidate(conflictsProvider(sid));
     },
     onResync: (org) => engine!.syncOrg(org),
     onPassClosed: (org) => engine!.passClosed(org),
@@ -184,6 +189,16 @@ final scannerSocketProvider = Provider<ScannerSocketClient?>((ref) {
     socket.dispose();
   });
   return socket;
+});
+
+final conflictsRepositoryProvider = Provider<ConflictsRepository>((ref) {
+  if (_demo(ref)) {
+    return MemoryConflictsRepository(ref.watch(memoryStoreProvider));
+  }
+  final repo = ApiConflictsRepository(ref.watch(apiClientProvider),
+      onPassClosed: (org) => _passClosed(ref, org));
+  ref.onDispose(repo.dispose);
+  return repo;
 });
 
 final scanRepositoryProvider = Provider<ScanRepository>((ref) {
@@ -416,9 +431,33 @@ final sessionProvider = FutureProvider.autoDispose
     .family<EventSession?, String>(
         (ref, id) => ref.watch(sessionsRepositoryProvider).byId(id));
 
+/// The venue's time zone of a session, for showing its times. The cached
+/// list is enough, so it also answers without a connection; empty (the
+/// phone's zone) while nothing is known.
+final sessionZoneProvider =
+    Provider.autoDispose.family<String, String>((ref, id) {
+  final one = ref.watch(sessionProvider(id)).valueOrNull;
+  if (one != null) return one.venueTimezone;
+  final list = ref.watch(sessionsProvider).valueOrNull ?? const [];
+  for (final s in list) {
+    if (s.id == id) return s.venueTimezone;
+  }
+  return '';
+});
+
 final summaryProvider = FutureProvider.autoDispose
     .family<SessionSummary, String>(
         (ref, id) => ref.watch(sessionsRepositoryProvider).summary(id));
+
+/// The double passes of a session. Only an organizer's device asks: any other
+/// device answers [ConflictsHiddenException] without a request.
+final conflictsProvider = FutureProvider.autoDispose
+    .family<ConflictsSnapshot, String>((ref, id) async {
+  final organizer =
+      ref.watch(deviceProvider.select((d) => d?.isOrganizer ?? false));
+  if (!organizer) throw const ConflictsHiddenException();
+  return ref.watch(conflictsRepositoryProvider).load(id);
+});
 
 final scanStatusProvider = FutureProvider.autoDispose
     .family<ScanStatus, String>(

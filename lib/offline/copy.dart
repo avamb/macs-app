@@ -231,7 +231,7 @@ class SessionCopy {
           if (s is String) s
       ],
       tickets: tickets,
-    );
+    )..syncedAt = _time(j['synced_at']);
   }
 
   final String sessionId;
@@ -240,6 +240,10 @@ class SessionCopy {
   DateTime? namesEraseAt;
   bool namesIncluded;
   CopySessionInfo session;
+
+  /// When this phone last got the server's data into the copy (its own
+  /// clock). Only for showing the copy's age; no decision reads it.
+  DateTime? syncedAt;
 
   /// tier id -> category name.
   Map<String, String> categories;
@@ -260,7 +264,7 @@ class SessionCopy {
         categories: Map.of(categories),
         samples: List.of(samples),
         tickets: Map.of(tickets),
-      );
+      )..syncedAt = syncedAt;
 
   void _indexTicket(CopyTicket t) {
     for (final c in t.codes) {
@@ -323,6 +327,7 @@ class SessionCopy {
         'valid_until': validUntil.toUtc().toIso8601String(),
         'names_erase_at': namesEraseAt?.toUtc().toIso8601String(),
         'names_included': namesIncluded,
+        if (syncedAt != null) 'synced_at': syncedAt!.toUtc().toIso8601String(),
         'session': session.toJson(),
         'categories': [
           for (final e in categories.entries)

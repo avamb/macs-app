@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'data/providers.dart';
 import 'domain/models.dart';
 import 'features/common/organization_switcher.dart';
+import 'features/conflicts/conflicts_screen.dart';
 import 'features/controllers/controllers_screen.dart';
 import 'features/guests/guests_screen.dart';
 import 'features/pairing/pairing_screen.dart';
@@ -33,6 +34,9 @@ String? redirectFor(DeviceInfo? device, String location,
     return '/sessions';
   }
   if (location.endsWith('/summary') && !device.canSeeSummary) return '/sessions';
+  if (location.endsWith('/conflicts') && !device.canSeeSummary) {
+    return '/sessions';
+  }
   if (location.endsWith('/guests') && !device.canSeeGuests) return '/sessions';
   return null;
 }
@@ -82,7 +86,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           builder: (_, __) => const NotAcceptedScreen()),
       GoRoute(
         path: '/session/:id/guests',
-        builder: (_, s) => GuestsScreen(sessionId: s.pathParameters['id']!),
+        builder: (_, s) => GuestsScreen(
+            sessionId: s.pathParameters['id']!,
+            initialQuery: s.uri.queryParameters['q'] ?? ''),
+      ),
+      GoRoute(
+        path: '/session/:id/conflicts',
+        builder: (_, s) =>
+            ConflictsScreen(sessionId: s.pathParameters['id']!),
       ),
       GoRoute(
         path: '/session/:id/summary',

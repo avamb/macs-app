@@ -647,6 +647,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
               ),
             if (device?.canSeeSummary ?? false)
               IconButton(
+                tooltip: l.conflictsTitle,
+                icon: const Icon(Icons.warning_amber_rounded),
+                onPressed: () =>
+                    context.push('/session/${widget.sessionId}/conflicts'),
+              ),
+            if (device?.canSeeSummary ?? false)
+              IconButton(
                 tooltip: l.openSummary,
                 icon: const Icon(Icons.bar_chart),
                 onPressed: () =>

@@ -31,17 +31,29 @@ List<Guest> filterGuests(
 }
 
 class GuestsScreen extends ConsumerStatefulWidget {
-  const GuestsScreen({super.key, required this.sessionId});
+  const GuestsScreen(
+      {super.key, required this.sessionId, this.initialQuery = ''});
   final String sessionId;
+
+  /// The search the list opens with (from the summary's search box).
+  final String initialQuery;
 
   @override
   ConsumerState<GuestsScreen> createState() => _GuestsScreenState();
 }
 
 class _GuestsScreenState extends ConsumerState<GuestsScreen> {
-  String _query = '';
+  late String _query = widget.initialQuery;
+  late final TextEditingController _search =
+      TextEditingController(text: widget.initialQuery);
   bool _notEntered = false;
   bool _vip = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   /// Guests whose mark or undo is on its way: a second tap does nothing.
   final Set<String> _busy = {};
@@ -164,6 +176,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                 child: TextField(
+                  controller: _search,
                   onChanged: (v) => setState(() => _query = v),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),

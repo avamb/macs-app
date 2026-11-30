@@ -920,4 +920,87 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get markNotRecorded =>
       'Телефон не смог записать отметку. Попробуйте ещё раз.';
+
+  @override
+  String summaryUpdatedAt(String time) {
+    return 'Обновлено в $time';
+  }
+
+  @override
+  String get summaryNoCopy =>
+      'На этом телефоне ещё нет копии сеанса. Подключитесь к интернету, чтобы скачать её.';
+
+  @override
+  String get summaryGateUnknown => 'Вход не указан';
+
+  @override
+  String get summaryNoCategory => 'Без категории';
+
+  @override
+  String get summaryRecentEmpty => 'Пока никто не вошёл.';
+
+  @override
+  String get summarySearchHint => 'Найти гостя: имя, заказ или билет';
+
+  @override
+  String get summarySearchAction => 'Открыть список гостей';
+
+  @override
+  String get conflictsTitle => 'Конфликты';
+
+  @override
+  String get summaryConflictsOpenHint =>
+      'Билеты, по которым прошли больше одного раза';
+
+  @override
+  String conflictsMore(int count) {
+    return '$count+ конфликтов';
+  }
+
+  @override
+  String get conflictsUnavailable =>
+      'Конфликты видны только на устройстве организатора.';
+
+  @override
+  String get conflictsSessionGone =>
+      'Этот сеанс больше недоступен этому устройству.';
+
+  @override
+  String conflictsLoadedAt(String time) {
+    return 'Список загружен в $time';
+  }
+
+  @override
+  String conflictsOfflineAt(String time) {
+    return 'Нет связи. Список загружен в $time';
+  }
+
+  @override
+  String conflictsCut(int count) {
+    return 'Показаны первые $count конфликтов.';
+  }
+
+  @override
+  String get conflictsFirst => 'Первый проход';
+
+  @override
+  String get conflictsSecond => 'Второй проход';
+
+  @override
+  String get conflictsSourceArenaApp => 'Приложение Arena';
+
+  @override
+  String get conflictsSourceMacs => 'MACS';
+
+  @override
+  String get conflictsSourceArenaScanner => 'Сканер Arena';
+
+  @override
+  String get conflictsSourceLegacy => 'Старый сканер';
+
+  @override
+  String get conflictsMarkOffline => 'Без связи';
+
+  @override
+  String get conflictsMarkTimeSuspect => 'Время не подтверждено';
 }

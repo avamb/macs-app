@@ -889,4 +889,86 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get markNotRecorded =>
       'This phone could not record the mark. Try again.';
+
+  @override
+  String summaryUpdatedAt(String time) {
+    return 'Updated $time';
+  }
+
+  @override
+  String get summaryNoCopy =>
+      'This phone has no copy of the session yet. Connect to the internet to download it.';
+
+  @override
+  String get summaryGateUnknown => 'Entrance not known';
+
+  @override
+  String get summaryNoCategory => 'No category';
+
+  @override
+  String get summaryRecentEmpty => 'Nobody has entered yet.';
+
+  @override
+  String get summarySearchHint => 'Find a guest: name, order or ticket';
+
+  @override
+  String get summarySearchAction => 'Open the guest list';
+
+  @override
+  String get conflictsTitle => 'Conflicts';
+
+  @override
+  String get summaryConflictsOpenHint => 'Tickets that went in more than once';
+
+  @override
+  String conflictsMore(int count) {
+    return '$count+ conflicts';
+  }
+
+  @override
+  String get conflictsUnavailable =>
+      'Conflicts are shown on the organizer\'s device only.';
+
+  @override
+  String get conflictsSessionGone =>
+      'This session is no longer available to this device.';
+
+  @override
+  String conflictsLoadedAt(String time) {
+    return 'List loaded at $time';
+  }
+
+  @override
+  String conflictsOfflineAt(String time) {
+    return 'No connection. List loaded at $time';
+  }
+
+  @override
+  String conflictsCut(int count) {
+    return 'Showing the first $count conflicts.';
+  }
+
+  @override
+  String get conflictsFirst => 'First entry';
+
+  @override
+  String get conflictsSecond => 'Second entry';
+
+  @override
+  String get conflictsSourceArenaApp => 'Arena app';
+
+  @override
+  String get conflictsSourceMacs => 'MACS';
+
+  @override
+  String get conflictsSourceArenaScanner => 'Arena scanner';
+
+  @override
+  String get conflictsSourceLegacy => 'Old scanner';
+
+  @override
+  String get conflictsMarkOffline => 'Offline';
+
+  @override
+  String get conflictsMarkTimeSuspect => 'Time not trusted';
 }

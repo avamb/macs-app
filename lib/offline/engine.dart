@@ -384,6 +384,7 @@ class OfflineEngine {
       }
       if (store.generation(org) != gen || s.dropped) return;
       if (next != null && identical(s.copy, base)) {
+        next.syncedAt = _now();
         s.copy = next;
         _confirmOwn(s);
         _afterChange(s);
@@ -1174,10 +1175,19 @@ class OfflineEngine {
         undoable: undoable,
       ));
     }
+    // own entries the copy knows no ticket for (a yellow code let in)
+    final strays = <StrayEntry>[
+      for (final o in s.overlay)
+        if ((o.ticketId == null || !c.tickets.containsKey(o.ticketId)) &&
+            (o.code == null || c.index.find(o.code!) == null))
+          StrayEntry(at: o.at, code: o.code ?? ''),
+    ];
     return GuestCopyView(
       tickets: out,
       namesIncluded: c.namesIncluded,
       exitEnabled: exit,
+      syncedAt: c.syncedAt,
+      strayEntries: strays,
     );
   }
 
@@ -1548,8 +1558,24 @@ class GuestCopyView {
     required this.tickets,
     required this.namesIncluded,
     required this.exitEnabled,
+    this.syncedAt,
+    this.strayEntries = const [],
   });
   final List<GuestCopyTicket> tickets;
   final bool namesIncluded;
   final bool exitEnabled;
+
+  /// When the copy was last brought up to date (null for a copy kept before
+  /// the phone noted it).
+  final DateTime? syncedAt;
+
+  /// Entries of this phone that name no ticket of the copy.
+  final List<StrayEntry> strayEntries;
+}
+
+/// An entry this phone made for a code the copy does not know.
+class StrayEntry {
+  const StrayEntry({required this.at, required this.code});
+  final DateTime at;
+  final String code;
 }

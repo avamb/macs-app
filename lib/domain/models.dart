@@ -505,24 +505,133 @@ class RecentScan {
     required this.guestName,
     required this.verdict,
     required this.gate,
+    this.ticketNumber = '',
   });
   final DateTime at;
+
+  /// Empty when the copy carries no names (or the entry has no ticket).
   final String guestName;
   final ScanVerdict verdict;
+
+  /// Empty when the gate is not known.
   final String gate;
+
+  /// The number printed on the ticket, or the read code of an entry the
+  /// copy has no ticket for; empty when there is none.
+  final String ticketNumber;
 }
 
+/// Tickets of the first pass through one entrance.
+class GateCount {
+  const GateCount({required this.label, required this.entered});
+
+  /// Empty: the entrance of those passes is not known.
+  final String label;
+  final int entered;
+}
+
+/// The session summary, built from the offline copy (spec 69, G.9) or, in
+/// the demo, from made-up data.
 class SessionSummary {
   const SessionSummary({
     required this.byCategory,
     required this.byGate,
     required this.recent,
-    required this.conflicts,
+    this.conflicts = 0,
+    this.entered = 0,
+    this.total = 0,
+    this.updatedAt,
+    this.hasCopy = true,
+    this.namesIncluded = false,
   });
+
+  /// The phone holds no copy of the session yet: nothing to count.
+  const SessionSummary.noCopy()
+      : byCategory = const [],
+        byGate = const [],
+        recent = const [],
+        conflicts = 0,
+        entered = 0,
+        total = 0,
+        updatedAt = null,
+        hasCopy = false,
+        namesIncluded = false;
+
   final List<SummaryRow> byCategory;
-  final List<SummaryRow> byGate;
+  final List<GateCount> byGate;
   final List<RecentScan> recent;
+
+  /// Demo data only; the real count comes from the conflicts route.
   final int conflicts;
+  final int entered;
+  final int total;
+
+  /// When the copy was last brought up to date; null when not known.
+  final DateTime? updatedAt;
+  final bool hasCopy;
+  final bool namesIncluded;
+}
+
+/// One pass of a ticket in a conflict (spec 69, appendix B.6).
+class ConflictPass {
+  const ConflictPass({
+    required this.at,
+    this.gate,
+    this.controllerName,
+    this.deviceLabel,
+    this.source = '',
+    this.offline = false,
+    this.timeSuspect = false,
+  });
+  final DateTime at;
+  final String? gate;
+  final String? controllerName;
+  final String? deviceLabel;
+
+  /// `arena_app`, `macs`, `arena_scanner` or `legacy` (anything else is shown
+  /// as it came).
+  final String source;
+  final bool offline;
+  final bool timeSuspect;
+}
+
+/// A ticket that went in twice: the first pass in time and the later one.
+class ScanConflict {
+  const ScanConflict({
+    required this.scanRecordId,
+    required this.ticketId,
+    required this.ticketNumber,
+    required this.first,
+    required this.second,
+    this.holderName,
+  });
+  final String scanRecordId;
+  final String ticketId;
+  final String ticketNumber;
+
+  /// Null after the names' time, and for a device that may not see names.
+  final String? holderName;
+  final ConflictPass first;
+  final ConflictPass second;
+}
+
+/// The conflicts of a session as the phone holds them.
+class ConflictsSnapshot {
+  const ConflictsSnapshot(this.conflicts,
+      {required this.loadedAt, this.hasMore = false, this.fromCache = false});
+  final List<ScanConflict> conflicts;
+
+  /// When the phone loaded this list.
+  final DateTime loadedAt;
+
+  /// The server cut the list (200 conflicts at most).
+  final bool hasMore;
+
+  /// There was no connection; this is the last list loaded.
+  final bool fromCache;
+
+  ConflictsSnapshot asCached() => ConflictsSnapshot(conflicts,
+      loadedAt: loadedAt, hasMore: hasMore, fromCache: true);
 }
 
 class ScannerDevice {

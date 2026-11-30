@@ -920,4 +920,86 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get markNotRecorded =>
       'Telefon nemohl označení zaznamenat. Zkuste to znovu.';
+
+  @override
+  String summaryUpdatedAt(String time) {
+    return 'Aktualizováno v $time';
+  }
+
+  @override
+  String get summaryNoCopy =>
+      'Tento telefon zatím nemá kopii představení. Připojte se k internetu a stáhněte ji.';
+
+  @override
+  String get summaryGateUnknown => 'Vstup neznámý';
+
+  @override
+  String get summaryNoCategory => 'Bez kategorie';
+
+  @override
+  String get summaryRecentEmpty => 'Zatím nikdo nevstoupil.';
+
+  @override
+  String get summarySearchHint =>
+      'Najít hosta: jméno, objednávka nebo vstupenka';
+
+  @override
+  String get summarySearchAction => 'Otevřít seznam hostů';
+
+  @override
+  String get conflictsTitle => 'Konflikty';
+
+  @override
+  String get summaryConflictsOpenHint => 'Vstupenky, které prošly víckrát';
+
+  @override
+  String conflictsMore(int count) {
+    return '$count+ konfliktů';
+  }
+
+  @override
+  String get conflictsUnavailable => 'Konflikty vidí jen zařízení pořadatele.';
+
+  @override
+  String get conflictsSessionGone =>
+      'Toto představení už pro toto zařízení není dostupné.';
+
+  @override
+  String conflictsLoadedAt(String time) {
+    return 'Seznam načten v $time';
+  }
+
+  @override
+  String conflictsOfflineAt(String time) {
+    return 'Bez připojení. Seznam načten v $time';
+  }
+
+  @override
+  String conflictsCut(int count) {
+    return 'Zobrazeno prvních $count konfliktů.';
+  }
+
+  @override
+  String get conflictsFirst => 'První vstup';
+
+  @override
+  String get conflictsSecond => 'Druhý vstup';
+
+  @override
+  String get conflictsSourceArenaApp => 'Aplikace Arena';
+
+  @override
+  String get conflictsSourceMacs => 'MACS';
+
+  @override
+  String get conflictsSourceArenaScanner => 'Skener Arena';
+
+  @override
+  String get conflictsSourceLegacy => 'Starý skener';
+
+  @override
+  String get conflictsMarkOffline => 'Offline';
+
+  @override
+  String get conflictsMarkTimeSuspect => 'Čas není ověřen';
 }

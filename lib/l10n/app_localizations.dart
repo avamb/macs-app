@@ -1484,6 +1484,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone could not record the mark. Try again.'**
   String get markNotRecorded;
+
+  /// No description provided for @summaryUpdatedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String summaryUpdatedAt(String time);
+
+  /// No description provided for @summaryNoCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no copy of the session yet. Connect to the internet to download it.'**
+  String get summaryNoCopy;
+
+  /// No description provided for @summaryGateUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Entrance not known'**
+  String get summaryGateUnknown;
+
+  /// No description provided for @summaryNoCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'No category'**
+  String get summaryNoCategory;
+
+  /// No description provided for @summaryRecentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody has entered yet.'**
+  String get summaryRecentEmpty;
+
+  /// No description provided for @summarySearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a guest: name, order or ticket'**
+  String get summarySearchHint;
+
+  /// No description provided for @summarySearchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the guest list'**
+  String get summarySearchAction;
+
+  /// No description provided for @conflictsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicts'**
+  String get conflictsTitle;
+
+  /// No description provided for @summaryConflictsOpenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tickets that went in more than once'**
+  String get summaryConflictsOpenHint;
+
+  /// No description provided for @conflictsMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}+ conflicts'**
+  String conflictsMore(int count);
+
+  /// No description provided for @conflictsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicts are shown on the organizer\'s device only.'**
+  String get conflictsUnavailable;
+
+  /// No description provided for @conflictsSessionGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This session is no longer available to this device.'**
+  String get conflictsSessionGone;
+
+  /// No description provided for @conflictsLoadedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'List loaded at {time}'**
+  String conflictsLoadedAt(String time);
+
+  /// No description provided for @conflictsOfflineAt.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. List loaded at {time}'**
+  String conflictsOfflineAt(String time);
+
+  /// No description provided for @conflictsCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {count} conflicts.'**
+  String conflictsCut(int count);
+
+  /// No description provided for @conflictsFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'First entry'**
+  String get conflictsFirst;
+
+  /// No description provided for @conflictsSecond.
+  ///
+  /// In en, this message translates to:
+  /// **'Second entry'**
+  String get conflictsSecond;
+
+  /// No description provided for @conflictsSourceArenaApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Arena app'**
+  String get conflictsSourceArenaApp;
+
+  /// No description provided for @conflictsSourceMacs.
+  ///
+  /// In en, this message translates to:
+  /// **'MACS'**
+  String get conflictsSourceMacs;
+
+  /// No description provided for @conflictsSourceArenaScanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Arena scanner'**
+  String get conflictsSourceArenaScanner;
+
+  /// No description provided for @conflictsSourceLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Old scanner'**
+  String get conflictsSourceLegacy;
+
+  /// No description provided for @conflictsMarkOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get conflictsMarkOffline;
+
+  /// No description provided for @conflictsMarkTimeSuspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Time not trusted'**
+  String get conflictsMarkTimeSuspect;
 }
 
 class _AppLocalizationsDelegate

@@ -16,6 +16,7 @@ void main() {
     'scan': '/session/s1/scan',
     'guests': '/session/s1/guests',
     'summary': '/session/s1/summary',
+    'conflicts': '/session/s1/conflicts',
     'controllers': '/controllers',
     'settings': '/settings',
   };

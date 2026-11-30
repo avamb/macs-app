@@ -444,5 +444,63 @@
   "markRefusedInvalid": "This ticket is cancelled or refunded.",
   "markRefusedOther": "The mark was not accepted.",
   "markFailed": "Could not mark this guest. Try again.",
-  "markNotRecorded": "This phone could not record the mark. Try again."
+  "markNotRecorded": "This phone could not record the mark. Try again.",
+  "summaryUpdatedAt": "Updated {time}",
+  "@summaryUpdatedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryNoCopy": "This phone has no copy of the session yet. Connect to the internet to download it.",
+  "summaryGateUnknown": "Entrance not known",
+  "summaryNoCategory": "No category",
+  "summaryRecentEmpty": "Nobody has entered yet.",
+  "summarySearchHint": "Find a guest: name, order or ticket",
+  "summarySearchAction": "Open the guest list",
+  "conflictsTitle": "Conflicts",
+  "summaryConflictsOpenHint": "Tickets that went in more than once",
+  "conflictsMore": "{count}+ conflicts",
+  "@conflictsMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "conflictsUnavailable": "Conflicts are shown on the organizer's device only.",
+  "conflictsSessionGone": "This session is no longer available to this device.",
+  "conflictsLoadedAt": "List loaded at {time}",
+  "@conflictsLoadedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "conflictsOfflineAt": "No connection. List loaded at {time}",
+  "@conflictsOfflineAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "conflictsCut": "Showing the first {count} conflicts.",
+  "@conflictsCut": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "conflictsFirst": "First entry",
+  "conflictsSecond": "Second entry",
+  "conflictsSourceArenaApp": "Arena app",
+  "conflictsSourceMacs": "MACS",
+  "conflictsSourceArenaScanner": "Arena scanner",
+  "conflictsSourceLegacy": "Old scanner",
+  "conflictsMarkOffline": "Offline",
+  "conflictsMarkTimeSuspect": "Time not trusted"
 }

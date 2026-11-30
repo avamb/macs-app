@@ -249,6 +249,31 @@ abstract class GuestsRepository {
   Future<void> undoMark(String sessionId, String ticketId);
 }
 
+/// The server says conflicts are for the organizer's device only (403
+/// `scanner_app.organizer_only`): the screens hide them.
+class ConflictsHiddenException implements Exception {
+  const ConflictsHiddenException();
+  @override
+  String toString() => 'ConflictsHiddenException';
+}
+
+/// The session is gone or hidden from this device (404
+/// `scanner_app.session_not_found`).
+class SessionGoneException implements Exception {
+  const SessionGoneException();
+  @override
+  String toString() => 'SessionGoneException';
+}
+
+/// Scans that were not the first pass of their ticket (spec 69, B.6).
+abstract class ConflictsRepository {
+  /// Asks the server; without a connection answers with the last list loaded
+  /// (marked [ConflictsSnapshot.fromCache]) or, when there is none, throws
+  /// what the network threw. Throws [ConflictsHiddenException] and
+  /// [SessionGoneException].
+  Future<ConflictsSnapshot> load(String sessionId);
+}
+
 abstract class PassesRepository {
   Future<List<ScannerPass>> list();
   Future<void> setPassActive(String passId, bool active);
