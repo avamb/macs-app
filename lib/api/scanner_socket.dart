@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api_client.dart';
@@ -33,6 +34,23 @@ Future<WebSocketChannel> connectWebSocket(Uri uri) async {
   return c;
 }
 
+/// The socket's address for [baseUrl]: plain `ws` only for a development
+/// server on this machine, `wss` for everything else.
+Uri socketUri(String baseUrl, String ticket) {
+  final base = Uri.parse(baseUrl);
+  const local = {'localhost', '127.0.0.1', '10.0.2.2'};
+  final root = base.path.endsWith('/')
+      ? base.path.substring(0, base.path.length - 1)
+      : base.path;
+  return Uri(
+    scheme: base.scheme == 'http' && local.contains(base.host) ? 'ws' : 'wss',
+    host: base.host,
+    port: base.hasPort ? base.port : null,
+    path: '$root$kSocketPath',
+    queryParameters: {'ticket': ticket},
+  );
+}
+
 const kSocketTicketPath = '/v1/scanner-app/ws-ticket';
 const kSocketPath = '/v1/scanner-app/ws';
 
@@ -40,7 +58,7 @@ const kSocketPath = '/v1/scanner-app/ws';
 const kCloseRevoked = 4401;
 const kClosePassClosed = 4403;
 
-class ScannerSocketClient {
+class ScannerSocketClient with WidgetsBindingObserver {
   ScannerSocketClient({
     required this.client,
     required this.onChanges,
@@ -52,9 +70,19 @@ class ScannerSocketClient {
     this.minPause = const Duration(seconds: 1),
     this.maxPause = const Duration(seconds: 30),
     this.stableAfter = const Duration(minutes: 1),
+    this.silenceLimit = const Duration(seconds: 60),
   })  : _connect = connect ?? connectWebSocket,
         _delay = delay,
-        _now = now ?? DateTime.now;
+        _now = now ?? DateTime.now {
+    // an organization erased (disconnect, revocation) takes its socket down;
+    // the one now in use, if any, gets its own
+    _removeErased = client.addErasedListener((org) {
+      if (_terminalOrg == org) _terminalOrg = null;
+      scheduleMicrotask(refresh);
+    });
+  }
+
+  late final void Function() _removeErased;
 
   final ApiClient client;
 
@@ -77,10 +105,25 @@ class ScannerSocketClient {
   /// A connection that held this long resets the pause to [minPause].
   final Duration stableAfter;
 
+  /// The server pings every 25 s: this long without any message and the
+  /// socket is taken for dead and opened again.
+  final Duration silenceLimit;
+
   int _users = 0;
   int _run = 0;
   WebSocketChannel? _channel;
   bool _disposed = false;
+
+  /// The organization the running loop belongs to, and whether it runs.
+  String? _org;
+  bool _running = false;
+
+  /// An organization whose pass is closed: no new socket for it until it is
+  /// erased or another organization is in use.
+  String? _terminalOrg;
+
+  /// The app is in the background: no socket.
+  bool _background = false;
 
   /// How many connections were opened (for tests).
   int connections = 0;
@@ -91,9 +134,54 @@ class ScannerSocketClient {
   void retain() {
     if (_disposed) return;
     _users++;
-    if (_users == 1) {
-      final run = ++_run;
-      unawaited(_loop(run));
+    if (_users == 1) _start();
+  }
+
+  void _start({bool resync = false}) {
+    if (_disposed || _users == 0 || _background) return;
+    final org = client.state.selected;
+    if (org == null || org == _terminalOrg) {
+      _org = null;
+      _running = false;
+      return;
+    }
+    _org = org;
+    _running = true;
+    final run = ++_run;
+    unawaited(() async {
+      try {
+        await _loop(run, org, resync);
+      } finally {
+        if (run == _run) _running = false;
+      }
+    }());
+  }
+
+  /// The organization in use may have changed (or the socket ended for
+  /// good): a socket of another organization closes and one for the
+  /// current organization opens.
+  void refresh() {
+    if (_disposed || _users == 0 || _background) return;
+    final sel = client.state.selected;
+    if (_running && _org == sel) return;
+    if (!_running && sel == null) return;
+    _stop();
+    _start();
+  }
+
+  /// The app went to the background: the socket closes. Back in front it
+  /// opens at once and the changes are asked once.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final away = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached;
+    if (away && !_background) {
+      _background = true;
+      _stop();
+    } else if (state == AppLifecycleState.resumed && _background) {
+      _background = false;
+      _start(resync: true);
     }
   }
 
@@ -104,6 +192,7 @@ class ScannerSocketClient {
   }
 
   void dispose() {
+    _removeErased();
     _disposed = true;
     _users = 0;
     _stop();
@@ -126,6 +215,7 @@ class ScannerSocketClient {
 
   void _stop() {
     _run++;
+    _running = false;
     _timer?.cancel();
     _timer = null;
     final sleeping = _sleeping;
@@ -144,25 +234,13 @@ class ScannerSocketClient {
     }
   }
 
-  Uri _uri(String ticket) {
-    final base = Uri.parse(client.baseUrl);
-    return Uri(
-      scheme: base.scheme == 'http' ? 'ws' : 'wss',
-      host: base.host,
-      port: base.hasPort ? base.port : null,
-      path: '${base.path.endsWith('/') ? base.path.substring(0, base.path.length - 1) : base.path}$kSocketPath',
-      queryParameters: {'ticket': ticket},
-    );
-  }
-
   bool _live(int run) => run == _run && !_disposed;
 
-  Future<void> _loop(int run) async {
+  Future<void> _loop(int run, String org, bool resync) async {
     var pause = minPause;
-    var reconnecting = false;
+    var reconnecting = resync;
     while (_live(run)) {
-      final org = client.state.selected;
-      if (org == null) return; // nothing paired: the next screen retains again
+      if (!client.state.orgs.containsKey(org)) return; // unpaired
       Duration? wait;
       try {
         final body = await client.authed('POST', kSocketTicketPath, orgId: org);
@@ -171,7 +249,7 @@ class ScannerSocketClient {
           throw const BadResponseException('no socket ticket');
         }
         if (!_live(run)) return;
-        final channel = await _connect(_uri(ticket));
+        final channel = await _connect(socketUri(client.baseUrl, ticket));
         if (!_live(run)) {
           await _closeQuietly(channel);
           return;
@@ -179,7 +257,10 @@ class ScannerSocketClient {
         _channel = channel;
         connections++;
         final since = _now();
-        if (reconnecting) unawaited(_guard(() => onResync(org)));
+        if (reconnecting) {
+          reconnecting = false;
+          unawaited(_guard(() => onResync(org)));
+        }
         final end = await _listen(run, org, channel);
         if (identical(_channel, channel)) _channel = null;
         if (end == _End.stop) return;
@@ -190,6 +271,7 @@ class ScannerSocketClient {
         return;
       } on ApiException catch (e) {
         if (e.status == 403 && e.code == kPassClosed) {
+          _terminalOrg = org;
           await _guard(() => onPassClosed(org));
           return;
         }
@@ -220,8 +302,21 @@ class ScannerSocketClient {
   Future<_End> _listen(int run, String org, WebSocketChannel channel) async {
     var end = _End.again;
     final done = Completer<void>();
+    Timer? watch;
+    void arm() {
+      watch?.cancel();
+      watch = Timer(silenceLimit, () {
+        // nothing, not even a ping: the socket is dead
+        unawaited(_closeQuietly(channel));
+        if (!done.isCompleted) done.complete();
+      });
+    }
+
+    arm();
     final sub = channel.stream.listen((data) {
-      if (!_live(run) || data is! String) return;
+      if (!_live(run)) return;
+      arm();
+      if (data is! String) return;
       final Object? m;
       try {
         m = jsonDecode(data);
@@ -240,6 +335,7 @@ class ScannerSocketClient {
           unawaited(_revoked(org));
         case 'pass_closed':
           end = _End.stop;
+          _terminalOrg = org;
           unawaited(_guard(() => onPassClosed(org)));
         default:
           break; // ping and anything unknown
@@ -250,6 +346,7 @@ class ScannerSocketClient {
       if (!done.isCompleted) done.complete();
     }, cancelOnError: true);
     await done.future;
+    watch?.cancel();
     await sub.cancel();
     if (end == _End.again) {
       final code = channel.closeCode;
@@ -258,6 +355,7 @@ class ScannerSocketClient {
         await _revoked(org);
       } else if (code == kClosePassClosed) {
         end = _End.stop;
+        _terminalOrg = org;
         await _guard(() => onPassClosed(org));
       }
     }

@@ -273,7 +273,7 @@ class OfflineEngine {
     if (_closed || !(_attached[org]?.contains(sessionId) ?? false)) {
       return false;
     }
-    await syncSession(org, sessionId);
+    await syncSession(org, sessionId, again: true);
     return true;
   }
 
@@ -295,16 +295,35 @@ class OfflineEngine {
     }
   }
 
-  Future<void> syncSession(String org, String sessionId) =>
-      _single('$org|$sessionId', () => _syncSession(org, sessionId));
+  /// With [again], a call that finds a sync already running makes it run
+  /// once more when it ends: what the hint announced may have arrived after
+  /// that sync had read the journal.
+  Future<void> syncSession(String org, String sessionId,
+          {bool again = false}) =>
+      _single('$org|$sessionId', () => _syncSession(org, sessionId),
+          again: again);
 
-  Future<void> _single(String key, Future<void> Function() f) {
+  final Set<String> _rerun = {};
+
+  /// The session's scan screen was closed: hints no longer sync it.
+  void detach(String org, String sessionId) {
+    _attached[org]?.remove(sessionId);
+  }
+
+  Future<void> _single(String key, Future<void> Function() f,
+      {bool again = false}) {
     final cur = _flights[key];
-    if (cur != null) return cur;
+    if (cur != null) {
+      if (again) _rerun.add(key);
+      return cur;
+    }
     late final Future<void> fut;
     fut = (() async {
       try {
-        await f();
+        do {
+          _rerun.remove(key);
+          await f();
+        } while (_rerun.contains(key) && !_closed);
       } catch (_) {
         // never reaches the caller
       } finally {
@@ -566,6 +585,16 @@ class OfflineEngine {
     return s.hasUnsentOwn(code);
   }
 
+  /// Whether this phone has an entry of [ticketId] that the server has not
+  /// received yet (a queued mark or admit): asking the server about it could
+  /// let the same ticket in twice.
+  Future<bool> hasUnsentOwnTicket(
+      String org, String sessionId, String ticketId) async {
+    if (!await usable) return false;
+    final s = await open(org, sessionId);
+    return s.overlay.any((o) => o.ticketId == ticketId && s.isQueued(o.scanId));
+  }
+
   /// Adds something to the state of a session and writes the queue file. A
   /// state that was dropped meanwhile is looked up again and [add] runs on
   /// the new one ([undo] takes it back out of the old one). Returns whether
@@ -608,6 +637,7 @@ class OfflineEngine {
       code: q.code,
       ticketNumber: q.ticketNumber,
       undoTarget: undoTarget,
+      ticketId: q.record['ticket_id'] as String?,
       until: now.add(rolledBackKeep),
     );
   }
@@ -707,6 +737,71 @@ class OfflineEngine {
       if (!d.admitted) _saveFailed(q!);
     }
     return result;
+  }
+
+  /// A manual mark decided by the phone (no answer from the server): the same
+  /// rules as a scan of that ticket (decideManualByCopy). Only an admitting
+  /// decision is queued, together with the phone's own entry, both on disk
+  /// before this returns; a refusal or a yellow writes nothing and is
+  /// returned for the caller to report. An admit that could not be written
+  /// is taken back and EntryNotRecordedException is thrown.
+  Future<OfflineDecision> decideManual(
+    String org,
+    String sessionId,
+    Map<String, dynamic> record,
+    String ticketId,
+  ) async {
+    if (!await usable) throw const ScanNotConfirmedException();
+    await _clockReady();
+    final scanId = '${record['scan_id']}';
+    var s = await open(org, sessionId);
+    OfflineDecision judge(SessionState st) => decideManualByCopy(
+        st.unreadable ? null : st.copy, ticketId,
+        serverNow: serverNow(),
+        margin: _margin,
+        ownEntryAt: st.ownEntryAt);
+    var d = judge(s);
+    if (!d.admitted) return d;
+    QueuedScan? q;
+    var rolledBack = false;
+    final saved = await _addDurably(org, sessionId, (st) {
+      if (!identical(st, s)) {
+        s = st;
+        d = judge(st);
+      }
+      if (!d.admitted) return;
+      q = QueuedScan(
+        seq: st.nextSeq++,
+        record: {
+          ...record,
+          'offline': {'verdict': 'admitted'},
+        },
+        sessionId: sessionId,
+        phoneAdmitted: true,
+        ticketId: ticketId,
+        ticketNumber: d.ticket?.number,
+      );
+      st.queue.add(q!);
+      st.addOwn(OwnEntry(
+          scanId: scanId,
+          ticketId: ticketId,
+          at: serverNow(),
+          manual: true));
+    }, (st) {
+      st.queue.remove(q);
+      st.overlay.removeWhere((o) => o.scanId == scanId);
+    }, rollback: (st) {
+      if (!d.admitted) return;
+      if (!st.queue.remove(q)) return;
+      st.overlay.removeWhere((o) => o.scanId == scanId);
+      rolledBack = true;
+    });
+    if (!d.admitted) return d;
+    if (!saved && q != null && rolledBack) {
+      _keepRolledBack(org, sessionId, q!);
+      throw const EntryNotRecordedException();
+    }
+    return d;
   }
 
   /// The scan is shown but could not be written to the phone's storage: the
@@ -1039,10 +1134,9 @@ class OfflineEngine {
     final out = <GuestCopyTicket>[];
     for (final id in c.tickets.keys) {
       final mine = s.overlay.where((o) => o.ticketId == id).toList();
-      // every own entry of it is being taken back (the undo waits in the
-      // queue): the list shows what the server's data says
-      final backing = mine.isNotEmpty && mine.every((o) => o.undoScanId != null);
-      final t = backing ? c.tickets[id] : s.effectiveTicket(id);
+      // an entry whose undo still waits for the server counts: the person
+      // is inside until the server accepts the undo
+      final t = s.effectiveTicket(id);
       if (t == null) continue;
       final undoable =
           mine.any((o) => o.manual && o.undoScanId == null);
@@ -1190,9 +1284,10 @@ class OfflineEngine {
     final tid = a.ticket?['ticket_id'];
     s.addOwn(OwnEntry(
       scanId: a.scanId,
-      ticketId: tid is String && tid.isNotEmpty ? tid : null,
+      ticketId: tid is String && tid.isNotEmpty ? tid : r.ticketId,
       at: serverNow(),
       code: r.code.isEmpty ? null : r.code,
+      manual: r.kind == 'manual',
     ));
     _notify(
         s,
@@ -1390,8 +1485,10 @@ class _RolledBack {
     required this.until,
     this.ticketNumber,
     this.undoTarget,
+    this.ticketId,
   });
   final String org;
+  final String? ticketId;
   final String sessionId;
   final String kind;
   final String code;

@@ -76,6 +76,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
       msg = switch (e.reason) {
         'already_used' => l.markRefusedUsed,
         'cancelled' || 'refunded' => l.markRefusedInvalid,
+        'copy_expired' || 'not_found' => l.markFailed,
         _ => l.markRefusedOther,
       };
     } on EntryNotRecordedException {
@@ -150,12 +151,8 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(error: e, onRetry: _refresh),
         data: (data) {
-          if (!guestListVisible(device, data)) {
-            // A controller pass reads names only while the copy carries
-            // them; without them the list is not offered at all.
-            return _Message(
-                text: data.hasCopy ? l.guestsUnavailable : l.guestsNoCopy,
-                onRetry: data.hasCopy ? null : _refresh);
+          if (!guestListVisible(device)) {
+            return _Message(text: l.guestsUnavailable);
           }
           if (!data.hasCopy) {
             return _Message(text: l.guestsNoCopy, onRetry: _refresh);

@@ -81,23 +81,19 @@ void main() {
       final l = await g.listing('s1');
       expect(l.namesIncluded, isFalse);
       expect(l.guests.every((x) => x.name.isEmpty), isTrue);
-      // a controller pass does not get the list then, an organizer does
-      expect(guestListVisible(controllerWithGuests, l), isFalse);
-      expect(guestListVisible(organizer, l), isTrue);
+      // past the names' time the list stays for whoever may open it
+      expect(guestListVisible(controllerWithGuests), isTrue);
+      expect(guestListVisible(organizer), isTrue);
       // search still finds the ticket by its number
       expect(filterGuests(l.guests, query: 'N-t2'), hasLength(1));
       await r.close();
     });
 
-    test('a controller pass sees the list only with names, and only if '
-        'allowed', () async {
-      final (r, g) = await rig();
-      final l = await g.listing('s1');
-      expect(guestListVisible(controllerWithGuests, l), isTrue);
-      expect(guestListVisible(controller, l), isFalse);
-      expect(guestListVisible(null, l), isFalse);
-      expect(guestListVisible(controllerWithGuests, null), isFalse);
-      await r.close();
+    test('a controller pass sees the list only when the pass allows it',
+        () async {
+      expect(guestListVisible(controllerWithGuests), isTrue);
+      expect(guestListVisible(controller), isFalse);
+      expect(guestListVisible(null), isFalse);
     });
 
     test('no copy and no connection: the list says so', () async {
@@ -132,7 +128,7 @@ void main() {
       expect(await r.engine.unsynced('o1'), 1);
 
       // the same ticket cannot be marked twice on this phone
-      expect(() => g.markEntered('s1', 't1'),
+      await expectLater(g.markEntered('s1', 't1'),
           throwsA(isA<MarkRefusedException>()));
 
       r.server.offline = false;
@@ -147,8 +143,9 @@ void main() {
       await r.close();
     });
 
-    test('undo of an offline manual mark rides behind it, and the list '
-        'shows the guest as not entered', () async {
+    test('undo of an offline manual mark rides behind it; the guest stays '
+        'entered until the server accepts the undo, and cannot be marked '
+        'again meanwhile', () async {
       final (r, g) = await rig();
       r.server.offline = true;
       await g.markEntered('s1', 't1');
@@ -156,8 +153,12 @@ void main() {
 
       final l = await g.listing('s1');
       final t1 = l.guests.firstWhere((x) => x.ticketId == 't1');
-      expect(t1.entered, isFalse);
+      expect(t1.entered, isTrue);
       expect(t1.undoable, isFalse);
+      await expectLater(
+          g.markEntered('s1', 't1'),
+          throwsA(isA<MarkRefusedException>()
+              .having((e) => e.reason, 'reason', 'already_used')));
       final queue = r.store.peek('o1', 's1')!.queue;
       expect([for (final q in queue) q.kind], ['manual', 'undo']);
 
@@ -219,13 +220,102 @@ void main() {
       await r.close();
     });
 
-    test('a cancelled or entered ticket is not marked at all', () async {
+    group('offline manual mark is decided like a scan', () {
+      Future<void> refused(ApiGuestsRepository g, Rig r, String id,
+          String reason) async {
+        r.server.offline = true;
+        await expectLater(
+            g.markEntered('s1', id),
+            throwsA(isA<MarkRefusedException>()
+                .having((e) => e.reason, 'reason', reason)));
+        expect(r.store.peek('o1', 's1')!.queue, isEmpty,
+            reason: 'a refusal queues nothing');
+      }
+
+      test('a: own entry with its undo pending still refuses', () async {
+        final (r, g) = await rig();
+        r.server.offline = true;
+        await g.markEntered('s1', 't1');
+        await g.undoMark('s1', 't1');
+        await expectLater(g.markEntered('s1', 't1'),
+            throwsA(isA<MarkRefusedException>()));
+        expect(r.store.peek('o1', 's1')!.queue, hasLength(2));
+        await r.close();
+      });
+
+      test('b: a copy past valid_until decides nothing', () async {
+        final (r, g) = await rig();
+        r.phone = r.phone.add(const Duration(hours: 13));
+        await refused(g, r, 't1', 'copy_expired');
+        await r.close();
+      });
+
+      test('c: a cancelled session admits nobody', () async {
+        final r = Rig();
+        r.server.session = {...r.server.session, 'status': 'cancelled'};
+        await r.ready(tickets: [tk('t1')]);
+        final g = ApiGuestsRepository(r.client, r.engine, r.repo);
+        await refused(g, r, 't1', 'cancelled');
+        await r.close();
+      });
+
+      test('d: doors not open', () async {
+        final r = Rig();
+        r.server.session = {
+          ...r.server.session,
+          'doors_open_at': '2026-12-05T18:00:00Z'
+        };
+        await r.ready(tickets: [tk('t1')]);
+        final g = ApiGuestsRepository(r.client, r.engine, r.repo);
+        await refused(g, r, 't1', 'doors_not_open');
+        await r.close();
+      });
+
+      test('e: a ticket the copy does not hold', () async {
+        final (r, g) = await rig();
+        await refused(g, r, 'ghost', 'not_found');
+        await r.close();
+      });
+
+      test('cancelled and already entered tickets', () async {
+        final (r, g) = await rig();
+        await refused(g, r, 't4', 'cancelled');
+        await refused(g, r, 't3', 'already_used');
+        await r.close();
+      });
+    });
+
+    test('M1: the undo of a mark survives the changes sync that drops the '
+        'overlay entry', () async {
       final (r, g) = await rig();
-      await expectLater(g.markEntered('s1', 't4'),
-          throwsA(isA<MarkRefusedException>()));
-      await expectLater(g.markEntered('s1', 't3'),
-          throwsA(isA<MarkRefusedException>()));
-      expect(r.server.scanBatches, isEmpty);
+      await g.markEntered('s1', 't1');
+      final markId = r.server.scanBatches.expand((b) => b).single['scan_id'];
+      // the server's journal now shows the entry: the overlay entry goes
+      r.server.changes.add({
+        'tickets': [
+          tk('t1',
+              holder: 'Anna Novak',
+              enteredAt: r.phone,
+              inside: true,
+              firstEntry: {'at': r.phone.toIso8601String()})
+        ],
+      });
+      await r.engine.syncSession('o1', 's1');
+      expect(r.store.peek('o1', 's1')!.overlay, isEmpty);
+      var t1 = (await g.listing('s1')).guests.firstWhere((x) => x.ticketId == 't1');
+      expect(t1.entered, isTrue);
+      expect(t1.undoable, isTrue);
+
+      r.server.changes.add({
+        'tickets': [tk('t1', holder: 'Anna Novak')],
+      });
+      await g.undoMark('s1', 't1');
+      await r.engine.syncSession('o1', 's1');
+      final sent = r.server.scanBatches.expand((b) => b).toList();
+      expect(sent.last['kind'], 'undo');
+      expect(sent.last['target_scan_id'], markId);
+      t1 = (await g.listing('s1')).guests.firstWhere((x) => x.ticketId == 't1');
+      expect(t1.entered, isFalse);
       await r.close();
     });
   });
@@ -311,17 +401,27 @@ void main() {
       expect(find.text('Ticket N-a'), findsOneWidget);
     });
 
-    testWidgets('a controller pass without names in the copy gets no list',
-        (tester) async {
+    testWidgets('a controller pass past the names time keeps the list, '
+        'without names', (tester) async {
       final repo = _FakeGuests([guest('a', '')], names: false);
       await pumpApp(tester,
           device: controllerWithGuests,
           go: '/session/s1/guests',
           overrides: [guestsRepositoryProvider.overrideWithValue(repo)]);
-      expect(find.text('Ticket N-a'), findsNothing);
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('Mark as entered'), findsNothing);
-      expect(find.textContaining('no guest names'), findsOneWidget);
+      expect(find.text('Ticket N-a'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'N-a');
+      await tester.pumpAndSettle();
+      expect(find.text('Ticket N-a'), findsOneWidget);
+    });
+
+    testWidgets('a controller without the pass switch gets no list',
+        (tester) async {
+      final repo = _FakeGuests([guest('a', 'Anna Novak')]);
+      await pumpApp(tester,
+          device: controller,
+          go: '/session/s1/guests',
+          overrides: [guestsRepositoryProvider.overrideWithValue(repo)]);
+      expect(find.text('Anna Novak'), findsNothing);
     });
 
     testWidgets('a controller pass with names gets the list', (tester) async {
@@ -333,13 +433,9 @@ void main() {
       expect(find.text('Anna Novak'), findsOneWidget);
     });
 
-    testWidgets('the scan screen offers the list only when it is available',
+    testWidgets('the scan screen hides the list from a controller without it',
         (tester) async {
-      final noNames = _FakeGuests([guest('a', '')], names: false);
-      await pumpApp(tester,
-          device: controllerWithGuests,
-          go: '/session/s1/scan',
-          overrides: [guestsRepositoryProvider.overrideWithValue(noNames)]);
+      await pumpApp(tester, device: controller, go: '/session/s1/scan');
       expect(find.byTooltip('Guest list'), findsNothing);
     });
 

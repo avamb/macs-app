@@ -170,7 +170,13 @@ final scannerSocketProvider = Provider<ScannerSocketClient?>((ref) {
     onResync: (org) => engine!.syncOrg(org),
     onPassClosed: (org) => engine!.passClosed(org),
   );
-  ref.onDispose(socket.dispose);
+  // the organization in use changed: the socket follows it
+  ref.listen(deviceProvider, (_, __) => socket.refresh());
+  WidgetsBinding.instance.addObserver(socket);
+  ref.onDispose(() {
+    WidgetsBinding.instance.removeObserver(socket);
+    socket.dispose();
+  });
   return socket;
 });
 
@@ -429,13 +435,10 @@ final guestListingProvider = FutureProvider.autoDispose
     .family<GuestListing, String>(
         (ref, id) => ref.watch(guestsRepositoryProvider).listing(id));
 
-/// Whether this device may open the guest list of a session: an organizer
-/// device always, a controller pass only while the copy carries the names.
-bool guestListVisible(DeviceInfo? device, GuestListing? listing) {
-  if (device == null || !device.canSeeGuests) return false;
-  if (device.isOrganizer) return true;
-  return listing != null && listing.hasCopy && listing.namesIncluded;
-}
+/// Whether this device may open the guest list: an organizer device always,
+/// a controller pass only when the organizer allowed it (`show_guest_names`).
+/// Past the names' time the list stays, without names (numbers still search).
+bool guestListVisible(DeviceInfo? device) => device?.canSeeGuests ?? false;
 
 final passesProvider = FutureProvider.autoDispose<List<ScannerPass>>(
     (ref) => ref.watch(passesRepositoryProvider).list());

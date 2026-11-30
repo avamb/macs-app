@@ -224,6 +224,12 @@ class MarkRefusedException implements Exception {
   String toString() => 'MarkRefusedException($reason)';
 }
 
+/// A scan repository that can stop following a session once its scan screen
+/// closed.
+abstract class SessionDetach {
+  void detachSession(String sessionId);
+}
+
 abstract class GuestsRepository {
   Future<List<Guest>> list(String sessionId);
 

@@ -135,7 +135,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _syncActive();
     // hints of the server socket; the 30-second poll stays as fallback
     _socket = ref.read(scannerSocketProvider)?..retain();
+    _scans = ref.read(scanRepositoryProvider);
   }
+
+  ScanRepository? _scans;
 
   ScannerSocketClient? _socket;
 
@@ -244,6 +247,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   @override
   void dispose() {
     _socket?.release();
+    final scans = _scans;
+    if (scans is SessionDetach) (scans as SessionDetach).detachSession(widget.sessionId);
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onKey);
     unawaited(_readsSub?.cancel());
@@ -606,13 +611,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         body: const _PassClosedView(),
       );
     }
-    // The guest list is offered to an organizer device always, to a pass only
-    // while the copy of this session carries the names.
-    final guestsOpen = guestListVisible(
-        device,
-        (device?.canSeeGuests ?? false) && !(device?.isOrganizer ?? false)
-            ? ref.watch(guestListingProvider(widget.sessionId)).valueOrNull
-            : null);
+    final guestsOpen = guestListVisible(device);
     final now = ref.watch(clockProvider)();
     final last = _last;
     final showUndo =

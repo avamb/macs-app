@@ -139,6 +139,69 @@ OfflineDecision decideByCopy(
       verdict: ScanVerdict.admitted, ticket: ticket, wireReason: null);
 }
 
+/// Judges a manual mark of [ticketId] (the guest list) by [copy]: the rules
+/// of a scan of that ticket. A copy missing or past its term is yellow (the
+/// phone does not decide); a ticket the copy does not hold is refused
+/// `not_found`; an own entry of this phone, even one whose undo is still
+/// pending, counts as inside.
+OfflineDecision decideManualByCopy(
+  SessionCopy? copy,
+  String ticketId, {
+  required DateTime serverNow,
+  Duration margin = Duration.zero,
+  DateTime? Function(String ticketId)? ownEntryAt,
+}) {
+  if (copy != null && copy.session.status == 'cancelled') {
+    return const OfflineDecision(
+        verdict: ScanVerdict.refused,
+        reason: RefusalReason.cancelled,
+        wireReason: 'cancelled');
+  }
+  if (copy == null || !serverNow.add(margin).isBefore(copy.validUntil)) {
+    return const OfflineDecision(
+        verdict: ScanVerdict.needsDecision,
+        wireReason: 'copy_expired',
+        yellow: YellowWhy.copyExpired);
+  }
+  final stored = copy.tickets[ticketId];
+  if (stored == null) {
+    return const OfflineDecision(
+        verdict: ScanVerdict.refused,
+        reason: RefusalReason.unknown,
+        wireReason: 'not_found');
+  }
+  final own = ownEntryAt?.call(ticketId);
+  final ticket = own == null
+      ? stored
+      : stored.copyWith(
+          enteredAt: stored.enteredAt ?? own,
+          inside: true,
+          firstEntry: stored.firstEntry ?? FirstEntry(at: own),
+        );
+  OfflineDecision refuse(RefusalReason r, String wire, {DateTime? opensAt}) =>
+      OfflineDecision(
+          verdict: ScanVerdict.refused,
+          reason: r,
+          wireReason: wire,
+          ticket: ticket,
+          opensAt: opensAt);
+  if (ticket.state == 'refunded') {
+    return refuse(RefusalReason.refunded, 'refunded');
+  }
+  if (ticket.state == 'cancelled') {
+    return refuse(RefusalReason.cancelled, 'cancelled');
+  }
+  if (ticket.usedWith(exitEnabled: copy.session.exitEnabled)) {
+    return refuse(RefusalReason.alreadyUsed, 'already_used');
+  }
+  final doors = copy.session.doorsOpenAt;
+  if (doors != null && serverNow.subtract(margin).isBefore(doors)) {
+    return refuse(RefusalReason.gateNotOpen, 'doors_not_open', opensAt: doors);
+  }
+  return OfflineDecision(
+      verdict: ScanVerdict.admitted, ticket: ticket, wireReason: null);
+}
+
 /// What the scan screen shows for [d].
 ScanResult resultOf(
   OfflineDecision d,

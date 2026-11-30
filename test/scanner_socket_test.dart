@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:arenasoldout_macs/api/scanner_socket.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 // ignore: depend_on_referenced_packages
@@ -67,10 +68,16 @@ class _Socket extends StreamChannelMixin<dynamic> implements WebSocketChannel {
 }
 
 class _Harness {
-  _Harness() {
+  _Harness({Duration silence = const Duration(minutes: 5)}) {
     rig = Rig();
     rig.server.extra = (req) async {
+      if (req.url.path.endsWith('/changes') && gate != null) {
+        final g = gate!;
+        gate = null;
+        await g.future;
+      }
       if (req.url.path == kSocketTicketPath) {
+        bearers.add(req.headers['Authorization']);
         tickets++;
         if (ticketErrors.isNotEmpty) return ticketErrors.removeAt(0);
         return http.Response(
@@ -103,6 +110,7 @@ class _Harness {
         await Future<void>.delayed(Duration.zero);
       },
       now: () => clock,
+      silenceLimit: silence,
       onChanges: (org, sid) async {
         await rig.engine.changesHint(org, sid);
       },
@@ -118,6 +126,10 @@ class _Harness {
   final delays = <Duration>[];
   final passClosed = <String>[];
   final ticketErrors = <http.Response>[];
+  final bearers = <String?>[];
+
+  /// Holds the next changes answer until completed.
+  Completer<void>? gate;
 
   /// What the next connects do: a [_Socket] to hand out, or an error.
   final script = <Object>[];
@@ -181,13 +193,64 @@ void main() {
     final before = h.changesRequests;
     h.socket.retain();
     await h.until(() => h.sockets.length == 1);
-    // two hints at once ride the same flight
-    s.hint('s1');
     s.hint('s1');
     await h.until(() => h.changesRequests > before);
     await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(h.changesRequests, before + 1);
     expect(s.sent, isEmpty);
+    await h.close();
+  });
+
+  test('M2: a hint during a running sync runs exactly one more', () async {
+    final h = _Harness();
+    final s = _Socket();
+    h.script.add(s);
+    await h.start();
+    h.rig.phone = h.rig.phone.add(const Duration(minutes: 1));
+    final before = h.changesRequests;
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 1);
+    h.gate = Completer<void>();
+    final gate = h.gate!;
+    unawaited(h.rig.engine.syncSession('o1', 's1'));
+    await h.until(() => h.changesRequests == before + 1);
+    s.hint('s1');
+    s.hint('s1'); // one more run, not two
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    gate.complete();
+    await h.until(() => h.changesRequests == before + 2);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(h.changesRequests, before + 2);
+    await h.close();
+  });
+
+  test('a hint for a screen that closed syncs nothing', () async {
+    final h = _Harness();
+    final s = _Socket();
+    h.script.add(s);
+    await h.start();
+    h.rig.phone = h.rig.phone.add(const Duration(minutes: 1));
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 1);
+    h.rig.engine.detach('o1', 's1');
+    final before = h.changesRequests;
+    s.hint('s1');
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(h.changesRequests, before);
+    await h.close();
+  });
+
+  test('M3: a socket that goes silent is dropped and opened again',
+      () async {
+    final h = _Harness(silence: const Duration(milliseconds: 80));
+    final a = _Socket(), b = _Socket();
+    h.script.addAll([a, b]);
+    await h.start();
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 2);
+    expect(a.closedByPhone, isTrue);
+    expect(h.delays, [const Duration(seconds: 1)]);
+    expect(h.resyncs, 1);
     await h.close();
   });
 
@@ -351,6 +414,107 @@ void main() {
     expect(h.tickets, 1);
     expect(h.uris, isEmpty);
     await h.close();
+  });
+
+  Future<void> pairSecond(_Harness h) => h.rig.client.addDevice({
+        'access_token': 'a2',
+        'access_expires_at':
+            h.rig.phone.add(const Duration(days: 3)).toIso8601String(),
+        'refresh_token': 'r2',
+        'me': {
+          'organization': {'id': 'o2', 'name': 'Two'},
+          'device': {'id': 'd2'},
+          'kind': 'organizer',
+        },
+      });
+
+  test('M4: switching organization moves the socket; an unpaired '
+      'organization\'s socket closes', () async {
+    final h = _Harness();
+    final a = _Socket(), b = _Socket();
+    h.script.addAll([a, b, _Socket()]);
+    await h.start();
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 1);
+    await pairSecond(h); // o2 is selected now
+    h.socket.refresh();
+    await h.until(() => h.sockets.length == 2);
+    expect(a.closedByPhone, isTrue);
+    expect(h.bearers, ['Bearer a', 'Bearer a2']);
+    // nothing moves while the organization stays the same
+    h.socket.refresh();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(h.sockets, hasLength(2));
+    // o2 is erased: its socket closes, o1 is not selected, so none opens
+    await h.rig.client.forget('o2');
+    await h.until(() => b.closedByPhone);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(h.sockets, hasLength(2));
+    // o1 selected again: a socket for it opens
+    await h.rig.client.selectOrganization('o1');
+    h.socket.refresh();
+    await h.until(() => h.sockets.length == 3);
+    await h.close();
+  });
+
+  test('M5: after a revocation the socket restarts when a device is paired '
+      'again, but a closed pass does not restart by itself', () async {
+    final h = _Harness();
+    final a = _Socket(), b = _Socket();
+    h.script.addAll([a, b]);
+    await h.start();
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 1);
+    a.say({'type': 'revoked'});
+    await a.end(kCloseRevoked);
+    await h.until(() => h.rig.client.state.orgs.isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(h.sockets, hasLength(1));
+    await pairSecond(h);
+    h.socket.refresh();
+    await h.until(() => h.sockets.length == 2);
+    expect(h.bearers.last, 'Bearer a2');
+    // the pass of o2 closes: refreshes alone never open a socket for it
+    b.say({'type': 'pass_closed'});
+    await b.end(kClosePassClosed);
+    await h.until(() => h.passClosed.contains('o2'));
+    final tickets = h.tickets;
+    h.socket.refresh();
+    h.socket.refresh();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(h.tickets, tickets);
+    await h.close();
+  });
+
+  test('M6: the socket closes in the background and opens at once on '
+      'resume, with one sync', () async {
+    final h = _Harness();
+    final a = _Socket(), b = _Socket();
+    h.script.addAll([a, b]);
+    await h.start();
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 1);
+    h.socket.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(a.closedByPhone, isFalse, reason: 'inactive is not background');
+    h.socket.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await h.until(() => a.closedByPhone);
+    expect(h.resyncs, 0);
+    h.socket.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await h.until(() => h.sockets.length == 2);
+    await h.until(() => h.resyncs == 1);
+    expect(h.delays, isEmpty);
+    await h.close();
+  });
+
+  test('plain ws only for a local development server', () {
+    expect(socketUri('https://api.test', 'T').toString(),
+        'wss://api.test/v1/scanner-app/ws?ticket=T');
+    expect(socketUri('http://api.test', 'T').scheme, 'wss');
+    expect(socketUri('http://localhost:8080', 'T').toString(),
+        'ws://localhost:8080/v1/scanner-app/ws?ticket=T');
+    expect(socketUri('http://10.0.2.2:8080', 'T').scheme, 'ws');
+    expect(socketUri('http://127.0.0.1:8080', 'T').scheme, 'ws');
   });
 
   test('release with nobody left closes the socket and ends the loop',
