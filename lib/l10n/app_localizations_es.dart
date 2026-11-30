@@ -827,15 +827,43 @@ class AppLocalizationsEs extends AppLocalizations {
   String get notAcceptedDeleteYes => 'Borrar';
 
   @override
-  String unpairNotAcceptedBody(int count) {
+  String get keptTitle => 'Se borrarán escaneos de este teléfono';
+
+  @override
+  String keptNotAccepted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'El servidor no aceptó $count escaneos.',
+      one: 'El servidor no aceptó 1 escaneo.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String keptUnreadable(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other:
-          'El servidor no aceptó $count escaneos. Al desvincular se borran. ¿Desvincular de todos modos?',
-      one:
-          'El servidor no aceptó 1 escaneo. Al desvincular se borra. ¿Desvincular de todos modos?',
+          '$count archivos de escaneos guardados no se pueden leer en este teléfono.',
+      one: '1 archivo de escaneos guardados no se puede leer en este teléfono.',
     );
     return '$_temp0';
   }
+
+  @override
+  String get keptUnknown =>
+      'El teléfono no pudo comprobar sus escaneos guardados. Puede que algunos no hayan llegado al servidor.';
+
+  @override
+  String get keptQuestion =>
+      'Se borran si continúas. ¿Continuar de todos modos?';
+
+  @override
+  String get keptContinue => 'Continuar';
+
+  @override
+  String get undoNotRecorded =>
+      'Este teléfono no pudo registrar la anulación. La entrada sigue contando. Inténtalo de nuevo.';
 }

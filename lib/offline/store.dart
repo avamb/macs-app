@@ -599,6 +599,22 @@ class OfflineStore {
     return false;
   }
 
+  /// Queue files of [org] on disk (as they are, set aside ones too): read
+  /// from the names only, nothing is opened. Throws when the directory
+  /// cannot be listed.
+  Future<int> queueFilesOnDisk(String org) async {
+    final prefix = offlineFilePrefix(org);
+    var n = 0;
+    for (final name in await files.list()) {
+      if (name.startsWith(prefix) &&
+          (name.endsWith('.queue') ||
+              (name.contains('.queue.') && name.endsWith('.bad')))) {
+        n++;
+      }
+    }
+    return n;
+  }
+
   /// Queue files of [org] that could not be opened and were set aside: the
   /// scans in them are lost to this phone, and the person is told how many.
   Future<int> setAsideQueues(String org) async {
@@ -712,12 +728,13 @@ class OfflineStore {
 
   /// Writes the queue file of [s] now (atomic temp + rename) and says whether
   /// it is on disk. False for a state that was dropped (the caller looks the
-  /// session up again) or whose files could not be read. True for a state of
-  /// an erased organization: there is nothing to keep. Writes of one session
-  /// run one after another, each with the queue as it is when its turn comes;
-  /// an unchanged queue costs nothing.
+  /// session up again), whose files could not be read, or of an organization
+  /// erased meanwhile (nothing is on disk: an entry shown as written would be
+  /// a person let in on nothing). Writes of one session run one after
+  /// another, each with the queue as it is when its turn comes; an unchanged
+  /// queue costs nothing.
   Future<bool> persistQueue(SessionState s) {
-    if (s.gen != (_erasures[s.orgId] ?? 0)) return Future.value(true);
+    if (s.gen != (_erasures[s.orgId] ?? 0)) return Future.value(false);
     if (s.dropped || s.unreadable) return Future.value(false);
     final f = s._qChain.then((_) => _locked(
         _id(s.orgId, s.sessionId), () => _writeQueue(s)));
@@ -727,7 +744,7 @@ class OfflineStore {
 
   Future<bool> _writeQueue(SessionState s) async {
     final gen = _erasures[s.orgId] ?? 0;
-    if (s.gen != gen) return true;
+    if (s.gen != gen) return false;
     if (s.dropped || s.unreadable) return false;
     final body = s.encodeQueue();
     if (body == s._qWritten) return true;
@@ -747,12 +764,12 @@ class OfflineStore {
         try {
           await files.delete(name);
         } catch (_) {}
-        return true;
+        return false; // erased meanwhile: not on disk
       }
       s._qWritten = body;
       return true;
     } catch (_) {
-      return (_erasures[s.orgId] ?? 0) != gen;
+      return false;
     }
   }
 

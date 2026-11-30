@@ -20,13 +20,21 @@ class _Scan implements ScanRepository, NotAcceptedSource {
   List<NotAcceptedScan> records;
   final bool offlineOff;
   final cleared = <bool>[];
+  ScanResult result = const ScanResult(verdict: ScanVerdict.admitted);
+  Object? decideError;
+  final clearedIds = <List<String>>[];
 
   @override
   Future<List<NotAcceptedScan>> notAcceptedScans() async => records;
   @override
-  Future<void> clearNotAccepted({required bool passClosed}) async {
+  Future<void> clearNotAccepted(Iterable<String> scanIds,
+      {required bool passClosed}) async {
     cleared.add(passClosed);
-    records = const [];
+    clearedIds.add(scanIds.toList());
+    records = [
+      for (final r in records)
+        if (!scanIds.contains(r.scanId)) r
+    ];
   }
 
   @override
@@ -40,10 +48,13 @@ class _Scan implements ScanRepository, NotAcceptedSource {
   @override
   Future<ScanResult> submit(String sessionId, String code,
           {bool checkOnly = false}) async =>
-      const ScanResult(verdict: ScanVerdict.admitted);
+      result;
   @override
   Future<void> decide(String sessionId, String code,
-      {required bool admit}) async {}
+      {required bool admit}) async {
+    final e = decideError;
+    if (e != null) throw e;
+  }
   @override
   Future<void> syncNow() async {}
   @override
@@ -54,9 +65,19 @@ class _Scan implements ScanRepository, NotAcceptedSource {
   Future<void> refreshCounters(String sessionId) async {}
 }
 
-class _Device implements DeviceRepository {
-  _Device(this.current);
+class _Device implements DeviceRepository, KeptScansSource {
+  _Device(this.current, {this.kept = const KeptScans(), this.keptError});
+  final KeptScans kept;
+  final Object? keptError;
   int unpairs = 0;
+
+  @override
+  Future<KeptScans> keptBeforeUnpair() async {
+    final e = keptError;
+    if (e != null) throw e;
+    return kept;
+  }
+
   @override
   DeviceInfo? current;
   final _changes = StreamController<DeviceChange>.broadcast();
@@ -131,6 +152,9 @@ void main() {
     await tester.tap(key('not-accepted-delete-yes'));
     await tester.pumpAndSettle();
     expect(scan.cleared, [false], reason: 'an open pass is not closed');
+    expect(scan.clearedIds, [
+      ['a']
+    ], reason: 'exactly the records shown');
     expect(find.byType(ScanScreen), findsOneWidget);
     expect(key('not-accepted'), findsNothing);
   });
@@ -152,6 +176,31 @@ void main() {
     expect(scan.cleared, [true]);
   });
 
+  testWidgets('an admit on a yellow that could not be recorded turns red, '
+      'never cleared as if done', (tester) async {
+    final scan = _Scan(const [])
+      ..result = const ScanResult(
+          verdict: ScanVerdict.needsDecision,
+          scanId: 'y1',
+          code: 'NOPE',
+          decidedByPhone: true)
+      ..decideError = const EntryNotRecordedException();
+    await _openScan(tester, scan);
+    await tester.tap(key('manual-entry'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('manual-field'), 'NOPE');
+    await tester.tap(key('manual-submit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Let in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Let in'), findsNothing);
+    expect(
+        find.text('This phone could not record the entry. Scan again or '
+            'check on another phone.'),
+        findsOneWidget);
+    expect(find.text('DENIED'), findsOneWidget);
+  });
+
   testWidgets('offline mode off: the scan screen says so and why',
       (tester) async {
     await _openScan(tester, _Scan(const [], offlineOff: true));
@@ -162,13 +211,9 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('"Disconnect" warns with the count of records the server did '
-      'not accept', (tester) async {
-    final d = _Device(organizer);
+  Future<_Device> startUnpair(WidgetTester tester, _Device d) async {
     await pumpApp(tester, device: organizer, go: '/settings', overrides: [
       deviceRepositoryProvider.overrideWithValue(d),
-      scanRepositoryProvider
-          .overrideWithValue(_Scan([..._records, ..._records])),
     ]);
     final button = find.text('Disconnect this phone');
     await tester.scrollUntilVisible(button, 200);
@@ -176,13 +221,35 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
     await tester.pumpAndSettle();
+    return d;
+  }
+
+  testWidgets('"Disconnect" warns with the count of records the server did '
+      'not accept and of records that cannot be read', (tester) async {
+    final d = await startUnpair(tester,
+        _Device(organizer, kept: const KeptScans(notAccepted: 2, unreadable: 1)));
+    expect(key('kept-scans'), findsOneWidget);
+    expect(find.textContaining('2 scans were not accepted by the server.'),
+        findsOneWidget);
     expect(
-        find.text('2 scans were not accepted by the server. Disconnecting '
-            'deletes them. Disconnect anyway?'),
+        find.textContaining(
+            '1 saved scan file cannot be read on this phone.'),
         findsOneWidget);
     expect(d.unpairs, 0, reason: 'not before the confirmation');
-    await tester.tap(key('unpair-not-accepted-anyway'));
+    await tester.tap(key('kept-scans-anyway'));
     await tester.pumpAndSettle();
     expect(d.unpairs, 1);
+  });
+
+  testWidgets('"Disconnect": counting fails -> the person is warned, "no" '
+      'keeps everything', (tester) async {
+    final d = await startUnpair(
+        tester, _Device(organizer, keptError: StateError('storage')));
+    expect(key('kept-scans'), findsOneWidget);
+    expect(find.textContaining('could not check its saved scans'),
+        findsOneWidget);
+    await tester.tap(key('kept-scans-keep'));
+    await tester.pumpAndSettle();
+    expect(d.unpairs, 0);
   });
 }

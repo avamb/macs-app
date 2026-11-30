@@ -25,8 +25,11 @@ String phoneVerdictWord(AppLocalizations l, PhoneVerdict v) => switch (v) {
 class NotAcceptedScreen extends ConsumerWidget {
   const NotAcceptedScreen({super.key});
 
-  Future<void> _delete(
-      BuildContext context, WidgetRef ref, int count) async {
+  /// Deletes exactly the records shown ([shown]): one refused after the
+  /// screen was read is not deleted with them.
+  Future<void> _delete(BuildContext context, WidgetRef ref,
+      List<NotAcceptedScan> shown) async {
+    final count = shown.length;
     final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
@@ -48,7 +51,9 @@ class NotAcceptedScreen extends ConsumerWidget {
     final scan = ref.read(scanRepositoryProvider);
     if (scan is NotAcceptedSource) {
       final closed = ref.read(deviceProvider)?.passClosed ?? false;
-      await (scan as NotAcceptedSource).clearNotAccepted(passClosed: closed);
+      await (scan as NotAcceptedSource).clearNotAccepted(
+          [for (final r in shown) r.scanId],
+          passClosed: closed);
     }
     ref.invalidate(notAcceptedProvider);
     if (context.mounted && context.canPop()) context.pop();
@@ -92,7 +97,7 @@ class NotAcceptedScreen extends ConsumerWidget {
                       key: const ValueKey('not-accepted-delete'),
                       style:
                           FilledButton.styleFrom(minimumSize: Tokens.minTouch),
-                      onPressed: () => _delete(context, ref, list.length),
+                      onPressed: () => _delete(context, ref, list),
                       icon: const Icon(Icons.delete_outline),
                       label: Text(l.notAcceptedDelete),
                     ),

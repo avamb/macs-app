@@ -266,5 +266,11 @@
   "notAcceptedDelete": "Borrar estos escaneos",
   "notAcceptedDeleteBody": "{count, plural, one{¿Borrar 1 escaneo? No se envía al servidor y no se puede recuperar.} other{¿Borrar {count} escaneos? No se envían al servidor y no se pueden recuperar.}}",
   "notAcceptedDeleteYes": "Borrar",
-  "unpairNotAcceptedBody": "{count, plural, one{El servidor no aceptó 1 escaneo. Al desvincular se borra. ¿Desvincular de todos modos?} other{El servidor no aceptó {count} escaneos. Al desvincular se borran. ¿Desvincular de todos modos?}}"
+  "keptTitle": "Se borrarán escaneos de este teléfono",
+  "keptNotAccepted": "{count, plural, one{El servidor no aceptó 1 escaneo.} other{El servidor no aceptó {count} escaneos.}}",
+  "keptUnreadable": "{count, plural, one{1 archivo de escaneos guardados no se puede leer en este teléfono.} other{{count} archivos de escaneos guardados no se pueden leer en este teléfono.}}",
+  "keptUnknown": "El teléfono no pudo comprobar sus escaneos guardados. Puede que algunos no hayan llegado al servidor.",
+  "keptQuestion": "Se borran si continúas. ¿Continuar de todos modos?",
+  "keptContinue": "Continuar",
+  "undoNotRecorded": "Este teléfono no pudo registrar la anulación. La entrada sigue contando. Inténtalo de nuevo."
 }

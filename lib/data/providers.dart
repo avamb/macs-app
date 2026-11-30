@@ -262,12 +262,15 @@ class DeviceController extends Notifier<DeviceInfo?> {
   /// holds would lose scans that could not be sent (the count).
   Future<PairError?> pair(String linkOrCode,
       {String? controllerName,
-      Future<bool> Function(int unsent)? confirmUnsent}) async {
+      Future<bool> Function(int unsent)? confirmUnsent,
+      Future<bool> Function(KeptScans kept)? confirmKept}) async {
     try {
       final repo = ref.read(deviceRepositoryProvider);
       final info = repo is ApiDeviceRepository
           ? await repo.pairConfirming(linkOrCode,
-              controllerName: controllerName, confirmUnsent: confirmUnsent)
+              controllerName: controllerName,
+              confirmUnsent: confirmUnsent,
+              confirmKept: confirmKept)
           : await repo.pair(linkOrCode, controllerName: controllerName);
       if (info == null) return const PairError(PairFailure.invalid);
       lastPairedCode = parsePairInput(linkOrCode) ?? linkOrCode.trim();
@@ -302,15 +305,17 @@ class DeviceController extends Notifier<DeviceInfo?> {
   Future<int> uploadBeforeUnpair() =>
       ref.read(deviceRepositoryProvider).uploadBeforeUnpair();
 
-  /// Before "Disconnect": how many scans the server did not accept are kept
-  /// on this phone (disconnecting deletes them, so the person is warned).
-  Future<int> notAcceptedBeforeUnpair() async {
+  /// Before "Disconnect": what it would delete besides the unsent scans
+  /// (records the server did not accept, records that cannot be read). When
+  /// that cannot be checked the answer says so ([KeptScans.unknown]): the
+  /// person is warned, never left to lose them silently.
+  Future<KeptScans> keptBeforeUnpair() async {
     try {
-      final scan = ref.read(scanRepositoryProvider);
-      if (scan is! NotAcceptedSource) return 0;
-      return (await (scan as NotAcceptedSource).notAcceptedScans()).length;
+      final repo = ref.read(deviceRepositoryProvider);
+      if (repo is! KeptScansSource) return const KeptScans();
+      return await (repo as KeptScansSource).keptBeforeUnpair();
     } catch (_) {
-      return 0;
+      return const KeptScans(unknown: true);
     }
   }
 

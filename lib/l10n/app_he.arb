@@ -266,5 +266,11 @@
   "notAcceptedDelete": "מחק את הסריקות האלה",
   "notAcceptedDeleteBody": "{count, plural, one{למחוק סריקה אחת? היא לא תישלח לשרת ואי אפשר לשחזר אותה.} other{למחוק {count} סריקות? הן לא יישלחו לשרת ואי אפשר לשחזר אותן.}}",
   "notAcceptedDeleteYes": "מחק",
-  "unpairNotAcceptedBody": "{count, plural, one{השרת לא קיבל סריקה אחת. הניתוק ימחק אותה. לנתק בכל זאת?} other{השרת לא קיבל {count} סריקות. הניתוק ימחק אותן. לנתק בכל זאת?}}"
+  "keptTitle": "סריקות בטלפון יימחקו",
+  "keptNotAccepted": "{count, plural, one{השרת לא קיבל סריקה אחת.} other{השרת לא קיבל {count} סריקות.}}",
+  "keptUnreadable": "{count, plural, one{קובץ סריקות שמור אחד לא ניתן לקריאה בטלפון הזה.} other{{count} קובצי סריקות שמורים לא ניתנים לקריאה בטלפון הזה.}}",
+  "keptUnknown": "הטלפון לא הצליח לבדוק את הסריקות השמורות. ייתכן שחלקן לא הגיעו לשרת.",
+  "keptQuestion": "הן יימחקו אם תמשיכו. להמשיך בכל זאת?",
+  "keptContinue": "המשך",
+  "undoNotRecorded": "הטלפון לא הצליח לרשום את הביטול. הכניסה עדיין נספרת. נסו שוב."
 }

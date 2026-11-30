@@ -27,9 +27,11 @@ import Flutter
         values.isExcludedFromBackup = true
         do {
           try url.setResourceValues(values)
-          // true only when the mark reads back: the app keeps no offline
-          // copy without it
-          let check = try url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+          // true only when the mark reads back from the file system (a fresh
+          // URL, no cached values): the app keeps no offline copy without it
+          url.removeAllCachedResourceValues()
+          let fresh = URL(fileURLWithPath: path, isDirectory: true)
+          let check = try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey])
           result(check.isExcludedFromBackup == true)
         } catch {
           result(FlutterError(code: "backup", message: "\(error)", details: nil))

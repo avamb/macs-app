@@ -128,9 +128,11 @@ class MemoryOfflineFiles implements OfflineFiles {
 class DirOfflineFiles implements OfflineFiles {
   DirOfflineFiles(this._dir, {this.onCreated});
 
-  /// Called once with the directory before it is first used; answers whether
-  /// the directory stays out of backups. False (or an error) refuses every
-  /// later read, write and listing with [OfflineStorageRefused].
+  /// Called with the directory before it is first used (and again whenever
+  /// it had to be made again); answers whether the directory stays out of
+  /// backups. False refuses every later read and write with
+  /// [OfflineStorageRefused]; listing and deleting what is there still work
+  /// (they keep nothing). An error is not an answer: it is tried again.
   final Future<bool> Function(String path)? onCreated;
   Future<bool>? _ready;
 
@@ -169,18 +171,30 @@ class DirOfflineFiles implements OfflineFiles {
     if (!await d.exists()) await d.create(recursive: true);
     final mark = onCreated;
     if (mark == null) return true;
-    try {
-      return await mark(d.path);
-    } catch (_) {
-      return false;
-    }
+    // an exception propagates: [prepare] forgets it and asks again later
+    return mark(d.path);
   }
 
   Future<Directory> _d() async {
     if (!await prepare()) throw const OfflineStorageRefused();
     final d = _resolved!;
-    if (!await d.exists()) await d.create(recursive: true);
+    if (!await d.exists()) {
+      // made again (deleted from outside): it needs the mark again
+      await d.create(recursive: true);
+      final mark = onCreated;
+      if (mark != null && !await mark(d.path)) {
+        _ready = Future.value(false);
+        throw const OfflineStorageRefused();
+      }
+    }
     return d;
+  }
+
+  /// The directory as it is, for listing and deleting: no mark needed, never
+  /// created. Null when it does not exist.
+  Future<Directory?> _existing() async {
+    final d = _resolved ??= await _dir();
+    return await d.exists() ? d : null;
   }
 
   Future<File> _file(String name) async =>
@@ -203,7 +217,9 @@ class DirOfflineFiles implements OfflineFiles {
 
   @override
   Future<void> delete(String name) async {
-    final f = await _file(name);
+    final d = await _existing();
+    if (d == null) return;
+    final f = File('${d.path}${Platform.pathSeparator}$name');
     for (final x in [f, File('${f.path}.tmp')]) {
       try {
         if (await x.exists()) await x.delete();
@@ -221,7 +237,8 @@ class DirOfflineFiles implements OfflineFiles {
 
   @override
   Future<List<String>> list() async {
-    final d = await _d();
+    final d = await _existing();
+    if (d == null) return const [];
     return [
       // `.tmp` leftovers too: an erase must take them with the rest
       await for (final e in d.list())

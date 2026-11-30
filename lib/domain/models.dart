@@ -328,7 +328,13 @@ class ScanStatus {
     this.notAccepted = 0,
     this.setAside = 0,
     this.offlineOff = false,
+    this.unreadable = 0,
   });
+
+  /// Saved records the phone cannot read now (offline mode off with files
+  /// of an earlier run, or files that could not be read): they stay on the
+  /// phone; disconnecting deletes them.
+  final int unreadable;
 
   /// Offline mode is off on this phone: its data could not be kept out of
   /// backups (iOS). Scanning works only with a connection.
@@ -348,6 +354,17 @@ class ScanStatus {
 
   /// Since when the phone has had no connection (null while online).
   final DateTime? offlineSince;
+}
+
+/// What disconnecting (or pairing the same organization again) would delete
+/// besides the unsent scans: records the server did not accept and saved
+/// records the phone cannot read. [unknown]: they could not be counted.
+class KeptScans {
+  const KeptScans({this.notAccepted = 0, this.unreadable = 0, this.unknown = false});
+  final int notAccepted;
+  final int unreadable;
+  final bool unknown;
+  bool get any => notAccepted > 0 || unreadable > 0 || unknown;
 }
 
 /// What the phone decided for a scan, as kept in its record.

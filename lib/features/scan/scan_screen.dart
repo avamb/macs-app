@@ -72,6 +72,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   /// Scans waiting on this phone, from the latest status.
   int _unsynced = 0;
+
+  /// Saved records the phone cannot read now, from the latest status.
+  int _unreadable = 0;
   static const _countersEvery = Duration(seconds: 30);
   static const _meEvery = Duration(minutes: 1);
 
@@ -402,6 +405,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       } on PassClosedException {
         _onPassClosed();
         return;
+      } on EntryNotRecordedException {
+        // the undo was not stored: the entry still counts, the strip stays
+        msg = l.undoNotRecorded;
       } catch (_) {
         // no answer: the strip stays, the person can try again
         msg = l.undoOther;
@@ -425,6 +431,21 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       await ref
           .read(scanRepositoryProvider)
           .decide(widget.sessionId, code, admit: admit);
+    } on EntryNotRecordedException {
+      // nothing was stored: the yellow gives way to the red "could not
+      // record", never cleared as if decided
+      if (!mounted) return;
+      final r = _result;
+      setState(() => _result = ScanResult(
+            verdict: ScanVerdict.refused,
+            reason: RefusalReason.notRecorded,
+            code: code,
+            scanId: r?.scanId,
+            guest: r?.guest,
+            ticketNumber: r?.ticketNumber,
+            decidedByPhone: true,
+          ));
+      return;
     } on OverrideNotAllowedException {
       if (!mounted) return;
       setState(() => _result = null);
@@ -465,7 +486,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       builder: (ctx) => AlertDialog(
         key: const ValueKey('leave-queue-dialog'),
         title: Text(l.leaveQueueTitle),
-        content: Text(l.leaveQueueBody(_unsynced)),
+        content: Text([
+          if (_unsynced > 0) l.leaveQueueBody(_unsynced),
+          if (_unreadable > 0) l.keptUnreadable(_unreadable),
+        ].join('\n\n')),
         actions: [
           TextButton(
             key: const ValueKey('leave-stay'),
@@ -584,11 +608,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     // A yellow result must be answered with its buttons: back does not leave.
     final mustDecide =
         _result?.verdict == ScanVerdict.needsDecision && !_resultCheckOnly;
-    if (status != null) _unsynced = status.unsynced;
+    if (status != null) {
+      _unsynced = status.unsynced;
+      _unreadable = status.unreadable;
+    }
+    final kept = _unsynced + _unreadable;
     return PopScope(
-      canPop: !mustDecide && _unsynced == 0,
+      canPop: !mustDecide && kept == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !mustDecide && _unsynced > 0) unawaited(_confirmLeave());
+        if (!didPop && !mustDecide && kept > 0) unawaited(_confirmLeave());
       },
       child: Scaffold(
         appBar: AppBar(

@@ -266,5 +266,11 @@
   "notAcceptedDelete": "Smazat tato skenování",
   "notAcceptedDeleteBody": "{count, plural, one{Smazat {count} skenování? Nebude odesláno na server a nelze ho obnovit.} few{Smazat {count} skenování? Nebudou odeslána na server a nelze je obnovit.} many{Smazat {count} skenování? Nebudou odeslána na server a nelze je obnovit.} other{Smazat {count} skenování? Nebudou odeslána na server a nelze je obnovit.}}",
   "notAcceptedDeleteYes": "Smazat",
-  "unpairNotAcceptedBody": "{count, plural, one{Server nepřijal {count} skenování. Odpojením se smaže. Přesto odpojit?} few{Server nepřijal {count} skenování. Odpojením se smažou. Přesto odpojit?} many{Server nepřijal {count} skenování. Odpojením se smažou. Přesto odpojit?} other{Server nepřijal {count} skenování. Odpojením se smažou. Přesto odpojit?}}"
+  "keptTitle": "Skenování v telefonu budou smazána",
+  "keptNotAccepted": "{count, plural, one{Server nepřijal {count} skenování.} few{Server nepřijal {count} skenování.} many{Server nepřijal {count} skenování.} other{Server nepřijal {count} skenování.}}",
+  "keptUnreadable": "{count, plural, one{{count} soubor uložených skenování nelze v tomto telefonu přečíst.} few{{count} soubory uložených skenování nelze v tomto telefonu přečíst.} many{{count} souborů uložených skenování nelze v tomto telefonu přečíst.} other{{count} souborů uložených skenování nelze v tomto telefonu přečíst.}}",
+  "keptUnknown": "Telefon nedokázal zkontrolovat uložená skenování. Některá se možná nedostala na server.",
+  "keptQuestion": "Pokud budete pokračovat, smažou se. Přesto pokračovat?",
+  "keptContinue": "Pokračovat",
+  "undoNotRecorded": "Telefon nemohl zaznamenat zrušení. Vstup stále platí. Zkuste to znovu."
 }

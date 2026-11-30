@@ -21,7 +21,8 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../api/scanner_models.dart';
 import '../api/server_clock.dart';
-import '../data/repositories.dart' show ScanNotConfirmedException;
+import '../data/repositories.dart'
+    show EntryNotRecordedException, ScanNotConfirmedException;
 import '../domain/models.dart';
 import 'copy.dart';
 import 'decider.dart';
@@ -69,20 +70,28 @@ class OfflineEngine {
   /// Whether the phone may keep offline data at all (iOS: its directory is
   /// out of every backup). Null: always.
   final Future<bool> Function()? _storageCheck;
-  Future<bool>? _usable;
 
   /// Whether offline mode is on: the storage check passed. While it is off
   /// nothing is downloaded, kept, queued or decided by the phone; scanning
-  /// goes to the server only.
-  Future<bool> get usable => _usable ??= () async {
-        final check = _storageCheck;
-        if (check == null) return true;
-        try {
-          return await check();
-        } catch (_) {
-          return false;
-        }
-      }();
+  /// goes to the server only. Asked every time: the check keeps its own
+  /// definite answer, and an error (the directory could not be made) counts
+  /// as "off" only for this call, never for the rest of the run.
+  Future<bool> get usable async {
+    final check = _storageCheck;
+    if (check == null) return true;
+    try {
+      return await check();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Scans whose record was taken back because it could not be written
+  /// (their question may still be answered late by the server), by scan_id.
+  final Map<String, _RolledBack> _rolledBack = {};
+
+  /// How long a late answer to a taken-back scan is still used.
+  static const rolledBackKeep = Duration(minutes: 10);
 
   Future<void> _afterClock(void Function() f) async {
     try {
@@ -219,6 +228,7 @@ class OfflineEngine {
     _lastSync.removeWhere((k, _) => k.startsWith('$org|'));
     _attached.remove(org);
     _closeWaiting.remove(org);
+    _rolledBack.removeWhere((_, r) => r.org == org);
     final f = store.eraseOrg(org);
     _erasing[org] = f;
     unawaited(f.whenComplete(() {
@@ -414,8 +424,15 @@ class OfflineEngine {
   /// ([clearNotAccepted]).
   Future<void> closeOrg(String org) => _single('close|$org', () async {
         if (!await usable) {
-          // nothing is kept on this phone: the tokens go at once (V.1)
+          // Offline mode off: nothing new is kept. Queue files of an earlier
+          // run (that cannot be read now) keep the tokens and the key; when
+          // the directory cannot even be listed, so do they.
           if (!client.state.orgs.containsKey(org)) return;
+          try {
+            if (await store.queueFilesOnDisk(org) > 0) return;
+          } catch (_) {
+            return;
+          }
           await client.forget(org);
           try {
             onWiped?.call(org);
@@ -531,30 +548,56 @@ class OfflineEngine {
   /// Adds something to the state of a session and writes the queue file. A
   /// state that was dropped meanwhile is looked up again and [add] runs on
   /// the new one ([undo] takes it back out of the old one). Returns whether
-  /// it reached the disk.
+  /// it reached the disk. When it did not, [rollback] runs on the state
+  /// BEFORE anything else may write it, so what it takes out never reaches a
+  /// later write; what it leaves stays in memory and is written later.
   Future<bool> _addDurably(
     String org,
     String sessionId,
     void Function(SessionState s) add,
-    void Function(SessionState s) undo,
-  ) async {
+    void Function(SessionState s) undo, {
+    void Function(SessionState s)? rollback,
+  }) async {
     for (var attempt = 0; attempt < 3; attempt++) {
       final s = await open(org, sessionId);
       add(s);
       final saved = await store.persistQueue(s);
-      if (saved || !s.dropped) {
+      if (saved) {
         store.save(s);
-        return saved;
+        return true;
+      }
+      if (!s.dropped) {
+        rollback?.call(s);
+        store.save(s);
+        return false;
       }
       undo(s);
     }
     return false;
   }
 
+  void _keepRolledBack(String org, String sessionId, QueuedScan q,
+      {String? undoTarget}) {
+    final now = _now();
+    _rolledBack.removeWhere((_, r) => now.isAfter(r.until));
+    _rolledBack[q.scanId] = _RolledBack(
+      org: org,
+      sessionId: sessionId,
+      kind: q.kind,
+      code: q.code,
+      ticketNumber: q.ticketNumber,
+      undoTarget: undoTarget,
+      until: now.add(rolledBackKeep),
+    );
+  }
+
   /// The phone decides [code] by the copy and its own entries. Unless
   /// [checkOnly], the decision is queued as [record] with its `offline` block
   /// (the same `scan_id` that was sent as a question), and an admitted entry
-  /// joins the overlay — both on disk before this returns.
+  /// joins the overlay — both on disk before this returns. An admitting
+  /// decision that could not be written is taken back and answered red
+  /// ([RefusalReason.notRecorded]); a late answer of the server to it still
+  /// counts ([resolve]).
   Future<ScanResult> decide(
     String org,
     String sessionId,
@@ -577,11 +620,7 @@ class OfflineEngine {
     var result = resultOf(d, s.copy, code: code, scanId: scanId);
     if (checkOnly) return result;
     QueuedScan? q;
-    void takeOut(SessionState st) {
-      st.queue.remove(q);
-      st.overlay.removeWhere((o) => o.scanId == scanId);
-    }
-
+    var rolledBack = false;
     final saved = await _addDurably(org, sessionId, (st) {
       if (!identical(st, s)) {
         s = st;
@@ -617,16 +656,23 @@ class OfflineEngine {
             at: serverNow(),
             code: code));
       }
-    }, takeOut);
+    }, (st) {
+      st.queue.remove(q);
+      st.overlay.removeWhere((o) => o.scanId == scanId);
+    }, rollback: (st) {
+      // Only an admitting decision: a green would be an entry the next start
+      // does not know. A record the server already answered (it left the
+      // queue meanwhile) is the server's, and stays.
+      if (!d.admitted) return;
+      if (!st.queue.remove(q)) return;
+      st.overlay.removeWhere((o) => o.scanId == scanId);
+      rolledBack = true;
+    });
     // The queue reaches the disk BEFORE the decision is shown: a scan that was
     // let in must never be lost with the app.
     if (!saved && q != null) {
-      if (d.admitted) {
-        // Not on disk: a green now would be an entry the next start does not
-        // know. It is taken back out (memory, and so the next write) and the
-        // person is not let in on this phone.
-        takeOut(s);
-        store.save(s);
+      if (rolledBack) {
+        _keepRolledBack(org, sessionId, q!);
         return ScanResult(
           verdict: ScanVerdict.refused,
           reason: RefusalReason.notRecorded,
@@ -637,7 +683,7 @@ class OfflineEngine {
           decidedByPhone: true,
         );
       }
-      _saveFailed(q!);
+      if (!d.admitted) _saveFailed(q!);
     }
     return result;
   }
@@ -662,7 +708,12 @@ class OfflineEngine {
   /// "admit" on a yellow) — an own entry by that code, so the same code is
   /// refused on this phone afterwards. [undoes]: the record is an undo of
   /// this entry's `scan_id` — the entry stays (red) until the server
-  /// accepts the undo.
+  /// accepts the undo, and a queued entry is marked undone with it.
+  ///
+  /// An admit or an undo that could not be written is taken back out of
+  /// memory and [EntryNotRecordedException] is thrown: the screen must not
+  /// act as if it were stored. Any other record that could not be written
+  /// stays in memory (written later) with a notice.
   Future<void> enqueue(
     String org,
     String sessionId,
@@ -675,6 +726,20 @@ class OfflineEngine {
     if (!await usable) return;
     QueuedScan? q;
     final scanId = '${record['scan_id']}';
+    final undoneBefore = <QueuedScan, bool>{};
+    void takeBack(SessionState s) {
+      s.queue.remove(q);
+      s.overlay.removeWhere((o) => o.scanId == scanId);
+      for (final o in s.overlay) {
+        if (o.undoScanId == scanId) o.undoScanId = null;
+      }
+      for (final e in undoneBefore.entries) {
+        e.key.undone = e.value;
+      }
+      undoneBefore.clear();
+    }
+
+    var rolledBack = false;
     final saved = await _addDurably(org, sessionId, (s) {
       q = QueuedScan(
         seq: s.nextSeq++,
@@ -695,15 +760,25 @@ class OfflineEngine {
         for (final o in s.overlay) {
           if (o.scanId == undoes) o.undoScanId = scanId;
         }
+        for (final x in s.queue) {
+          if (x.scanId != undoes) continue;
+          undoneBefore[x] = x.undone;
+          x.undone = true;
+        }
       }
-    }, (s) {
-      s.queue.remove(q);
-      s.overlay.removeWhere((o) => o.scanId == scanId);
-      for (final o in s.overlay) {
-        if (o.undoScanId == scanId) o.undoScanId = null;
-      }
+    }, takeBack, rollback: (s) {
+      if (admitsCode == null && undoes == null) return;
+      // answered by the server meanwhile: it is the server's, and stays
+      if (!s.queue.contains(q)) return;
+      takeBack(s);
+      rolledBack = true;
     });
-    if (!saved && q != null) _saveFailed(q!);
+    if (saved || q == null) return;
+    if (rolledBack) {
+      _keepRolledBack(org, sessionId, q!, undoTarget: undoes);
+      throw const EntryNotRecordedException();
+    }
+    if (admitsCode == null && undoes == null) _saveFailed(q!);
   }
 
   /// The queued entry with this `scan_id`, if it has not been answered yet.
@@ -862,16 +937,21 @@ class OfflineEngine {
     return out;
   }
 
-  /// The person deleted the records the server did not accept (after seeing
-  /// them). With [closePass], or when a closed pass waited only for them,
-  /// the close is finished: the tokens and files of [org] go (V.1).
-  Future<void> clearNotAccepted(String org, {bool closePass = false}) async {
+  /// The person deleted the records the server did not accept that were
+  /// SHOWN to them ([scanIds]); one refused after the screen was read stays.
+  /// With [closePass], or when a closed pass waited for them, the close is
+  /// tried again: it finishes (the tokens and files of [org] go, V.1) only
+  /// when nothing is left.
+  Future<void> clearNotAccepted(String org,
+      {required Iterable<String> scanIds, bool closePass = false}) async {
     if (!await usable) return;
     final erasing = _erasing[org];
     if (erasing != null) await erasing;
+    final ids = scanIds.toSet();
     for (final s in await store.allOf(org)) {
-      if (s.rejected.isEmpty) continue;
-      s.rejected.clear();
+      final before = s.rejected.length;
+      s.rejected.removeWhere((r) => ids.contains(r.scanId));
+      if (s.rejected.length == before) continue;
       if (s.isEmpty && !s.unreadable) {
         await store.dropSession(s);
       } else {
@@ -881,6 +961,21 @@ class OfflineEngine {
     }
     final waiting = _closeWaiting.remove(org);
     if (closePass || waiting) await closeOrg(org);
+  }
+
+  /// Saved records of [org] the phone cannot read: queue files of an earlier
+  /// run while offline mode is off, or sessions whose files could not be
+  /// read. Disconnecting or re-pairing deletes them. Throws when that cannot
+  /// be checked.
+  Future<int> unreadableFiles(String org) async {
+    if (!await usable) return store.queueFilesOnDisk(org);
+    final erasing = _erasing[org];
+    if (erasing != null) await erasing;
+    var n = 0;
+    for (final s in await store.allOf(org)) {
+      if (s.unreadable) n++;
+    }
+    return n;
   }
 
   /// Counts from the copy itself (with this phone's own entries), for a
@@ -975,6 +1070,51 @@ class OfflineEngine {
       store.save(s);
       return;
     }
+    _lateForRolledBack(org, a);
+  }
+
+  /// A late answer to a scan whose record was taken back (it could not be
+  /// written): the phone showed no entry, but the server may have made one.
+  /// A server "admitted" becomes a notice and joins the overlay; an accepted
+  /// undo takes its entry out.
+  void _lateForRolledBack(String org, ScanAnswer a) {
+    final r = _rolledBack.remove(a.scanId);
+    if (r == null || r.org != org || _now().isAfter(r.until)) return;
+    final s = store.peek(org, r.sessionId);
+    if (s == null || s.dropped) return;
+    if (r.kind == 'undo') {
+      if (a.admitted && r.undoTarget != null) {
+        _takeBack(s, targetScanId: r.undoTarget);
+        store.save(s);
+      }
+      return;
+    }
+    final override = r.kind == 'override';
+    if (!a.admitted || (!override && !a.marked)) return;
+    final tid = a.ticket?['ticket_id'];
+    s.addOwn(OwnEntry(
+      scanId: a.scanId,
+      ticketId: tid is String && tid.isNotEmpty ? tid : null,
+      at: serverNow(),
+      code: r.code.isEmpty ? null : r.code,
+    ));
+    _notify(
+        s,
+        SyncNotice(
+          scanId: a.scanId,
+          at: _now(),
+          code: r.code,
+          phoneAdmitted: false,
+          serverAdmitted: true,
+          ticketNumber: a.ticketNumber ??
+              (r.ticketNumber == null || r.ticketNumber!.isEmpty
+                  ? null
+                  : r.ticketNumber),
+          serverReason: a.reason,
+        ));
+    final c = a.counters;
+    if (c != null) onCounters?.call(c);
+    store.save(s);
   }
 
   /// The server let a ticket in for this phone (a mark that changed the
@@ -1138,4 +1278,26 @@ class OfflineEngine {
       for (final s in await store.allOf(org)) ...s.log,
     ]..sort((a, b) => a.at.compareTo(b.at));
   }
+}
+
+/// A scan whose record was taken back because it could not be written.
+class _RolledBack {
+  const _RolledBack({
+    required this.org,
+    required this.sessionId,
+    required this.kind,
+    required this.code,
+    required this.until,
+    this.ticketNumber,
+    this.undoTarget,
+  });
+  final String org;
+  final String sessionId;
+  final String kind;
+  final String code;
+  final String? ticketNumber;
+
+  /// For an undo: the entry it was about.
+  final String? undoTarget;
+  final DateTime until;
 }

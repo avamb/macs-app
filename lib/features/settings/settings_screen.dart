@@ -9,6 +9,7 @@ import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
+import '../common/kept_scans_dialog.dart';
 
 /// Language names are shown in their own language on purpose.
 const _languageNames = {
@@ -79,29 +80,13 @@ class SettingsScreen extends ConsumerWidget {
       );
       if (really != true) return;
     }
-    // Scans the server did not accept are kept until the person deletes
-    // them; disconnecting deletes them too, so it is said with their count.
-    final refused = await notifier.notAcceptedBeforeUnpair();
-    if (refused > 0) {
+    // Records the server did not accept, records that cannot be read (or
+    // that could not be counted) are deleted with the organization: said
+    // with their count, and only "continue" goes on.
+    final kept = await notifier.keptBeforeUnpair();
+    if (kept.any) {
       if (!context.mounted) return;
-      final really = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          key: const ValueKey('unpair-not-accepted'),
-          title: Text(l.notAcceptedTitle),
-          content: Text(l.unpairNotAcceptedBody(refused)),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l.cancel)),
-            TextButton(
-                key: const ValueKey('unpair-not-accepted-anyway'),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l.confirm)),
-          ],
-        ),
-      );
-      if (really != true) return;
+      if (!await confirmKeptScans(context, kept)) return;
     }
     await notifier.unpair();
   }

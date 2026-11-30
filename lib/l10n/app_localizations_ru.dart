@@ -848,19 +848,46 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notAcceptedDeleteYes => 'Удалить';
 
   @override
-  String unpairNotAcceptedBody(int count) {
+  String get keptTitle => 'Сканы на телефоне будут удалены';
+
+  @override
+  String keptNotAccepted(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          'Сервер не принял $count скана. При отвязке они будут удалены. Всё равно отвязать?',
-      many:
-          'Сервер не принял $count сканов. При отвязке они будут удалены. Всё равно отвязать?',
-      few:
-          'Сервер не принял $count скана. При отвязке они будут удалены. Всё равно отвязать?',
-      one:
-          'Сервер не принял $count скан. При отвязке он будет удалён. Всё равно отвязать?',
+      other: 'Сервер не принял $count скана.',
+      many: 'Сервер не принял $count сканов.',
+      few: 'Сервер не принял $count скана.',
+      one: 'Сервер не принял $count скан.',
     );
     return '$_temp0';
   }
+
+  @override
+  String keptUnreadable(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count файла сохранённых сканов не читаются на этом телефоне.',
+      many: '$count файлов сохранённых сканов не читаются на этом телефоне.',
+      few: '$count файла сохранённых сканов не читаются на этом телефоне.',
+      one: '$count файл сохранённых сканов не читается на этом телефоне.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptUnknown =>
+      'Телефон не смог проверить сохранённые сканы. Часть из них могла не дойти до сервера.';
+
+  @override
+  String get keptQuestion =>
+      'Если продолжить, они будут удалены. Всё равно продолжить?';
+
+  @override
+  String get keptContinue => 'Продолжить';
+
+  @override
+  String get undoNotRecorded =>
+      'Телефон не смог записать отмену. Вход по-прежнему засчитан. Попробуйте ещё раз.';
 }

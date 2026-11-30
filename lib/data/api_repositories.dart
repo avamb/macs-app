@@ -22,7 +22,7 @@ import 'repositories.dart';
 
 export '../api/server_clock.dart';
 
-class ApiDeviceRepository implements DeviceRepository {
+class ApiDeviceRepository implements DeviceRepository, KeptScansSource {
   ApiDeviceRepository(this._client,
       {required this.platform,
       this.deviceLabel = '',
@@ -134,14 +134,39 @@ class ApiDeviceRepository implements DeviceRepository {
     return id is String && id.isNotEmpty ? id : null;
   }
 
+  /// What erasing [org] would delete besides the unsent scans.
+  Future<KeptScans> _keptOf(String org) async {
+    final e = _offline;
+    if (e == null) return const KeptScans();
+    try {
+      return KeptScans(
+          notAccepted: await e.notAccepted(org),
+          unreadable: await e.unreadableFiles(org));
+    } catch (_) {
+      return const KeptScans(unknown: true);
+    }
+  }
+
+  @override
+  Future<KeptScans> keptBeforeUnpair() async {
+    final org = _client.state.selected;
+    if (org == null || !_client.state.orgs.containsKey(org)) {
+      return const KeptScans();
+    }
+    return _keptOf(org);
+  }
+
   /// Before a new device of an organization the phone already holds replaces
   /// the old one (which erases the old one's local data): the old device's
   /// queue goes up with its own tokens, bounded by [unpairUploadTimeout].
-  /// What is still not sent is lost only when [confirmUnsent] says so; without
-  /// it, or on "no", the old device and its scans stay and
-  /// [PairFailure.unsentKept] is thrown.
+  /// What is still not sent is lost only when [confirmUnsent] says so, and
+  /// records the server did not accept (or that cannot be read) only when
+  /// [confirmKept] says so; without them, or on "no", the old device and its
+  /// scans stay and [PairFailure.unsentKept] is thrown.
   Future<void> _uploadBeforeReplacing(
-      String org, Future<bool> Function(int unsent)? confirmUnsent) async {
+      String org,
+      Future<bool> Function(int unsent)? confirmUnsent,
+      Future<bool> Function(KeptScans kept)? confirmKept) async {
     final e = _offline;
     if (e == null || !_client.state.orgs.containsKey(org)) return;
     try {
@@ -151,15 +176,21 @@ class ApiDeviceRepository implements DeviceRepository {
     }
     if (!_client.state.orgs.containsKey(org)) return; // revoked meanwhile
     final left = await e.unsynced(org);
-    if (left == 0) return;
-    final go = confirmUnsent == null ? false : await confirmUnsent(left);
+    if (left > 0) {
+      final go = confirmUnsent == null ? false : await confirmUnsent(left);
+      if (!go) throw const PairException(PairFailure.unsentKept);
+    }
+    final kept = await _keptOf(org);
+    if (!kept.any) return;
+    final go = confirmKept == null ? false : await confirmKept(kept);
     if (!go) throw const PairException(PairFailure.unsentKept);
   }
 
   /// [pair], with the question asked when a re-pairing would lose scans.
   Future<DeviceInfo?> pairConfirming(String linkOrCode,
       {String? controllerName,
-      Future<bool> Function(int unsent)? confirmUnsent}) async {
+      Future<bool> Function(int unsent)? confirmUnsent,
+      Future<bool> Function(KeptScans kept)? confirmKept}) async {
     // Checked here, so a wrong length, a foreign host or scheme never
     // reaches the server.
     final code = parsePairInput(linkOrCode, host: linkHost);
@@ -173,7 +204,9 @@ class ApiDeviceRepository implements DeviceRepository {
         if (name.isNotEmpty) 'controller_name': name,
       });
       final org = _orgOf(res);
-      if (org != null) await _uploadBeforeReplacing(org, confirmUnsent);
+      if (org != null) {
+        await _uploadBeforeReplacing(org, confirmUnsent, confirmKept);
+      }
       // An organization this phone does not hold: whatever is left of it on
       // disk (a restored backup, an old install) belongs to nobody — its key
       // is gone — and must not block the new device's files.
@@ -894,10 +927,11 @@ class ApiScanRepository
     }
 
     if (e != null && org != null && e.findQueued(org, l.scanId) != null) {
-      // not uploaded yet: the undo goes up behind the entry
+      // not uploaded yet: the undo goes up behind the entry, which it marks
+      // undone in the same write (nothing is marked when that write fails:
+      // EntryNotRecordedException)
       final p = _pendingFor(key, fields);
       _settle(key, p);
-      e.undoQueued(org, l.scanId);
       // the entry keeps counting until the server accepts the undo
       await e.enqueue(org, sessionId, p.record,
           verdict: 'admitted', undoes: l.scanId);
@@ -1008,8 +1042,14 @@ class ApiScanRepository
     var setAside = 0;
     var syncing = false;
     var offlineOff = false;
+    var unreadable = 0;
     if (e != null && org != null) {
       offlineOff = !await e.usable;
+      try {
+        unreadable = await e.unreadableFiles(org);
+      } catch (_) {
+        // the next status tries again
+      }
       unsynced = await e.unsynced(org);
       notAccepted = await e.notAccepted(org);
       setAside = await e.setAsideQueues(org);
@@ -1029,6 +1069,7 @@ class ApiScanRepository
       notAccepted: notAccepted,
       setAside: setAside,
       offlineOff: offlineOff,
+      unreadable: unreadable,
     );
   }
 
@@ -1041,11 +1082,12 @@ class ApiScanRepository
   }
 
   @override
-  Future<void> clearNotAccepted({required bool passClosed}) async {
+  Future<void> clearNotAccepted(Iterable<String> scanIds,
+      {required bool passClosed}) async {
     final org = _client.state.selected;
     final e = _offline;
     if (org == null || e == null) return;
-    await e.clearNotAccepted(org, closePass: passClosed);
+    await e.clearNotAccepted(org, scanIds: scanIds, closePass: passClosed);
   }
 
   /// Uploads the queue now, then asks for the changes of every open session.

@@ -115,7 +115,7 @@ void main() {
       app.engine.dispose();
 
       // the person deletes them: now the closed pass lets go
-      await r.repo.clearNotAccepted(passClosed: true);
+      await r.repo.clearNotAccepted(['a'], passClosed: true);
       await r.engine.idle;
       expect(r.client.state.orgs.containsKey('o1'), isFalse);
       expect(wiped, ['o1']);
@@ -133,7 +133,7 @@ void main() {
         ..scansFailTimes = 1;
       await r.engine.uploadOrg('o1');
       expect((await r.repo.notAcceptedScans()).single.scanId, 'a');
-      await r.repo.clearNotAccepted(passClosed: false);
+      await r.repo.clearNotAccepted(['a'], passClosed: false);
       await r.engine.idle;
       expect(await r.engine.notAccepted('o1'), 0);
       expect(r.client.state.orgs.containsKey('o1'), isTrue);

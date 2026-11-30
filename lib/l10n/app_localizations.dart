@@ -1389,11 +1389,47 @@ abstract class AppLocalizations {
   /// **'Delete'**
   String get notAcceptedDeleteYes;
 
-  /// No description provided for @unpairNotAcceptedBody.
+  /// No description provided for @keptTitle.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, one{1 scan was not accepted by the server. Disconnecting deletes it. Disconnect anyway?} other{{count} scans were not accepted by the server. Disconnecting deletes them. Disconnect anyway?}}'**
-  String unpairNotAcceptedBody(int count);
+  /// **'Scans on this phone will be deleted'**
+  String get keptTitle;
+
+  /// No description provided for @keptNotAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 scan was not accepted by the server.} other{{count} scans were not accepted by the server.}}'**
+  String keptNotAccepted(int count);
+
+  /// No description provided for @keptUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 saved scan file cannot be read on this phone.} other{{count} saved scan files cannot be read on this phone.}}'**
+  String keptUnreadable(int count);
+
+  /// No description provided for @keptUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone could not check its saved scans. Some may not have reached the server.'**
+  String get keptUnknown;
+
+  /// No description provided for @keptQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'They are deleted if you continue. Continue anyway?'**
+  String get keptQuestion;
+
+  /// No description provided for @keptContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get keptContinue;
+
+  /// No description provided for @undoNotRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone could not record the undo. The entry still counts. Try again.'**
+  String get undoNotRecorded;
 }
 
 class _AppLocalizationsDelegate

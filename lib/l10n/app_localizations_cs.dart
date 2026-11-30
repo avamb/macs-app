@@ -846,19 +846,48 @@ class AppLocalizationsCs extends AppLocalizations {
   String get notAcceptedDeleteYes => 'Smazat';
 
   @override
-  String unpairNotAcceptedBody(int count) {
+  String get keptTitle => 'Skenování v telefonu budou smazána';
+
+  @override
+  String keptNotAccepted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Server nepřijal $count skenování.',
+      many: 'Server nepřijal $count skenování.',
+      few: 'Server nepřijal $count skenování.',
+      one: 'Server nepřijal $count skenování.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String keptUnreadable(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
       other:
-          'Server nepřijal $count skenování. Odpojením se smažou. Přesto odpojit?',
+          '$count souborů uložených skenování nelze v tomto telefonu přečíst.',
       many:
-          'Server nepřijal $count skenování. Odpojením se smažou. Přesto odpojit?',
-      few:
-          'Server nepřijal $count skenování. Odpojením se smažou. Přesto odpojit?',
-      one:
-          'Server nepřijal $count skenování. Odpojením se smaže. Přesto odpojit?',
+          '$count souborů uložených skenování nelze v tomto telefonu přečíst.',
+      few: '$count soubory uložených skenování nelze v tomto telefonu přečíst.',
+      one: '$count soubor uložených skenování nelze v tomto telefonu přečíst.',
     );
     return '$_temp0';
   }
+
+  @override
+  String get keptUnknown =>
+      'Telefon nedokázal zkontrolovat uložená skenování. Některá se možná nedostala na server.';
+
+  @override
+  String get keptQuestion =>
+      'Pokud budete pokračovat, smažou se. Přesto pokračovat?';
+
+  @override
+  String get keptContinue => 'Pokračovat';
+
+  @override
+  String get undoNotRecorded =>
+      'Telefon nemohl zaznamenat zrušení. Vstup stále platí. Zkuste to znovu.';
 }

@@ -542,7 +542,7 @@ void main() {
       final newWrite = store.persistQueue(fresh);
       await Future<void>.delayed(const Duration(milliseconds: 10));
       gate.complete();
-      expect(await oldWrite, isTrue, reason: 'erased: nothing to keep');
+      expect(await oldWrite, isFalse, reason: 'erased: not on disk');
       expect(await newWrite, isTrue);
       expect(files.files.keys, [offlineQueueFileName('o1', 's2')]);
       final again = await OfflineStore(files: files, keys: keys)

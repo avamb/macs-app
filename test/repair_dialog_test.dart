@@ -21,7 +21,8 @@ class _RepairDevice extends ApiDeviceRepository {
   @override
   Future<DeviceInfo?> pairConfirming(String linkOrCode,
       {String? controllerName,
-      Future<bool> Function(int unsent)? confirmUnsent}) async {
+      Future<bool> Function(int unsent)? confirmUnsent,
+      Future<bool> Function(KeptScans kept)? confirmKept}) async {
     final ok = await confirmUnsent!(left);
     answers.add(ok);
     if (!ok) throw const PairException(PairFailure.unsentKept);

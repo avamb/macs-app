@@ -800,13 +800,41 @@ class AppLocalizationsHe extends AppLocalizations {
   String get notAcceptedDeleteYes => 'מחק';
 
   @override
-  String unpairNotAcceptedBody(int count) {
+  String get keptTitle => 'סריקות בטלפון יימחקו';
+
+  @override
+  String keptNotAccepted(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: 'השרת לא קיבל $count סריקות. הניתוק ימחק אותן. לנתק בכל זאת?',
-      one: 'השרת לא קיבל סריקה אחת. הניתוק ימחק אותה. לנתק בכל זאת?',
+      other: 'השרת לא קיבל $count סריקות.',
+      one: 'השרת לא קיבל סריקה אחת.',
     );
     return '$_temp0';
   }
+
+  @override
+  String keptUnreadable(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count קובצי סריקות שמורים לא ניתנים לקריאה בטלפון הזה.',
+      one: 'קובץ סריקות שמור אחד לא ניתן לקריאה בטלפון הזה.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptUnknown =>
+      'הטלפון לא הצליח לבדוק את הסריקות השמורות. ייתכן שחלקן לא הגיעו לשרת.';
+
+  @override
+  String get keptQuestion => 'הן יימחקו אם תמשיכו. להמשיך בכל זאת?';
+
+  @override
+  String get keptContinue => 'המשך';
+
+  @override
+  String get undoNotRecorded =>
+      'הטלפון לא הצליח לרשום את הביטול. הכניסה עדיין נספרת. נסו שוב.';
 }

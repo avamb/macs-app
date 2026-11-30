@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../data/providers.dart';
 import '../../data/repositories.dart';
 import '../../l10n/app_localizations.dart';
+import '../common/kept_scans_dialog.dart';
 
 class PairingScreen extends ConsumerStatefulWidget {
   const PairingScreen({super.key});
@@ -52,7 +53,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     try {
       err = await ref.read(deviceProvider.notifier).pair(_controller.text,
           controllerName: _name.text,
-          confirmUnsent: (n) => confirmUnsentScans(context, n));
+          confirmUnsent: (n) => confirmUnsentScans(context, n),
+          confirmKept: (k) => confirmKeptScans(context, k));
     } catch (_) {
       err = const PairError(PairFailure.network);
     } finally {

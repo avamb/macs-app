@@ -821,15 +821,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notAcceptedDeleteYes => 'Delete';
 
   @override
-  String unpairNotAcceptedBody(int count) {
+  String get keptTitle => 'Scans on this phone will be deleted';
+
+  @override
+  String keptNotAccepted(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other:
-          '$count scans were not accepted by the server. Disconnecting deletes them. Disconnect anyway?',
-      one:
-          '1 scan was not accepted by the server. Disconnecting deletes it. Disconnect anyway?',
+      other: '$count scans were not accepted by the server.',
+      one: '1 scan was not accepted by the server.',
     );
     return '$_temp0';
   }
+
+  @override
+  String keptUnreadable(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count saved scan files cannot be read on this phone.',
+      one: '1 saved scan file cannot be read on this phone.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptUnknown =>
+      'The phone could not check its saved scans. Some may not have reached the server.';
+
+  @override
+  String get keptQuestion =>
+      'They are deleted if you continue. Continue anyway?';
+
+  @override
+  String get keptContinue => 'Continue';
+
+  @override
+  String get undoNotRecorded =>
+      'This phone could not record the undo. The entry still counts. Try again.';
 }

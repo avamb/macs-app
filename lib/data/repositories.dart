@@ -73,6 +73,15 @@ class ScanNotConfirmedException implements Exception {
   String toString() => 'ScanNotConfirmedException';
 }
 
+/// The phone could not write a decision (an admit on a yellow, an undo) to
+/// its storage: it was taken back and nothing was stored. The screen says so
+/// and never acts as if it were done.
+class EntryNotRecordedException implements Exception {
+  const EntryNotRecordedException();
+  @override
+  String toString() => 'EntryNotRecordedException';
+}
+
 /// The server answered 403 `scanner_app.pass_closed`.
 class PassClosedException implements Exception {
   const PassClosedException();
@@ -188,10 +197,20 @@ abstract class NotAcceptedSource {
   /// first.
   Future<List<NotAcceptedScan>> notAcceptedScans();
 
-  /// The person deletes them. With [passClosed] (or when a closed pass was
-  /// waiting only for them) the closed pass is then finished: the
+  /// The person deletes the ones they were shown ([scanIds]; one refused
+  /// later stays). With [passClosed] (or when a closed pass was waiting for
+  /// them) the closed pass is then finished once nothing is left: the
   /// organization's tokens and files go (V.1).
-  Future<void> clearNotAccepted({required bool passClosed});
+  Future<void> clearNotAccepted(Iterable<String> scanIds,
+      {required bool passClosed});
+}
+
+/// A device repository that can tell what disconnecting (or pairing the
+/// same organization again) would delete besides the unsent scans.
+abstract class KeptScansSource {
+  /// For the organization in use. Never throws: what cannot be checked is
+  /// [KeptScans.unknown].
+  Future<KeptScans> keptBeforeUnpair();
 }
 
 abstract class GuestsRepository {

@@ -427,6 +427,13 @@
   "notAcceptedDeleteBody": "{count, plural, one{Delete 1 scan? It is not sent to the server and cannot be restored.} other{Delete {count} scans? They are not sent to the server and cannot be restored.}}",
   "@notAcceptedDeleteBody": {"placeholders": {"count": {"type": "int"}}},
   "notAcceptedDeleteYes": "Delete",
-  "unpairNotAcceptedBody": "{count, plural, one{1 scan was not accepted by the server. Disconnecting deletes it. Disconnect anyway?} other{{count} scans were not accepted by the server. Disconnecting deletes them. Disconnect anyway?}}",
-  "@unpairNotAcceptedBody": {"placeholders": {"count": {"type": "int"}}}
+  "keptTitle": "Scans on this phone will be deleted",
+  "keptNotAccepted": "{count, plural, one{1 scan was not accepted by the server.} other{{count} scans were not accepted by the server.}}",
+  "@keptNotAccepted": {"placeholders": {"count": {"type": "int"}}},
+  "keptUnreadable": "{count, plural, one{1 saved scan file cannot be read on this phone.} other{{count} saved scan files cannot be read on this phone.}}",
+  "@keptUnreadable": {"placeholders": {"count": {"type": "int"}}},
+  "keptUnknown": "The phone could not check its saved scans. Some may not have reached the server.",
+  "keptQuestion": "They are deleted if you continue. Continue anyway?",
+  "keptContinue": "Continue",
+  "undoNotRecorded": "This phone could not record the undo. The entry still counts. Try again."
 }
