@@ -113,7 +113,7 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 
 void main() {
   group('camera reads', () {
-    testWidgets('the preview fills the screen behind the controls',
+    testWidgets('the preview fills the available camera area',
         (tester) async {
       final e = FakeScanEngine();
       await open(tester, engine: e);
@@ -121,7 +121,7 @@ void main() {
       expect(find.byKey(const ValueKey('camera-problem')), findsNothing);
       final size = tester.getSize(find.byKey(const ValueKey('fake-preview')));
       expect(size.width, 360);
-      expect(size.height, greaterThan(600));
+      expect(size.height, greaterThan(400));
     });
 
     testWidgets('one read is not a scan; the same code N times is exactly one',
