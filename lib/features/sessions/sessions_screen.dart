@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../api/scanner_socket.dart';
 import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
@@ -45,7 +46,11 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
       },
     );
     _timer = Timer.periodic(kSessionsRefreshEvery, (_) => _refreshIfCurrent());
+    // hints of the server socket; the periodic refresh stays as fallback
+    _socket = ref.read(scannerSocketProvider)?..retain();
   }
+
+  ScannerSocketClient? _socket;
 
   /// Refreshes only in the foreground and only while this screen is the
   /// current route (not while another screen is on top of it).
@@ -57,6 +62,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
 
   @override
   void dispose() {
+    _socket?.release();
     _timer?.cancel();
     _search.dispose();
     _lifecycle.dispose();

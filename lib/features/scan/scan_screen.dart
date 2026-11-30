@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../api/scanner_models.dart';
+import '../../api/scanner_socket.dart';
 import '../../data/providers.dart';
 import '../../data/repositories.dart';
 import '../../domain/models.dart';
@@ -132,7 +133,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     }
     _refreshLast();
     _syncActive();
+    // hints of the server socket; the 30-second poll stays as fallback
+    _socket = ref.read(scannerSocketProvider)?..retain();
   }
+
+  ScannerSocketClient? _socket;
 
   bool get _closed => _deviceClosed;
 
@@ -238,6 +243,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   @override
   void dispose() {
+    _socket?.release();
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onKey);
     unawaited(_readsSub?.cancel());

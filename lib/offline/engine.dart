@@ -265,6 +265,27 @@ class OfflineEngine {
     unawaited(uploadOrg(org));
   }
 
+  /// A hint of the socket: the server says [sessionId] has changes. Asked
+  /// through the ordinary changes sync, and only for a session whose scan
+  /// screen was opened (a hint never starts a download of a new copy).
+  /// Returns whether a sync ran.
+  Future<bool> changesHint(String org, String sessionId) async {
+    if (_closed || !(_attached[org]?.contains(sessionId) ?? false)) {
+      return false;
+    }
+    await syncSession(org, sessionId);
+    return true;
+  }
+
+  /// The socket (or any other path) learned that the pass of [org] is
+  /// closed: the same as a 403 `pass_closed` on a copy route.
+  Future<void> passClosed(String org) async {
+    try {
+      await onPassClosed?.call(org);
+    } catch (_) {}
+    await closeOrg(org);
+  }
+
   /// Everything the phone owes or is owed for [org]: the queue, then the
   /// changes of every session that was opened.
   Future<void> syncOrg(String org) async {

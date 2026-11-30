@@ -27,6 +27,7 @@ dependencies:
   app_settings: ^9.0.1
   cryptography: ^2.9.0
   path_provider: ^2.1.6
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:

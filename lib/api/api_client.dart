@@ -251,6 +251,10 @@ class ApiClient {
     }
   }
 
+  /// The server told this phone (on the hint socket) that the device is
+  /// revoked: the same as a 401 `device_revoked` after a renewal.
+  Future<void> deviceRevoked(String orgId) => _revoke(orgId);
+
   Future<void> _revoke(String orgId) async {
     final t = _state.orgs[orgId];
     if (t == null) return;

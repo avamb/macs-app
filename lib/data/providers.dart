@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
 import '../api/pair_code.dart';
+import '../api/scanner_socket.dart';
 import '../domain/models.dart';
 import '../offline/crypto.dart';
 import '../offline/engine.dart';
@@ -142,6 +143,34 @@ final offlineUploaderProvider = Provider<OfflineUploader?>((ref) {
   u.start();
   ref.onDispose(u.dispose);
   return u;
+});
+
+/// The hint socket (spec 69, 5.3). Screens that want hints call `retain` on
+/// open and `release` on close. Null in the demo build, in the browser and
+/// wherever there is no offline engine to ask for changes.
+final scannerSocketProvider = Provider<ScannerSocketClient?>((ref) {
+  if (_demo(ref)) return null;
+  final OfflineEngine? engine;
+  final ApiClient client;
+  try {
+    engine = ref.watch(offlineEngineProvider);
+    client = ref.watch(apiClientProvider);
+  } catch (_) {
+    return null; // a build or a test without the real client
+  }
+  if (engine == null) return null;
+  final socket = ScannerSocketClient(
+    client: client,
+    onChanges: (org, sid) async {
+      if (await engine!.changesHint(org, sid)) {
+        ref.invalidate(scanStatusProvider(sid));
+      }
+    },
+    onResync: (org) => engine!.syncOrg(org),
+    onPassClosed: (org) => engine!.passClosed(org),
+  );
+  ref.onDispose(socket.dispose);
+  return socket;
 });
 
 final scanRepositoryProvider = Provider<ScanRepository>((ref) {
