@@ -208,8 +208,8 @@ abstract class NotAcceptedSource {
 /// A device repository that can tell what disconnecting (or pairing the
 /// same organization again) would delete besides the unsent scans.
 abstract class KeptScansSource {
-  /// For the organization in use. Never throws: what cannot be checked is
-  /// [KeptScans.unknown].
+  /// For EVERY organization on the phone, added up. Never throws: what cannot
+  /// be checked is [KeptScans.unknown].
   Future<KeptScans> keptBeforeUnpair();
 }
 

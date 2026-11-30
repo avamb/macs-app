@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api_client.dart';
+import '../diagnostics/diag_log.dart';
 import 'engine.dart';
 
 class OfflineUploader with WidgetsBindingObserver {
@@ -68,6 +69,7 @@ class OfflineUploader with WidgetsBindingObserver {
   Future<void> uploadNow() async {
     if (_disposed) return;
     runs++;
+    DiagLog.instance.add('sync', 'upload run');
     try {
       await engine.uploadAll();
     } catch (_) {

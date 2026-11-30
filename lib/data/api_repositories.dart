@@ -148,13 +148,21 @@ class ApiDeviceRepository implements DeviceRepository, KeptScansSource {
     }
   }
 
+  /// "Delete data and unpair this phone" covers EVERY organization the phone
+  /// holds, so the warning adds up all of them.
   @override
   Future<KeptScans> keptBeforeUnpair() async {
-    final org = _client.state.selected;
-    if (org == null || !_client.state.orgs.containsKey(org)) {
-      return const KeptScans();
+    var notAccepted = 0;
+    var unreadable = 0;
+    var unknown = false;
+    for (final org in _client.state.orgs.keys.toList()) {
+      final k = await _keptOf(org);
+      notAccepted += k.notAccepted;
+      unreadable += k.unreadable;
+      unknown = unknown || k.unknown;
     }
-    return _keptOf(org);
+    return KeptScans(
+        notAccepted: notAccepted, unreadable: unreadable, unknown: unknown);
   }
 
   /// Before a new device of an organization the phone already holds replaces
@@ -242,26 +250,30 @@ class ApiDeviceRepository implements DeviceRepository, KeptScansSource {
 
   @override
   Future<int> uploadBeforeUnpair() async {
-    final org = _client.state.selected;
     final e = _offline;
-    if (org == null || e == null) return 0;
-    try {
-      await e.uploadOrg(org).timeout(unpairUploadTimeout);
-    } on TimeoutException {
-      // what is left is counted below and the person decides
+    if (e == null) return 0;
+    var left = 0;
+    for (final org in _client.state.orgs.keys.toList()) {
+      try {
+        await e.uploadOrg(org).timeout(unpairUploadTimeout);
+      } on TimeoutException {
+        // what is left is counted below and the person decides
+      }
+      // A revocation during the upload erased the organization already: there
+      // is nothing to keep, and the server would refuse the scans anyway.
+      if (!_client.state.orgs.containsKey(org)) continue;
+      left += await e.unsynced(org);
     }
-    // A revocation during the upload erased the organization already: there
-    // is nothing to keep, and the server would refuse the scans anyway.
-    if (!_client.state.orgs.containsKey(org)) return 0;
-    return e.unsynced(org);
+    return left;
   }
 
+  /// Every organization of this phone: the server is told (bounded in time),
+  /// the local data goes in any case, never reported as "revoked".
   @override
   Future<void> unpair() async {
-    final org = _client.state.selected;
-    if (org == null) return;
-    // bounded in time, erases the local data in any case, never "revoked"
-    await _client.unpair(org);
+    for (final org in _client.state.orgs.keys.toList()) {
+      await _client.unpair(org);
+    }
     _current = _fromState();
   }
 

@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_client.dart';
 import '../api/pair_code.dart';
 import '../api/scanner_socket.dart';
+import '../api/token_store.dart';
 import '../domain/models.dart';
 import '../offline/crypto.dart';
 import '../offline/engine.dart';
@@ -67,16 +69,16 @@ final Provider<DeviceRepository> deviceRepositoryProvider =
   ref.onDispose(repo.dispose);
   return repo;
 });
+
 /// Where the last received sessions list is kept; tests override.
-final sessionsCacheStoreProvider = Provider<SessionsCacheStore>((ref) =>
-    kIsWeb ? MemorySessionsCacheStore() : SecureSessionsCacheStore());
+final sessionsCacheStoreProvider = Provider<SessionsCacheStore>(
+    (ref) => kIsWeb ? MemorySessionsCacheStore() : SecureSessionsCacheStore());
 
 /// The phone-to-server clock offset, shared by the sessions list and scans.
 /// The last offset is kept in the secure storage, so a phone restarted
 /// without a connection still knows it.
 final serverClockProvider = Provider<ServerClock>((ref) {
-  final clock =
-      ServerClock(store: kIsWeb ? null : SecureClockOffsetStore());
+  final clock = ServerClock(store: kIsWeb ? null : SecureClockOffsetStore());
   unawaited(clock.restore());
   return clock;
 });
@@ -89,7 +91,8 @@ Future<void> _passClosed(Ref ref, String? orgId) async {
 }
 
 final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) {
-  if (_demo(ref)) return MemorySessionsRepository(ref.watch(memoryStoreProvider));
+  if (_demo(ref))
+    return MemorySessionsRepository(ref.watch(memoryStoreProvider));
   final repo = ApiSessionsRepository(
       ref.watch(apiClientProvider), ref.watch(sessionsCacheStoreProvider),
       clock: ref.watch(serverClockProvider),
@@ -213,7 +216,8 @@ final scanRepositoryProvider = Provider<ScanRepository>((ref) {
 final guestsRepositoryProvider = Provider<GuestsRepository>((ref) {
   if (_demo(ref)) return MemoryGuestsRepository(ref.watch(memoryStoreProvider));
   final scans = ref.watch(scanRepositoryProvider);
-  return ApiGuestsRepository(ref.watch(apiClientProvider),
+  return ApiGuestsRepository(
+      ref.watch(apiClientProvider),
       ref.watch(offlineEngineProvider),
       scans is ApiScanRepository ? scans : null);
 });
@@ -222,8 +226,8 @@ final passesRepositoryProvider = Provider<PassesRepository>((ref) => _demo(ref)
     : UnavailablePassesRepository());
 
 /// The current time; screens never reach into the store for it.
-final clockProvider = Provider<DateTime Function()>((ref) =>
-    _demo(ref) ? ref.watch(memoryStoreProvider).now : DateTime.now);
+final clockProvider = Provider<DateTime Function()>(
+    (ref) => _demo(ref) ? ref.watch(memoryStoreProvider).now : DateTime.now);
 
 /// Why the phone is on the pairing screen after the server revoked the
 /// organization in use.
@@ -405,6 +409,72 @@ class LocaleController extends Notifier<Locale?> {
 final localeProvider =
     NotifierProvider<LocaleController, Locale?>(LocaleController.new);
 
+/// Where the manual light/dark choice is kept (one word, nothing personal).
+abstract class ThemeModeStore {
+  Future<ThemeMode?> read();
+  Future<void> write(ThemeMode mode);
+}
+
+class MemoryThemeModeStore implements ThemeModeStore {
+  ThemeMode? value;
+  @override
+  Future<ThemeMode?> read() async => value;
+  @override
+  Future<void> write(ThemeMode mode) async => value = mode;
+}
+
+class SecureThemeModeStore implements ThemeModeStore {
+  static const key = 'scanner_theme_mode_v1';
+  @override
+  Future<ThemeMode?> read() async {
+    final v = await SecureTokenStore.defaultStorage.read(key: key);
+    return ThemeMode.values.where((m) => m.name == v).firstOrNull;
+  }
+
+  @override
+  Future<void> write(ThemeMode mode) =>
+      SecureTokenStore.defaultStorage.write(key: key, value: mode.name);
+}
+
+final themeModeStoreProvider = Provider<ThemeModeStore>(
+    (ref) => kIsWeb ? MemoryThemeModeStore() : SecureThemeModeStore());
+
+/// The screens follow the phone's light/dark setting until the person picks
+/// one in Settings.
+class ThemeModeController extends Notifier<ThemeMode> {
+  bool _touched = false;
+
+  @override
+  ThemeMode build() {
+    final store = ref.read(themeModeStoreProvider);
+    unawaited(() async {
+      try {
+        final saved = await store.read();
+        if (saved != null && !_touched) state = saved;
+      } catch (_) {
+        // no storage (a test, a locked keystore): the phone's setting stays
+      }
+    }());
+    return ThemeMode.system;
+  }
+
+  void set(ThemeMode mode) {
+    _touched = true;
+    state = mode;
+    final store = ref.read(themeModeStoreProvider);
+    unawaited(() async {
+      try {
+        await store.write(mode);
+      } catch (_) {
+        // the choice holds for this run
+      }
+    }());
+  }
+}
+
+final themeModeProvider =
+    NotifierProvider<ThemeModeController, ThemeMode>(ThemeModeController.new);
+
 class SoundController extends Notifier<bool> {
   @override
   bool build() => true;
@@ -414,8 +484,8 @@ class SoundController extends Notifier<bool> {
 final soundProvider =
     NotifierProvider<SoundController, bool>(SoundController.new);
 
-final sessionsSnapshotProvider = FutureProvider.autoDispose<SessionsSnapshot>(
-    (ref) async {
+final sessionsSnapshotProvider =
+    FutureProvider.autoDispose<SessionsSnapshot>((ref) async {
   // Rebuilt on every device change, so a switch of the organization in use
   // re-reads the list for that organization (never the previous one's).
   ref.watch(deviceProvider);

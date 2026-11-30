@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/providers.dart';
+import '../../diagnostics/diag_log.dart';
+import '../../diagnostics/support_actions.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
@@ -32,9 +34,11 @@ class SettingsScreen extends ConsumerWidget {
         content: Text(l.unpairConfirmBody),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l.cancel)),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true), child: Text(l.confirm)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l.confirm)),
         ],
       ),
     );
@@ -88,7 +92,10 @@ class SettingsScreen extends ConsumerWidget {
       if (!context.mounted) return;
       if (!await confirmKeptScans(context, kept)) return;
     }
+    DiagLog.instance.add('flow', 'unpair: every organization');
     await notifier.unpair();
+    // the phone keeps nothing, the log included
+    DiagLog.instance.clear();
   }
 
   @override
@@ -96,79 +103,126 @@ class SettingsScreen extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final device = ref.watch(deviceProvider);
     final locale = ref.watch(localeProvider);
+    final themeMode = ref.watch(themeModeProvider);
     final devices = ref.watch(myDevicesProvider).valueOrNull ?? const [];
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
       appBar: AppBar(title: Text(l.settingsTitle)),
-      body: ListView(
-        children: [
-          if (device != null)
-            ListTile(
-              title: Text(l.settingsSignedInAs),
-              subtitle: Text(
-                  '${device.name} · ${device.role == DeviceRole.organizer ? l.roleOrganizer : l.roleController}'),
-            ),
-          SwitchListTile.adaptive(
-            title: Text(l.settingsSound),
-            value: ref.watch(soundProvider),
-            onChanged: ref.read(soundProvider.notifier).set,
-          ),
-          ListTile(
-            title: Text(l.settingsLanguage),
-            subtitle: DropdownButton<String>(
-              isExpanded: true,
-              value: locale?.languageCode ?? 'system',
-              onChanged: (v) => ref
-                  .read(localeProvider.notifier)
-                  .set(v == null || v == 'system' ? null : Locale(v)),
-              items: [
-                DropdownMenuItem(value: 'system', child: Text(l.languageSystem)),
-                for (final e in _languageNames.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value)),
-              ],
-            ),
-          ),
-          if (ref.watch(pairedOrganizationsProvider).isNotEmpty)
-            ListTile(
-              key: const ValueKey('settings-connect-another'),
-              leading: const Icon(Icons.add_business),
-              title: Text(l.orgConnectAnother),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/add-organization'),
-            ),
-          if (ref.watch(demoModeProvider))
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner),
-              title: Text(l.settingsScanTest),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/scan-test'),
-            ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
-            child: Text(l.settingsMyDevices, style: text.titleMedium),
-          ),
-          if (devices.isEmpty)
-            ListTile(title: Text(l.devicesNone))
-          else
-            for (final d in devices)
-              ListTile(
-                leading: const Icon(Icons.smartphone),
-                title: Text(d.name),
-                subtitle:
-                    Text(l.deviceLastSeen(formatDateTime(context, d.lastSeen))),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            children: [
+              if (device != null)
+                ListTile(
+                  title: Text(l.settingsSignedInAs),
+                  subtitle: Text(
+                      '${device.name} · ${device.role == DeviceRole.organizer ? l.roleOrganizer : l.roleController}'),
+                ),
+              SwitchListTile.adaptive(
+                title: Text(l.settingsSound),
+                value: ref.watch(soundProvider),
+                onChanged: ref.read(soundProvider.notifier).set,
               ),
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
-              onPressed: () => _unpair(context, ref),
-              child: Text(l.settingsUnpair),
-            ),
+              ListTile(
+                title: Text(l.settingsLanguage),
+                subtitle: Semantics(
+                  label: l.settingsLanguage,
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: locale?.languageCode ?? 'system',
+                    onChanged: (v) => ref
+                        .read(localeProvider.notifier)
+                        .set(v == null || v == 'system' ? null : Locale(v)),
+                    items: [
+                      DropdownMenuItem(
+                          value: 'system', child: Text(l.languageSystem)),
+                      for (final e in _languageNames.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    ],
+                  ),
+                ),
+              ),
+              ListTile(
+                title: Text(l.settingsAppearance),
+                subtitle: Semantics(
+                  label: l.settingsAppearance,
+                  child: DropdownButton<ThemeMode>(
+                    key: const ValueKey('theme-mode'),
+                    isExpanded: true,
+                    value: themeMode,
+                    onChanged: (v) {
+                      if (v != null)
+                        ref.read(themeModeProvider.notifier).set(v);
+                    },
+                    items: [
+                      DropdownMenuItem(
+                          value: ThemeMode.system, child: Text(l.themeSystem)),
+                      DropdownMenuItem(
+                          value: ThemeMode.light, child: Text(l.themeLight)),
+                      DropdownMenuItem(
+                          value: ThemeMode.dark, child: Text(l.themeDark)),
+                    ],
+                  ),
+                ),
+              ),
+              if (ref.watch(pairedOrganizationsProvider).isNotEmpty)
+                ListTile(
+                  key: const ValueKey('settings-connect-another'),
+                  leading: const Icon(Icons.add_business),
+                  title: Text(l.orgConnectAnother),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/add-organization'),
+                ),
+              if (ref.watch(demoModeProvider))
+                ListTile(
+                  leading: const Icon(Icons.qr_code_scanner),
+                  title: Text(l.settingsScanTest),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/scan-test'),
+                ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
+                child: Text(l.settingsMyDevices, style: text.titleMedium),
+              ),
+              if (devices.isEmpty)
+                ListTile(title: Text(l.devicesNone))
+              else
+                for (final d in devices)
+                  ListTile(
+                    leading: const Icon(Icons.smartphone),
+                    title: Text(d.name),
+                    subtitle: Text(
+                        l.deviceLastSeen(formatDateTime(context, d.lastSeen))),
+                  ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
+                child: Text(l.settingsHelp, style: text.titleMedium),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: SupportButtons(),
+              ),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Text(l.settingsLogHint, style: text.bodySmall),
+              ),
+              const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
+                  onPressed: () => _unpair(context, ref),
+                  child: Text(l.settingsUnpair),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
           ),
-          const SizedBox(height: 24),
-        ],
+        ),
       ),
     );
   }

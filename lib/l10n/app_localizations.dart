@@ -539,19 +539,19 @@ abstract class AppLocalizations {
   /// No description provided for @settingsUnpair.
   ///
   /// In en, this message translates to:
-  /// **'Disconnect this phone'**
+  /// **'Delete data and unpair this phone'**
   String get settingsUnpair;
 
   /// No description provided for @unpairConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'Disconnect this phone?'**
+  /// **'Delete data and unpair this phone?'**
   String get unpairConfirmTitle;
 
   /// No description provided for @unpairConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'You will need a new link or code to connect again.'**
+  /// **'Every organization connected to this phone is disconnected and its data is deleted from the phone: saved scans, the copy of the sessions and the sign-in. You will need a new link or code to connect again.'**
   String get unpairConfirmBody;
 
   /// No description provided for @cancel.
@@ -1622,6 +1622,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Time not trusted'**
   String get conflictsMarkTimeSuspect;
+
+  /// No description provided for @settingsAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get settingsAppearance;
+
+  /// No description provided for @themeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the phone'**
+  String get themeSystem;
+
+  /// No description provided for @themeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// No description provided for @themeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// No description provided for @settingsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get settingsHelp;
+
+  /// No description provided for @settingsSendLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Send log'**
+  String get settingsSendLog;
+
+  /// No description provided for @settingsWriteSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Write to support'**
+  String get settingsWriteSupport;
+
+  /// No description provided for @settingsLogHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The log has no ticket codes, guest names, e-mail addresses or tokens. You choose where to send it.'**
+  String get settingsLogHint;
+
+  /// No description provided for @logShareSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Arena scanner log'**
+  String get logShareSubject;
+
+  /// No description provided for @logShareFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the share menu.'**
+  String get logShareFailed;
+
+  /// No description provided for @supportNoAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'The support address is not set in this version of the app.'**
+  String get supportNoAddress;
+
+  /// No description provided for @supportMailSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Arena scanner: help needed'**
+  String get supportMailSubject;
+
+  /// No description provided for @supportMailIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what happened:'**
+  String get supportMailIntro;
+
+  /// No description provided for @supportMailFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'No mail app was found on this phone.'**
+  String get supportMailFailed;
 }
 
 class _AppLocalizationsDelegate

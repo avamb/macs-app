@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'data/providers.dart';
+import 'diagnostics/diag_log.dart';
 import 'domain/models.dart';
 import 'features/common/organization_switcher.dart';
 import 'features/conflicts/conflicts_screen.dart';
@@ -20,8 +21,7 @@ import 'features/summary/summary_screen.dart';
 
 /// Where a device may go. Returns null to stay, or the location to move to.
 /// Pure, so the role rules are testable without a widget tree.
-String? redirectFor(DeviceInfo? device, String location,
-    {bool demo = false}) {
+String? redirectFor(DeviceInfo? device, String location, {bool demo = false}) {
   // An app link that reached the router as a route: pairing is handled by
   // the link listener, the route only has to land somewhere sensible.
   if (location.startsWith('/scan/pair')) {
@@ -33,7 +33,8 @@ String? redirectFor(DeviceInfo? device, String location,
   if (location.startsWith('/controllers') && !device.canSeeControllers) {
     return '/sessions';
   }
-  if (location.endsWith('/summary') && !device.canSeeSummary) return '/sessions';
+  if (location.endsWith('/summary') && !device.canSeeSummary)
+    return '/sessions';
   if (location.endsWith('/conflicts') && !device.canSeeSummary) {
     return '/sessions';
   }
@@ -43,15 +44,21 @@ String? redirectFor(DeviceInfo? device, String location,
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
+  String? lastLogged;
   ref.listen(deviceProvider, (_, __) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   final router = GoRouter(
     initialLocation: '/sessions',
     refreshListenable: refresh,
-    redirect: (context, state) => redirectFor(
-        ref.read(deviceProvider), state.uri.path,
-        demo: ref.read(demoModeProvider)),
+    redirect: (context, state) {
+      if (state.uri.path != lastLogged) {
+        lastLogged = state.uri.path;
+        DiagLog.instance.add('nav', safePath(state.uri.path));
+      }
+      return redirectFor(ref.read(deviceProvider), state.uri.path,
+          demo: ref.read(demoModeProvider));
+    },
     routes: [
       GoRoute(path: '/pair', builder: (_, __) => const PairingScreen()),
       // Another organization, opened from the switcher or Settings.
@@ -92,8 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/session/:id/conflicts',
-        builder: (_, s) =>
-            ConflictsScreen(sessionId: s.pathParameters['id']!),
+        builder: (_, s) => ConflictsScreen(sessionId: s.pathParameters['id']!),
       ),
       GoRoute(
         path: '/session/:id/summary',

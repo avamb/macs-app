@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../diagnostics/diag_log.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'scanner_models.dart' show kPassClosed;
@@ -262,12 +263,15 @@ class ScannerSocketClient with WidgetsBindingObserver {
         }
         _channel = channel;
         connections++;
+        DiagLog.instance.add('socket', 'connected');
         final since = _now();
         if (reconnecting) {
           reconnecting = false;
           unawaited(_guard(() => onResync(org)));
         }
         final end = await _listen(run, org, channel);
+        DiagLog.instance.add('socket',
+            end == _End.stop ? 'closed for good' : 'closed, will reconnect');
         if (identical(_channel, channel)) _channel = null;
         if (end == _End.stop) return;
         if (_now().difference(since) >= stableAfter) pause = minPause;
@@ -289,6 +293,7 @@ class ScannerSocketClient with WidgetsBindingObserver {
       if (!_live(run)) return;
       reconnecting = true;
       final d = wait ?? pause;
+      DiagLog.instance.add('socket', 'retry in ${d.inSeconds}s');
       if (wait == null) {
         pause = pause * 2 > maxPause ? maxPause : pause * 2;
       }

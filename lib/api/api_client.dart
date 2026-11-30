@@ -11,6 +11,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import '../diagnostics/diag_log.dart';
 import 'api_exception.dart';
 import 'token_store.dart';
 
@@ -263,8 +264,8 @@ class ApiClient {
     final orgs = {..._state.orgs}..remove(orgId);
     if (!_loaded) _forgottenUnloaded.add(orgId);
     _backoff.remove(orgId);
-    final written = _commit(TokenState(
-        orgs: orgs, selected: wasSelected ? null : _state.selected));
+    final written = _commit(
+        TokenState(orgs: orgs, selected: wasSelected ? null : _state.selected));
     if (!_leaving.contains(orgId) && !_revoked.isClosed) {
       _revoked.add(RevokedEvent(orgId, t.orgName, wasSelected: wasSelected));
     }
@@ -301,7 +302,14 @@ class ApiClient {
     return () => _linkListeners.remove(listener);
   }
 
+  bool? _lastLinkOk;
+
   void _link(bool ok) {
+    if (_lastLinkOk != ok) {
+      _lastLinkOk = ok;
+      DiagLog.instance
+          .add('sync', ok ? 'server reachable' : 'server unreachable');
+    }
     for (final l in List.of(_linkListeners)) {
       try {
         l(ok);
@@ -333,8 +341,8 @@ class ApiClient {
       ..._state.orgs,
     };
     final sel = _state.selected ?? stored.selected;
-    _state = TokenState(
-        orgs: orgs, selected: orgs.containsKey(sel) ? sel : null);
+    _state =
+        TokenState(orgs: orgs, selected: orgs.containsKey(sel) ? sel : null);
     _forgottenUnloaded.clear();
     _loaded = true;
     return true;
@@ -557,21 +565,32 @@ class ApiClient {
       req.body = jsonEncode(body);
     }
     final http.Response res;
+    final clock = Stopwatch()..start();
     try {
       // one deadline for connecting, the headers AND the body
-      res = await (() async =>
-          http.Response.fromStream(await _http.send(req)))().timeout(timeout);
+      res =
+          await (() async => http.Response.fromStream(await _http.send(req)))()
+              .timeout(timeout);
     } catch (e) {
+      DiagLog.instance.http(method, path, null, clock.elapsed);
       _link(false);
       throw NetworkException(e);
     } finally {
       if (!abort.isCompleted) abort.complete();
     }
     _link(res.statusCode < 500);
-    if (res.statusCode >= 200 && res.statusCode < 300) return res;
-    // 304 answers only a request that sent If-None-Match (conditional GET).
-    if (res.statusCode == 304 && headers?['If-None-Match'] != null) return res;
-    throw _errorOf(res);
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      DiagLog.instance.http(method, path, res.statusCode, clock.elapsed);
+      return res;
+    }
+    if (res.statusCode == 304 && headers?['If-None-Match'] != null) {
+      DiagLog.instance.http(method, path, res.statusCode, clock.elapsed);
+      return res;
+    }
+    final failure = _errorOf(res);
+    DiagLog.instance.http(method, path, res.statusCode, clock.elapsed,
+        errorCode: failure.code);
+    throw failure;
   }
 
   ApiException _errorOf(http.Response res) {

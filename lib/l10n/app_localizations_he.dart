@@ -262,13 +262,14 @@ class AppLocalizationsHe extends AppLocalizations {
   String get settingsMyDevices => 'המכשירים שלי';
 
   @override
-  String get settingsUnpair => 'נתק את הטלפון';
+  String get settingsUnpair => 'מחק נתונים ונתק את הטלפון';
 
   @override
-  String get unpairConfirmTitle => 'לנתק את הטלפון?';
+  String get unpairConfirmTitle => 'למחוק את הנתונים ולנתק את הטלפון?';
 
   @override
-  String get unpairConfirmBody => 'תצטרכו קישור או קוד חדשים כדי להתחבר שוב.';
+  String get unpairConfirmBody =>
+      'כל הארגונים המחוברים לטלפון זה ינותקו והנתונים שלהם יימחקו מהטלפון: סריקות שמורות, עותק המופעים וההתחברות. תצטרכו קישור או קוד חדשים כדי להתחבר שוב.';
 
   @override
   String get cancel => 'ביטול';
@@ -946,4 +947,47 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get conflictsMarkTimeSuspect => 'השעה לא מאומתת';
+
+  @override
+  String get settingsAppearance => 'מראה';
+
+  @override
+  String get themeSystem => 'כמו בטלפון';
+
+  @override
+  String get themeLight => 'בהיר';
+
+  @override
+  String get themeDark => 'כהה';
+
+  @override
+  String get settingsHelp => 'עזרה';
+
+  @override
+  String get settingsSendLog => 'שליחת יומן';
+
+  @override
+  String get settingsWriteSupport => 'כתיבה לתמיכה';
+
+  @override
+  String get settingsLogHint =>
+      'היומן אינו כולל מספרי כרטיסים, שמות אורחים, כתובות דוא\"ל או מפתחות גישה. אתם בוחרים לאן לשלוח אותו.';
+
+  @override
+  String get logShareSubject => 'יומן סורק Arena';
+
+  @override
+  String get logShareFailed => 'לא ניתן היה לפתוח את תפריט השיתוף.';
+
+  @override
+  String get supportNoAddress => 'בגרסה זו של האפליקציה לא הוגדרה כתובת תמיכה.';
+
+  @override
+  String get supportMailSubject => 'סורק Arena: נדרשת עזרה';
+
+  @override
+  String get supportMailIntro => 'תארו מה קרה:';
+
+  @override
+  String get supportMailFailed => 'לא נמצאה אפליקציית דוא\"ל בטלפון.';
 }

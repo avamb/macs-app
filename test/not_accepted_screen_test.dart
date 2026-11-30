@@ -215,7 +215,7 @@ void main() {
     await pumpApp(tester, device: organizer, go: '/settings', overrides: [
       deviceRepositoryProvider.overrideWithValue(d),
     ]);
-    final button = find.text('Disconnect this phone');
+    final button = find.text('Delete data and unpair this phone');
     await tester.scrollUntilVisible(button, 200);
     await tester.tap(button);
     await tester.pumpAndSettle();

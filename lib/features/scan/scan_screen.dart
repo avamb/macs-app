@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../api/scanner_models.dart';
 import '../../api/scanner_socket.dart';
 import '../../data/providers.dart';
+import '../../diagnostics/diag_log.dart';
 import '../../data/repositories.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
@@ -156,9 +157,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         ref.read(scanRepositoryProvider).lastAdmission(widget.sessionId);
     _last = last;
     if (last == null) return;
-    final left = last.at
-        .add(LastAdmission.window)
-        .difference(ref.read(clockProvider)());
+    final left =
+        last.at.add(LastAdmission.window).difference(ref.read(clockProvider)());
     _lastTimer = Timer(left > Duration.zero ? left : Duration.zero, () {
       if (mounted) setState(_refreshLast);
     });
@@ -252,7 +252,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   void dispose() {
     _socket?.release();
     final scans = _scans;
-    if (scans is SessionDetach) (scans as SessionDetach).detachSession(widget.sessionId);
+    if (scans is SessionDetach)
+      (scans as SessionDetach).detachSession(widget.sessionId);
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onKey);
     unawaited(_readsSub?.cancel());
@@ -267,11 +268,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   bool get _busy =>
-      _submitting ||
-      _result != null ||
-      _notConfirmed ||
-      _closed ||
-      _undoing;
+      _submitting || _result != null || _notConfirmed || _closed || _undoing;
 
   void _onRead(CodeRead read) {
     if (_active != true) return;
@@ -346,6 +343,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     }
     if (!mounted) return;
     if (!checkOnly) ref.invalidate(scanStatusProvider(widget.sessionId));
+    DiagLog.instance.add('scan',
+        'result ${r.verdict.name}${r.reason == null ? '' : ' ${r.reason!.name}'}${checkOnly ? ' check-only' : ''}');
     setState(() {
       _submitting = false;
       _result = r;
@@ -669,108 +668,144 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                 child: ExcludeSemantics(child: _engine.buildPreview(context)),
               ),
             ),
-            // Scrolls only when text is so large that the controls do not
-            // fit; otherwise the camera area takes what is left.
+            // Portrait: the camera takes what the strips leave. Landscape
+            // (a phone on its side, a tablet): the strips and buttons move to
+            // a side panel and the camera keeps the whole height.
             LayoutBuilder(
-              builder: (context, box) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight),
-                  child: IntrinsicHeight(
-                    child: Column(
-              children: [
-                if (status != null)
+              builder: (context, box) {
+                final landscape = box.maxWidth > box.maxHeight;
+                final top = <Widget>[
+                  if (status != null)
+                    Material(
+                      color: surface,
+                      child: _StatusBar(
+                          status: status,
+                          onSync: _syncNow,
+                          onShowNotAccepted: _showNotAccepted),
+                    ),
+                  if (_notice != null)
+                    Material(
+                      color: Tokens.resultYellow,
+                      child: _NoticeStrip(
+                          notice: _notice!,
+                          onDismiss: () => setState(() => _notice = null)),
+                    ),
+                  if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
+                ];
+                final camera = _cameraError == null
+                    ? const SizedBox.expand()
+                    : _CameraProblem(
+                        error: _cameraError!,
+                        canOpenSettings: _settings.available,
+                        onOpenSettings: _settings.open,
+                        onRetry: () => _cameraCall(_engine.start),
+                      );
+                final bottom = <Widget>[
+                  if (showUndo)
+                    Material(
+                      color: surface,
+                      child: _UndoStrip(label: last.label, onUndo: _undo),
+                    ),
                   Material(
                     color: surface,
-                    child: _StatusBar(
-                        status: status,
-                        onSync: _syncNow,
-                        onShowNotAccepted: _showNotAccepted),
-                  ),
-                if (_notice != null)
-                  Material(
-                    color: Tokens.resultYellow,
-                    child: _NoticeStrip(
-                        notice: _notice!,
-                        onDismiss: () => setState(() => _notice = null)),
-                  ),
-                if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
-                Expanded(
-                  child: _cameraError == null
-                      ? const SizedBox.expand()
-                      : _CameraProblem(
-                          error: _cameraError!,
-                          canOpenSettings: _settings.available,
-                          onOpenSettings: _settings.open,
-                          onRetry: () => _cameraCall(_engine.start),
-                        ),
-                ),
-                if (showUndo)
-                  Material(
-                    color: surface,
-                    child: _UndoStrip(label: last.label, onUndo: _undo),
-                  ),
-                Material(
-                  color: surface,
-                  child: SafeArea(
-                    top: false,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: 12,
-                            runSpacing: 8,
-                            children: [
-                              FilledButton.icon(
-                                key: const ValueKey('manual-entry'),
-                                style: _bigButton,
-                                // Disabled while a request or a result is
-                                // open, so a typed code is never dropped.
-                                onPressed: _busy ? null : () => _manualEntry(),
-                                icon: const Icon(Icons.keyboard),
-                                label: Text(l.scanManualButton),
-                              ),
-                              ValueListenableBuilder<TorchStatus>(
-                                valueListenable: _engine.torchStatus,
-                                builder: (context, t, _) => t ==
-                                        TorchStatus.unavailable
-                                    ? const SizedBox.shrink()
-                                    : FilledButton.tonalIcon(
-                                        key: const ValueKey('torch'),
-                                        style: _bigButton,
-                                        onPressed: _toggleTorch,
-                                        icon: Icon(t == TorchStatus.on
-                                            ? Icons.flashlight_off
-                                            : Icons.flashlight_on),
-                                        label: Text(l.scanTorch),
-                                      ),
-                              ),
-                              OutlinedButton.icon(
-                                key: const ValueKey('mode-button'),
-                                style: _bigButton,
-                                onPressed: _pickMode,
-                                icon: const Icon(Icons.tune),
-                                label:
-                                    Text(l.scanModeButton(modeName(l, mode))),
-                              ),
-                            ],
+                    child: SafeArea(
+                      top: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 12,
+                              runSpacing: 8,
+                              children: [
+                                FilledButton.icon(
+                                  key: const ValueKey('manual-entry'),
+                                  style: _bigButton,
+                                  // Disabled while a request or a result is
+                                  // open, so a typed code is never dropped.
+                                  onPressed:
+                                      _busy ? null : () => _manualEntry(),
+                                  icon: const Icon(Icons.keyboard),
+                                  label: Text(l.scanManualButton),
+                                ),
+                                ValueListenableBuilder<TorchStatus>(
+                                  valueListenable: _engine.torchStatus,
+                                  builder: (context, t, _) =>
+                                      t == TorchStatus.unavailable
+                                          ? const SizedBox.shrink()
+                                          : FilledButton.tonalIcon(
+                                              key: const ValueKey('torch'),
+                                              style: _bigButton,
+                                              onPressed: _toggleTorch,
+                                              icon: Icon(t == TorchStatus.on
+                                                  ? Icons.flashlight_off
+                                                  : Icons.flashlight_on),
+                                              label: Text(l.scanTorch),
+                                            ),
+                                ),
+                                OutlinedButton.icon(
+                                  key: const ValueKey('mode-button'),
+                                  style: _bigButton,
+                                  onPressed: _pickMode,
+                                  icon: const Icon(Icons.tune),
+                                  label:
+                                      Text(l.scanModeButton(modeName(l, mode))),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        if (ref.watch(demoModeProvider))
-                          DemoPanel(
-                              sessionId: widget.sessionId,
-                              onCode: (c) => _submit(c, typed: true)),
-                      ],
+                          if (ref.watch(demoModeProvider))
+                            DemoPanel(
+                                sessionId: widget.sessionId,
+                                onCode: (c) => _submit(c, typed: true)),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ];
+                if (landscape) {
+                  final panelWidth = (box.maxWidth * 0.4).clamp(300.0, 420.0);
+                  return Row(
+                    children: [
+                      Expanded(child: camera),
+                      SizedBox(
+                        key: const ValueKey('scan-side-panel'),
+                        width: panelWidth,
+                        child: Material(
+                          color: surface,
+                          child: SafeArea(
+                            left: false,
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [...top, ...bottom],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                // Scrolls only when text is so large that the controls do not
+                // fit; otherwise the camera area takes what is left.
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: IntrinsicHeight(
+                      child: Column(
+                        children: [
+                          ...top,
+                          Expanded(child: camera),
+                          ...bottom,
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
             if (_result != null)
               Positioned.fill(
@@ -1175,26 +1210,26 @@ class _StatusBar extends StatelessWidget {
             liveRegion: true,
             container: true,
             child: Container(
-            key: const ValueKey('offline-banner'),
-            color: Tokens.resultRed,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                const Icon(Icons.cloud_off, color: Colors.white),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    status.offlineSince == null
-                        ? l.connOffline
-                        : l.offlineSince(
-                            formatTime(context, status.offlineSince!)),
-                    style: text.titleLarge?.copyWith(
-                        color: Colors.white, fontWeight: FontWeight.w800),
+              key: const ValueKey('offline-banner'),
+              color: Tokens.resultRed,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.cloud_off, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      status.offlineSince == null
+                          ? l.connOffline
+                          : l.offlineSince(
+                              formatTime(context, status.offlineSince!)),
+                      style: text.titleLarge?.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w800),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -1233,54 +1268,54 @@ class _StatusBar extends StatelessWidget {
             liveRegion: true,
             container: true,
             child: Container(
-            key: const ValueKey('set-aside'),
-            color: Tokens.resultYellow,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            margin: const EdgeInsets.only(top: 4),
-            child: Row(
-              children: [
-                const Icon(Icons.report_problem, color: Tokens.onResultDark),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(l.setAsideNotice(status.setAside),
-                      style: text.titleMedium?.copyWith(
-                          color: Tokens.onResultDark,
-                          fontWeight: FontWeight.w700)),
-                ),
-              ],
+              key: const ValueKey('set-aside'),
+              color: Tokens.resultYellow,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              margin: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.report_problem, color: Tokens.onResultDark),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(l.setAsideNotice(status.setAside),
+                        style: text.titleMedium?.copyWith(
+                            color: Tokens.onResultDark,
+                            fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
             ),
-          ),
           ),
         if (status.notAccepted > 0)
           Semantics(
             liveRegion: true,
             container: true,
             child: Container(
-            key: const ValueKey('not-accepted'),
-            color: Tokens.resultYellow,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            margin: const EdgeInsets.only(top: 4),
-            child: Row(
-              children: [
-                const Icon(Icons.report_problem, color: Tokens.onResultDark),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(l.notAcceptedNotice(status.notAccepted),
-                      style: text.titleMedium?.copyWith(
-                          color: Tokens.onResultDark,
-                          fontWeight: FontWeight.w700)),
-                ),
-                TextButton(
-                  key: const ValueKey('not-accepted-open'),
-                  style: TextButton.styleFrom(
-                      minimumSize: Tokens.minTouch,
-                      foregroundColor: Tokens.onResultDark),
-                  onPressed: onShowNotAccepted,
-                  child: Text(l.notAcceptedShow),
-                ),
-              ],
+              key: const ValueKey('not-accepted'),
+              color: Tokens.resultYellow,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              margin: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.report_problem, color: Tokens.onResultDark),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(l.notAcceptedNotice(status.notAccepted),
+                        style: text.titleMedium?.copyWith(
+                            color: Tokens.onResultDark,
+                            fontWeight: FontWeight.w700)),
+                  ),
+                  TextButton(
+                    key: const ValueKey('not-accepted-open'),
+                    style: TextButton.styleFrom(
+                        minimumSize: Tokens.minTouch,
+                        foregroundColor: Tokens.onResultDark),
+                    onPressed: onShowNotAccepted,
+                    child: Text(l.notAcceptedShow),
+                  ),
+                ],
+              ),
             ),
-          ),
           ),
         if (status.offlineOff)
           Semantics(
@@ -1289,8 +1324,7 @@ class _StatusBar extends StatelessWidget {
             child: Container(
               key: const ValueKey('offline-off'),
               color: Tokens.resultYellow,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               margin: const EdgeInsets.only(top: 4),
               child: Row(
                 children: [

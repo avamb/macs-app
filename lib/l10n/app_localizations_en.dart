@@ -264,14 +264,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsMyDevices => 'My devices';
 
   @override
-  String get settingsUnpair => 'Disconnect this phone';
+  String get settingsUnpair => 'Delete data and unpair this phone';
 
   @override
-  String get unpairConfirmTitle => 'Disconnect this phone?';
+  String get unpairConfirmTitle => 'Delete data and unpair this phone?';
 
   @override
   String get unpairConfirmBody =>
-      'You will need a new link or code to connect again.';
+      'Every organization connected to this phone is disconnected and its data is deleted from the phone: saved scans, the copy of the sessions and the sign-in. You will need a new link or code to connect again.';
 
   @override
   String get cancel => 'Cancel';
@@ -971,4 +971,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get conflictsMarkTimeSuspect => 'Time not trusted';
+
+  @override
+  String get settingsAppearance => 'Appearance';
+
+  @override
+  String get themeSystem => 'Same as the phone';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get settingsHelp => 'Help';
+
+  @override
+  String get settingsSendLog => 'Send log';
+
+  @override
+  String get settingsWriteSupport => 'Write to support';
+
+  @override
+  String get settingsLogHint =>
+      'The log has no ticket codes, guest names, e-mail addresses or tokens. You choose where to send it.';
+
+  @override
+  String get logShareSubject => 'Arena scanner log';
+
+  @override
+  String get logShareFailed => 'Could not open the share menu.';
+
+  @override
+  String get supportNoAddress =>
+      'The support address is not set in this version of the app.';
+
+  @override
+  String get supportMailSubject => 'Arena scanner: help needed';
+
+  @override
+  String get supportMailIntro => 'Describe what happened:';
+
+  @override
+  String get supportMailFailed => 'No mail app was found on this phone.';
 }

@@ -887,7 +887,8 @@ void main() {
       expect(events, isEmpty);
       expect(changes, isEmpty);
       expect(repo.current, isNull);
-      expect(rig.client.state.orgs.keys, ['o2']);
+      // "Delete data and unpair" covers every organization on the phone
+      expect(rig.client.state.orgs.keys, isEmpty);
       expect(rig.client.state.selected, isNull);
     });
   });

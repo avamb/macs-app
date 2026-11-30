@@ -269,14 +269,14 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsMyDevices => 'Мои устройства';
 
   @override
-  String get settingsUnpair => 'Отвязать телефон';
+  String get settingsUnpair => 'Удалить данные и отвязать телефон';
 
   @override
-  String get unpairConfirmTitle => 'Отвязать телефон?';
+  String get unpairConfirmTitle => 'Удалить данные и отвязать телефон?';
 
   @override
   String get unpairConfirmBody =>
-      'Чтобы подключиться снова, понадобится новая ссылка или код.';
+      'Все организации, подключённые к этому телефону, будут отключены, а их данные удалены с телефона: сохранённые сканы, копия сеансов и вход. Чтобы подключиться снова, понадобится новая ссылка или код.';
 
   @override
   String get cancel => 'Отмена';
@@ -1003,4 +1003,48 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get conflictsMarkTimeSuspect => 'Время не подтверждено';
+
+  @override
+  String get settingsAppearance => 'Оформление';
+
+  @override
+  String get themeSystem => 'Как на телефоне';
+
+  @override
+  String get themeLight => 'Светлая';
+
+  @override
+  String get themeDark => 'Тёмная';
+
+  @override
+  String get settingsHelp => 'Помощь';
+
+  @override
+  String get settingsSendLog => 'Отправить журнал';
+
+  @override
+  String get settingsWriteSupport => 'Написать в поддержку';
+
+  @override
+  String get settingsLogHint =>
+      'В журнале нет номеров билетов, имён гостей, адресов почты и ключей доступа. Куда отправить его, решаете вы.';
+
+  @override
+  String get logShareSubject => 'Журнал сканера Arena';
+
+  @override
+  String get logShareFailed => 'Не удалось открыть меню «Поделиться».';
+
+  @override
+  String get supportNoAddress =>
+      'В этой версии приложения не указан адрес поддержки.';
+
+  @override
+  String get supportMailSubject => 'Сканер Arena: нужна помощь';
+
+  @override
+  String get supportMailIntro => 'Опишите, что произошло:';
+
+  @override
+  String get supportMailFailed => 'На телефоне не найдено почтовое приложение.';
 }

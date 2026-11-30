@@ -265,14 +265,14 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsMyDevices => 'Mis dispositivos';
 
   @override
-  String get settingsUnpair => 'Desvincular este teléfono';
+  String get settingsUnpair => 'Borrar datos y desvincular este teléfono';
 
   @override
-  String get unpairConfirmTitle => '¿Desvincular este teléfono?';
+  String get unpairConfirmTitle => '¿Borrar datos y desvincular este teléfono?';
 
   @override
   String get unpairConfirmBody =>
-      'Necesitarás un nuevo enlace o código para volver a vincularlo.';
+      'Todas las organizaciones vinculadas a este teléfono se desconectan y sus datos se borran del teléfono: escaneos guardados, la copia de las sesiones y el acceso. Necesitarás un nuevo enlace o código para volver a vincularlo.';
 
   @override
   String get cancel => 'Cancelar';
@@ -978,4 +978,49 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get conflictsMarkTimeSuspect => 'Hora no verificada';
+
+  @override
+  String get settingsAppearance => 'Apariencia';
+
+  @override
+  String get themeSystem => 'Como el teléfono';
+
+  @override
+  String get themeLight => 'Claro';
+
+  @override
+  String get themeDark => 'Oscuro';
+
+  @override
+  String get settingsHelp => 'Ayuda';
+
+  @override
+  String get settingsSendLog => 'Enviar registro';
+
+  @override
+  String get settingsWriteSupport => 'Escribir a soporte';
+
+  @override
+  String get settingsLogHint =>
+      'El registro no contiene códigos de entradas, nombres de invitados, correos ni claves de acceso. Tú eliges adónde enviarlo.';
+
+  @override
+  String get logShareSubject => 'Registro del escáner Arena';
+
+  @override
+  String get logShareFailed => 'No se pudo abrir el menú de compartir.';
+
+  @override
+  String get supportNoAddress =>
+      'Esta versión de la aplicación no tiene una dirección de soporte.';
+
+  @override
+  String get supportMailSubject => 'Escáner Arena: necesito ayuda';
+
+  @override
+  String get supportMailIntro => 'Describe lo que ha pasado:';
+
+  @override
+  String get supportMailFailed =>
+      'No se encontró ninguna aplicación de correo en este teléfono.';
 }

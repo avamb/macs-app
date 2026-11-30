@@ -266,14 +266,14 @@ class AppLocalizationsCs extends AppLocalizations {
   String get settingsMyDevices => 'Moje zařízení';
 
   @override
-  String get settingsUnpair => 'Odpojit tento telefon';
+  String get settingsUnpair => 'Smazat data a odpojit telefon';
 
   @override
-  String get unpairConfirmTitle => 'Odpojit tento telefon?';
+  String get unpairConfirmTitle => 'Smazat data a odpojit telefon?';
 
   @override
   String get unpairConfirmBody =>
-      'Pro opětovné připojení budete potřebovat nový odkaz nebo kód.';
+      'Všechny organizace připojené k tomuto telefonu budou odpojeny a jejich data se z telefonu smažou: uložená skenování, kopie představení a přihlášení. Pro opětovné připojení budete potřebovat nový odkaz nebo kód.';
 
   @override
   String get cancel => 'Zrušit';
@@ -1002,4 +1002,49 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get conflictsMarkTimeSuspect => 'Čas není ověřen';
+
+  @override
+  String get settingsAppearance => 'Vzhled';
+
+  @override
+  String get themeSystem => 'Podle telefonu';
+
+  @override
+  String get themeLight => 'Světlý';
+
+  @override
+  String get themeDark => 'Tmavý';
+
+  @override
+  String get settingsHelp => 'Nápověda';
+
+  @override
+  String get settingsSendLog => 'Odeslat záznam';
+
+  @override
+  String get settingsWriteSupport => 'Napsat podpoře';
+
+  @override
+  String get settingsLogHint =>
+      'Záznam neobsahuje čísla vstupenek, jména hostů, e-mailové adresy ani přístupové klíče. Kam ho pošlete, rozhodujete vy.';
+
+  @override
+  String get logShareSubject => 'Záznam skeneru Arena';
+
+  @override
+  String get logShareFailed => 'Nabídku sdílení se nepodařilo otevřít.';
+
+  @override
+  String get supportNoAddress =>
+      'V této verzi aplikace není nastavena adresa podpory.';
+
+  @override
+  String get supportMailSubject => 'Skener Arena: potřebuji pomoc';
+
+  @override
+  String get supportMailIntro => 'Popište, co se stalo:';
+
+  @override
+  String get supportMailFailed =>
+      'V telefonu nebyla nalezena e-mailová aplikace.';
 }

@@ -62,7 +62,8 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
     // Already paired: never exchange on its own, ask first.
     _inFlightCode = code;
     try {
-      final ctx = ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+      final ctx =
+          ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
       if (ctx == null || !ctx.mounted) return;
       final name = await showDialog<String>(
           context: ctx, builder: (_) => const AnotherOrganizationDialog());
@@ -87,6 +88,7 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
       onGenerateTitle: (c) => AppLocalizations.of(c).appTitle,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
+      themeMode: ref.watch(themeModeProvider),
       locale: ref.watch(localeProvider),
       localizationsDelegates: const [
         AppLocalizations.delegate,

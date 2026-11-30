@@ -7,9 +7,21 @@ import 'api/api_client.dart';
 import 'api/token_store.dart';
 import 'app.dart';
 import 'data/providers.dart';
+import 'diagnostics/diag_log.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // What went wrong goes to the local log (type and a redacted first line).
+  final previous = FlutterError.onError;
+  FlutterError.onError = (details) {
+    DiagLog.instance.error('flutter', details.exception);
+    previous?.call(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    DiagLog.instance.error('platform', error);
+    return false;
+  };
+  DiagLog.instance.add('app', 'start $kAppVersion');
   final overrides = <Override>[];
   if (!kDemoBuild) {
     // The browser has no secure storage: the web build keeps tokens in memory.
