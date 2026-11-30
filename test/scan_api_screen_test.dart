@@ -164,7 +164,7 @@ void main() {
 
     for (final e in {
       UndoRefusal.tooLate: 'Too late to undo this entry.',
-      UndoRefusal.notYours: 'This entry was made by another scanner.',
+      UndoRefusal.notYours: 'This entry was made by another controller.',
       UndoRefusal.nothingToUndo: 'Nothing to undo.',
       UndoRefusal.other: 'Could not undo this entry.',
     }.entries) {

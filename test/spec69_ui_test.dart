@@ -109,7 +109,7 @@ void main() {
             find.text(switch (r) {
               RefusalReason.undoTooLate => 'Too late to undo this entry.',
               RefusalReason.undoNotYours =>
-                'This entry was made by another scanner.',
+                'This entry was made by another controller.',
               RefusalReason.nothingToUndo => 'Nothing to undo.',
               _ => 'This device may not decide on this ticket.',
             }),

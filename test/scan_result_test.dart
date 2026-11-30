@@ -133,7 +133,7 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
   RefusalReason.undoNotYours: (
     const ScanResult(
         verdict: ScanVerdict.refused, reason: RefusalReason.undoNotYours),
-    'This entry was made by another scanner.',
+    'This entry was made by another controller.',
     Icons.person_off,
   ),
   RefusalReason.nothingToUndo: (
@@ -281,6 +281,37 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(dismissed, 1);
     expect(ScanResultView.autoCloseDelay, const Duration(milliseconds: 2500));
+  });
+
+  testWidgets('a context change during the countdown does not extend it',
+      (tester) async {
+    var dismissed = 0;
+    // A later didChangeDependencies (here a theme change the view depends on,
+    // like a keyboard or rotation rebuild) must not restart the countdown.
+    Widget build(Color seed) => MaterialApp(
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Theme(
+            data: ThemeData(colorSchemeSeed: seed),
+            child: Scaffold(
+              body: ScanResultView(
+                result: const ScanResult(
+                    verdict: ScanVerdict.admitted, guest: guest),
+                onDismiss: () => dismissed++,
+              ),
+            ),
+          ),
+        );
+    await tester.pumpWidget(build(Colors.red));
+    await tester.pump(const Duration(seconds: 2));
+    expect(dismissed, 0);
+    await tester.pumpWidget(build(Colors.blue));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(dismissed, 1);
   });
 
   testWidgets('red and yellow never close by themselves', (tester) async {

@@ -161,7 +161,7 @@ abstract class AppLocalizations {
   /// No description provided for @pairDemoHint.
   ///
   /// In en, this message translates to:
-  /// **'Demo codes: ORG00001 (organizer), CTL00001 (scanner).'**
+  /// **'Demo codes: ORG00001 (organizer), CTL00001 (controller).'**
   String get pairDemoHint;
 
   /// No description provided for @sessionsTitle.
@@ -1170,7 +1170,7 @@ abstract class AppLocalizations {
   /// No description provided for @undoNotYours.
   ///
   /// In en, this message translates to:
-  /// **'This entry was made by another scanner.'**
+  /// **'This entry was made by another controller.'**
   String get undoNotYours;
 
   /// No description provided for @undoNothing.

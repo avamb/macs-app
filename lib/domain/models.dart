@@ -55,7 +55,7 @@ class EventSession {
     this.venueTimezone = '',
     this.status = 'scheduled',
     this.controlOnly = false,
-    this.exitEnabled = true,
+    this.exitEnabled = false,
   });
 
   final String id;

@@ -123,6 +123,9 @@ class ScanResultView extends StatefulWidget {
 
 class _ScanResultViewState extends State<ScanResultView> {
   Timer? _timer;
+  // The countdown starts once per result; a later didChangeDependencies
+  // (keyboard, rotation, MediaQuery change) must not restart or extend it.
+  bool _countdownStarted = false;
 
   @override
   void initState() {
@@ -133,12 +136,16 @@ class _ScanResultViewState extends State<ScanResultView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // A screen-reader or switch user needs time: no auto-close then.
-    _timer?.cancel();
-    _timer = null;
-    if (widget.autoClose &&
-        widget.result.verdict == ScanVerdict.admitted &&
-        !MediaQuery.accessibleNavigationOf(context)) {
+    // A screen-reader or switch user needs time: no auto-close then, and a
+    // countdown already running is cancelled if that turns on mid-result.
+    if (MediaQuery.accessibleNavigationOf(context)) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    if (_countdownStarted) return;
+    _countdownStarted = true;
+    if (widget.autoClose && widget.result.verdict == ScanVerdict.admitted) {
       _timer = Timer(ScanResultView.autoCloseDelay, widget.onDismiss);
     }
   }

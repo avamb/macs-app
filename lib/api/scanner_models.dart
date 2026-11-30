@@ -34,8 +34,8 @@ EventSession parseSession(Object? raw) {
     venueTimezone: zone is String ? zone.trim() : '',
     status: requireString(j, 'status'),
     controlOnly: control == true,
-    // absent (older server) means the exit mode is on, as before
-    exitEnabled: j['exit_enabled'] != false,
+    // absent (older server) means the exit mode is off, as in offline/copy.dart
+    exitEnabled: j['exit_enabled'] == true,
     entered: count('entered'),
     total: count('tickets_total'),
   );

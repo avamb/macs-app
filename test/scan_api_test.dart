@@ -939,10 +939,16 @@ void main() {
       expect(list.sessions.last.venueTimezone, 'Europe/Prague');
     });
 
-    test('exit_enabled is read (absent means on)', () {
+    test('exit_enabled is read (absent means off)', () {
       expect(parseSession(session({'exit_enabled': false})).exitEnabled, isFalse);
       expect(parseSession(session({'exit_enabled': true})).exitEnabled, isTrue);
-      expect(parseSession(session({})).exitEnabled, isTrue);
+      expect(parseSession(session({})).exitEnabled, isFalse);
+    });
+
+    test('absent venue_timezone key parses to an empty zone', () {
+      final raw = session({});
+      expect(raw.containsKey('venue_timezone'), isFalse);
+      expect(parseSession(raw).venueTimezone, '');
     });
 
     test('time_suspect and order_not_entered reach the result', () {

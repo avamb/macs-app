@@ -38,7 +38,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pairDemoHint =>
-      'Demo codes: ORG00001 (organizer), CTL00001 (scanner).';
+      'Demo codes: ORG00001 (organizer), CTL00001 (controller).';
 
   @override
   String get sessionsTitle => 'Sessions';
@@ -627,7 +627,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get undoTooLate => 'Too late to undo this entry.';
 
   @override
-  String get undoNotYours => 'This entry was made by another scanner.';
+  String get undoNotYours => 'This entry was made by another controller.';
 
   @override
   String get undoNothing => 'Nothing to undo.';
