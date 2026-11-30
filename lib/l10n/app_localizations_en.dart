@@ -15,7 +15,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navSessions => 'Sessions';
 
   @override
-  String get navControllers => 'Scanners';
+  String get navControllers => 'Controllers';
 
   @override
   String get navSettings => 'Settings';
@@ -212,7 +212,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openSummary => 'Summary';
 
   @override
-  String get controllersTitle => 'Scanners';
+  String get controllersTitle => 'Controllers';
 
   @override
   String get devicesSection => 'Devices';
@@ -249,7 +249,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get roleOrganizer => 'Organizer';
 
   @override
-  String get roleController => 'Scanner';
+  String get roleController => 'Controller';
 
   @override
   String get settingsSound => 'Sound';
@@ -311,7 +311,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String usedBy(String name) {
-    return 'Scanner: $name';
+    return 'Controller: $name';
   }
 
   @override
@@ -741,5 +741,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String syncNoticeUndoRefused(String ticket) {
     return 'The server did not accept undoing the entry of $ticket: the ticket stays entered.';
+  }
+
+  @override
+  String get resultTimeSuspect =>
+      'Clock not verified: the entry time may be wrong.';
+
+  @override
+  String orderNotEntered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more tickets of the order have not entered',
+      one: '$count more ticket of the order has not entered',
+    );
+    return '$_temp0';
   }
 }

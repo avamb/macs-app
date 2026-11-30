@@ -86,6 +86,10 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.unknown => Icons.help_outline,
         RefusalReason.exitDisabled => Icons.logout,
         RefusalReason.notInside => Icons.login,
+        RefusalReason.undoTooLate => Icons.timer_off,
+        RefusalReason.undoNotYours => Icons.person_off,
+        RefusalReason.nothingToUndo => Icons.remove_circle_outline,
+        RefusalReason.overrideNotAllowed => Icons.lock_outline,
         RefusalReason.other => Icons.report_gmailerrorred,
       };
 
@@ -106,6 +110,10 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.unknown => l.reasonUnknown,
         RefusalReason.exitDisabled => l.reasonExitDisabled,
         RefusalReason.notInside => l.reasonNotInside,
+        RefusalReason.undoTooLate => l.undoTooLate,
+        RefusalReason.undoNotYours => l.undoNotYours,
+        RefusalReason.nothingToUndo => l.undoNothing,
+        RefusalReason.overrideNotAllowed => l.overrideNotAllowed,
         RefusalReason.other => l.reasonOther,
       };
 
@@ -120,7 +128,17 @@ class _ScanResultViewState extends State<ScanResultView> {
   void initState() {
     super.initState();
     _haptic(widget.result.verdict);
-    if (widget.autoClose && widget.result.verdict == ScanVerdict.admitted) {
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A screen-reader or switch user needs time: no auto-close then.
+    _timer?.cancel();
+    _timer = null;
+    if (widget.autoClose &&
+        widget.result.verdict == ScanVerdict.admitted &&
+        !MediaQuery.accessibleNavigationOf(context)) {
       _timer = Timer(ScanResultView.autoCloseDelay, widget.onDismiss);
     }
   }
@@ -163,6 +181,7 @@ class _ScanResultViewState extends State<ScanResultView> {
       word,
       if (reason != null) reason,
       if (result.decidedByPhone) l.resultByPhone,
+      if (result.timeSuspect) l.resultTimeSuspect,
       if (decision) l.decisionHint,
       if (guest != null && widget.canSeeGuestName && guest.name.isNotEmpty)
         guest.name,
@@ -232,10 +251,16 @@ class _ScanResultViewState extends State<ScanResultView> {
                 ],
                 Icon(icon, size: 120, color: fg),
                 const SizedBox(height: 16),
-                Text(
-                  word,
-                  style: text.displayMedium
-                      ?.copyWith(color: fg, fontWeight: FontWeight.w900),
+                // A long word shrinks to the width instead of being cut short.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    word,
+                    key: const ValueKey('result-word'),
+                    maxLines: 1,
+                    style: text.displayMedium
+                        ?.copyWith(color: fg, fontWeight: FontWeight.w900),
+                  ),
                 ),
                 if (reason != null && result.reason != null) ...[
                   const SizedBox(height: 12),
@@ -254,6 +279,22 @@ class _ScanResultViewState extends State<ScanResultView> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(l.resultByPhone,
+                            textAlign: TextAlign.center,
+                            style: text.titleSmall?.copyWith(color: fg)),
+                      ),
+                    ],
+                  ),
+                ],
+                if (result.timeSuspect) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    key: const ValueKey('time-suspect'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.schedule, size: 20, color: fg),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(l.resultTimeSuspect,
                             textAlign: TextAlign.center,
                             style: text.titleSmall?.copyWith(color: fg)),
                       ),
@@ -305,6 +346,12 @@ class _ScanResultViewState extends State<ScanResultView> {
                         result.ticketInOrder!, result.ticketsInOrder!),
                     style: text.titleMedium?.copyWith(color: fg),
                   ),
+                  if (result.orderNotEntered != null)
+                    Text(
+                      l.orderNotEntered(result.orderNotEntered!),
+                      key: const ValueKey('order-not-entered'),
+                      style: text.titleSmall?.copyWith(color: fg),
+                    ),
                 ],
                 if (result.message != null) ...[
                   const SizedBox(height: 16),
@@ -373,6 +420,7 @@ class _ScanResultViewState extends State<ScanResultView> {
             container: true,
             liveRegion: true,
             label: spoken,
+            hint: l.dismissResult,
             button: true,
             onTap: widget.onDismiss,
             child: ExcludeSemantics(child: content),

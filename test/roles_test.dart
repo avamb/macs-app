@@ -57,7 +57,7 @@ void main() {
     await pumpApp(tester, device: organizer);
     expect(
         find.descendant(
-            of: find.byType(NavigationBar), matching: find.text('Scanners')),
+            of: find.byType(NavigationBar), matching: find.text('Controllers')),
         findsOneWidget);
   });
 
@@ -66,7 +66,7 @@ void main() {
     final c = await pumpApp(tester, device: controller);
     expect(
         find.descendant(
-            of: find.byType(NavigationBar), matching: find.text('Scanners')),
+            of: find.byType(NavigationBar), matching: find.text('Controllers')),
         findsNothing);
     routerOf(c).go('/controllers');
     await tester.pumpAndSettle();

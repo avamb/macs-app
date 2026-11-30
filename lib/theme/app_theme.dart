@@ -32,6 +32,9 @@ class Tokens {
   static const resultYellow = Color(0xFFFBBF24);
   static const onResultDark = Color(0xFF1A1300);
   static const error = Color(0xFFB91C1C);
+
+  /// Smallest touch target (dp) of any interactive control.
+  static const minTouch = Size(48, 48);
 }
 
 class AppTheme {
@@ -89,6 +92,12 @@ class AppTheme {
           elevation: 0,
           scrolledUnderElevation: 1,
         ),
+        filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(minimumSize: Tokens.minTouch)),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+            style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch)),
+        textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(minimumSize: Tokens.minTouch)),
         cardTheme: CardThemeData(
           color: scheme.surface,
           elevation: 0,

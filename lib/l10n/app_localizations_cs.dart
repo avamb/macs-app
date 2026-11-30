@@ -285,10 +285,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get resultAdmitted => 'VSTUP POVOLEN';
 
   @override
-  String get resultRefused => 'ZAMÍTNUTO';
+  String get resultRefused => 'VSTUP ZAMÍTNUT';
 
   @override
-  String get resultNeedsDecision => 'NENÍ V SEZNAMU';
+  String get resultNeedsDecision => 'VSTUPENKA NENÍ V SEZNAMU';
 
   @override
   String get resultNotInTheList => 'NENÍ V SEZNAMU';
@@ -579,7 +579,7 @@ class AppLocalizationsCs extends AppLocalizations {
   String get reasonExitDisabled => 'Východ není pro toto představení zapnutý';
 
   @override
-  String get reasonNotInside => 'Tato vstupenka dosud nevstoupila';
+  String get reasonNotInside => 'S touto vstupenkou ještě nikdo nevstoupil';
 
   @override
   String get reasonOther => 'Server vstup odmítl';
@@ -760,5 +760,22 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String syncNoticeUndoRefused(String ticket) {
     return 'Server nepřijal zrušení vstupu $ticket: vstupenka zůstává označená.';
+  }
+
+  @override
+  String get resultTimeSuspect =>
+      'Hodiny nejsou ověřeny: čas vstupu může být nepřesný.';
+
+  @override
+  String orderNotEntered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Další $count vstupenek z objednávky ještě nevstoupilo',
+      many: 'Další $count vstupenky z objednávky ještě nevstoupily',
+      few: 'Další $count vstupenky z objednávky ještě nevstoupily',
+      one: 'Další $count vstupenka z objednávky ještě nevstoupila',
+    );
+    return '$_temp0';
   }
 }

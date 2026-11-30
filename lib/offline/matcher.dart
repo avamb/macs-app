@@ -122,7 +122,9 @@ class CopyIndex {
   final Set<String> _samples = {};
 
   static String _key(CodeHit h) {
-    final c = h.code.trim();
+    // Stored codes are compared as they are (no trim); only a human code is
+    // brought to its canonical form.
+    final c = h.code;
     if (h.source == CodeSource.human) return normalizeHuman(c) ?? c;
     return c;
   }
@@ -151,7 +153,7 @@ class CopyIndex {
       ..clear()
       ..addAll([
         for (final c in codes)
-          if (c.trim().isNotEmpty) c.trim()
+          if (c.isNotEmpty) c
       ]);
   }
 

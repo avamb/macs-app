@@ -280,10 +280,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get resultAdmitted => 'כניסה מאושרת';
 
   @override
-  String get resultRefused => 'נדחה';
+  String get resultRefused => 'הכניסה נדחתה';
 
   @override
-  String get resultNeedsDecision => 'לא ברשימה';
+  String get resultNeedsDecision => 'הכרטיס אינו ברשימה';
 
   @override
   String get resultNotInTheList => 'לא נמצא ברשימה';
@@ -432,8 +432,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get pairErrorCodeNotFound => 'הקוד לא התקבל. בקשו קישור חדש.';
 
   @override
-  String get pairErrorPassFull =>
-      'הכרטיס כבר בשימוש בכל המכשירים שלו. בקשו מהמארגן לפנות מקום.';
+  String get pairErrorPassFull => 'ההרשאה כבר בשימוש בכל המכשירים המותרים.';
 
   @override
   String get pairErrorTooMany => 'יותר מדי ניסיונות. המתינו מעט ונסו שוב.';
@@ -723,5 +722,20 @@ class AppLocalizationsHe extends AppLocalizations {
   @override
   String syncNoticeUndoRefused(String ticket) {
     return 'השרת לא קיבל את ביטול הכניסה של $ticket: הכרטיס נשאר מסומן כנכנס.';
+  }
+
+  @override
+  String get resultTimeSuspect =>
+      'השעון לא אומת: זמן הכניסה עשוי להיות לא מדויק.';
+
+  @override
+  String orderNotEntered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'עוד $count כרטיסים מההזמנה לא נכנסו',
+      one: 'עוד כרטיס $count מההזמנה לא נכנס',
+    );
+    return '$_temp0';
   }
 }

@@ -173,7 +173,10 @@ class _GuestTile extends StatelessWidget {
             ),
             if (!guest.entered && !revoked) ...[
               const SizedBox(height: 8),
-              FilledButton.tonal(onPressed: onMark, child: Text(l.markEntered)),
+              FilledButton.tonal(
+                  style: FilledButton.styleFrom(minimumSize: Tokens.minTouch),
+                  onPressed: onMark,
+                  child: Text(l.markEntered)),
             ],
           ],
         ),

@@ -85,7 +85,7 @@
   "cancel": "Cancelar",
   "confirm": "Desvincular",
   "resultAdmitted": "ENTRADA VÁLIDA",
-  "resultRefused": "DENEGADO",
+  "resultRefused": "ENTRADA DENEGADA",
   "resultNeedsDecision": "NO ESTÁ EN LA LISTA",
   "resultNotInTheList": "NO ESTÁ EN LA LISTA",
   "decisionHint": "No está en la lista descargada y no hay conexión. Decides tú.",
@@ -180,7 +180,7 @@
   "scanModeConfirm": "Con confirmación",
   "scanModeConfirmHint": "Cada resultado queda en pantalla hasta que lo toques.",
   "scanModeCheckOnly": "Solo comprobar",
-  "scanModeCheckOnlyHint": "Las entradas se comprueban pero NO se marcan como usadas.",
+  "scanModeCheckOnlyHint": "Las entradas se comprueban, pero NO se registra la entrada.",
   "scanModeButton": "Modo: {mode}",
   "@scanModeButton": {
     "placeholders": {
@@ -248,5 +248,7 @@
   "notAcceptedNotice": "{count, plural, one{El servidor no aceptó 1 escaneo. Se guarda en este teléfono.} other{El servidor no aceptó {count} escaneos. Se guardan en este teléfono.}}",
   "syncNoticeAdmittedByServer": "Este teléfono rechazó {ticket}, pero el servidor lo dejó entrar.",
   "setAsideNotice": "{count, plural, one{No se pudo abrir 1 archivo de escaneos guardados. Sus escaneos no se subieron.} other{No se pudieron abrir {count} archivos de escaneos guardados. Sus escaneos no se subieron.}}",
-  "syncNoticeUndoRefused": "El servidor no aceptó deshacer la entrada de {ticket}: la entrada sigue marcada."
+  "syncNoticeUndoRefused": "El servidor no aceptó deshacer la entrada de {ticket}: la entrada sigue marcada.",
+  "resultTimeSuspect": "Reloj sin verificar: la hora de entrada puede ser inexacta.",
+  "orderNotEntered": "{count, plural, one{Falta por entrar {count} entrada más del pedido} other{Faltan por entrar {count} entradas más del pedido}}"
 }

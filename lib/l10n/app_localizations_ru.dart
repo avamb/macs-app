@@ -34,7 +34,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get pairButton => 'Привязать';
 
   @override
-  String get pairErrorInvalid => 'Ссылка или код не подходит.';
+  String get pairErrorInvalid => 'Ссылка или код недействительны.';
 
   @override
   String get pairDemoHint =>
@@ -128,13 +128,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get demoSectionTitle => 'Пробные сканы (без камеры)';
 
   @override
-  String get demoValid => 'Годный билет';
+  String get demoValid => 'Действительный билет';
 
   @override
   String get demoVip => 'VIP-билет';
 
   @override
-  String get demoUsed => 'Использованный билет';
+  String get demoUsed => 'Билет уже использован';
 
   @override
   String get demoInvalid => 'Неизвестный код';
@@ -285,10 +285,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get confirm => 'Отвязать';
 
   @override
-  String get resultAdmitted => 'ПРОХОД';
+  String get resultAdmitted => 'ВХОД РАЗРЕШЁН';
 
   @override
-  String get resultRefused => 'ОТКАЗ';
+  String get resultRefused => 'ВХОД ЗАПРЕЩЁН';
 
   @override
   String get resultNeedsDecision => 'НЕТ В СПИСКЕ';
@@ -518,7 +518,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get scanModeCheckOnlyHint =>
-      'Билеты проверяются, но НЕ отмечаются как вошедшие.';
+      'Билеты проверяются, но вход по ним НЕ отмечается.';
 
   @override
   String scanModeButton(String mode) {
@@ -762,5 +762,22 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String syncNoticeUndoRefused(String ticket) {
     return 'Сервер не принял отмену входа по $ticket: билет остаётся отмеченным.';
+  }
+
+  @override
+  String get resultTimeSuspect =>
+      'Часы телефона не сверены: время входа может быть неточным.';
+
+  @override
+  String orderNotEntered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ещё $count билета заказа не входили',
+      many: 'Ещё $count билетов заказа не входили',
+      few: 'Ещё $count билета заказа не входили',
+      one: 'Ещё $count билет заказа не входил',
+    );
+    return '$_temp0';
   }
 }

@@ -55,6 +55,7 @@ class EventSession {
     this.venueTimezone = '',
     this.status = 'scheduled',
     this.controlOnly = false,
+    this.exitEnabled = true,
   });
 
   final String id;
@@ -73,6 +74,9 @@ class EventSession {
   /// `scheduled`, `completed` or `cancelled`.
   final String status;
   final bool controlOnly;
+
+  /// The session has an exit mode; false hides it.
+  final bool exitEnabled;
 
   bool get isCancelled => status == 'cancelled';
 }
@@ -202,6 +206,18 @@ enum RefusalReason {
   /// `exit` of a ticket that never entered.
   notInside,
 
+  /// An undo after the server's window ended (`undo_too_late`).
+  undoTooLate,
+
+  /// An undo of an entry made by another device (`undo_not_yours`).
+  undoNotYours,
+
+  /// An undo of a ticket that has no entry to undo (`nothing_to_undo`).
+  nothingToUndo,
+
+  /// A decision this device may not make (`override_not_allowed`).
+  overrideNotAllowed,
+
   /// A reason this app does not know: a generic refusal, never a crash.
   other,
 }
@@ -219,6 +235,8 @@ class ScanResult {
     this.opensAt,
     this.ticketInOrder,
     this.ticketsInOrder,
+    this.orderNotEntered,
+    this.timeSuspect = false,
     this.scanId,
     this.ticketNumber,
     this.replayed = false,
@@ -265,6 +283,12 @@ class ScanResult {
   /// "Ticket 2 of 3 in the order".
   final int? ticketInOrder;
   final int? ticketsInOrder;
+
+  /// Active tickets of the order that have not entered yet.
+  final int? orderNotEntered;
+
+  /// The time of this scan is not trusted (the phone's clock never synced).
+  final bool timeSuspect;
 
   bool get isVip => guest?.vip ?? false;
 

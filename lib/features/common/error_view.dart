@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/repositories.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_theme.dart';
 
 /// A load failed: a translated sentence and a retry button, never the raw error.
 class ErrorView extends StatelessWidget {
@@ -27,7 +28,10 @@ class ErrorView extends StatelessWidget {
                 textAlign: TextAlign.center),
             if (!notYet) ...[
               const SizedBox(height: 16),
-              FilledButton(onPressed: onRetry, child: Text(l.retry)),
+              FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: Tokens.minTouch),
+                  onPressed: onRetry,
+                  child: Text(l.retry)),
             ],
           ],
         ),

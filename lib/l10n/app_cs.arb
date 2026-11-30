@@ -85,8 +85,8 @@
   "cancel": "Zrušit",
   "confirm": "Odpojit",
   "resultAdmitted": "VSTUP POVOLEN",
-  "resultRefused": "ZAMÍTNUTO",
-  "resultNeedsDecision": "NENÍ V SEZNAMU",
+  "resultRefused": "VSTUP ZAMÍTNUT",
+  "resultNeedsDecision": "VSTUPENKA NENÍ V SEZNAMU",
   "resultNotInTheList": "NENÍ V SEZNAMU",
   "decisionHint": "Není ve staženém seznamu a chybí připojení. Rozhodujete vy.",
   "admitButton": "Pustit dál",
@@ -213,7 +213,7 @@
   "scanOpenSettings": "Otevřít nastavení",
   "scanCameraRetry": "Zkusit kameru znovu",
   "reasonExitDisabled": "Východ není pro toto představení zapnutý",
-  "reasonNotInside": "Tato vstupenka dosud nevstoupila",
+  "reasonNotInside": "S touto vstupenkou ještě nikdo nevstoupil",
   "reasonOther": "Server vstup odmítl",
   "scanNotConfirmedTitle": "NEPOTVRZENO",
   "scanNotConfirmedBody": "Žádné připojení. Sken nebyl potvrzen. Naskenujte znovu.",
@@ -248,5 +248,7 @@
   "notAcceptedNotice": "{count, plural, one{Server nepřijal {count} skenování. Je uloženo v telefonu.} few{Server nepřijal {count} skenování. Jsou uložena v telefonu.} many{Server nepřijal {count} skenování. Jsou uložena v telefonu.} other{Server nepřijal {count} skenování. Jsou uložena v telefonu.}}",
   "syncNoticeAdmittedByServer": "Telefon {ticket} odmítl, ale server ho pustil dovnitř.",
   "setAsideNotice": "{count, plural, one{{count} soubor uložených skenování nešel otevřít. Jeho skenování nebyla nahrána.} few{{count} soubory uložených skenování nešly otevřít. Jejich skenování nebyla nahrána.} many{{count} souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.} other{{count} souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.}}",
-  "syncNoticeUndoRefused": "Server nepřijal zrušení vstupu {ticket}: vstupenka zůstává označená."
+  "syncNoticeUndoRefused": "Server nepřijal zrušení vstupu {ticket}: vstupenka zůstává označená.",
+  "resultTimeSuspect": "Hodiny nejsou ověřeny: čas vstupu může být nepřesný.",
+  "orderNotEntered": "{count, plural, one{Další {count} vstupenka z objednávky ještě nevstoupila} few{Další {count} vstupenky z objednávky ještě nevstoupily} many{Další {count} vstupenky z objednávky ještě nevstoupily} other{Další {count} vstupenek z objednávky ještě nevstoupilo}}"
 }

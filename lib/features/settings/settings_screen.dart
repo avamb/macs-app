@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_theme.dart';
 import '../../util/format.dart';
 
 /// Language names are shown in their own language on purpose.
@@ -152,6 +153,7 @@ class SettingsScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
               onPressed: () => _unpair(context, ref),
               child: Text(l.settingsUnpair),
             ),

@@ -5,6 +5,7 @@ import '../../data/memory_repositories.dart';
 import '../../data/providers.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_theme.dart';
 
 /// Stand-in for the camera, only in a build made with `--dart-define=DEMO=true`:
 /// a "no connection" switch and one button per verdict and per refusal reason.
@@ -28,6 +29,7 @@ class DemoPanel extends ConsumerWidget {
 
     Widget button(String key, String label, VoidCallback onPressed) =>
         OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
           key: ValueKey(key),
           onPressed: onPressed,
           child: Text(label),

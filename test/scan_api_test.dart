@@ -213,9 +213,9 @@ void main() {
       'sample': RefusalReason.sample,
       'exit_disabled': RefusalReason.exitDisabled,
       'not_inside': RefusalReason.notInside,
-      // not a reason of an entry: a generic refusal
-      'undo_too_late': RefusalReason.other,
-      'override_not_allowed': RefusalReason.other,
+      // undo / override refusals have their own reasons
+      'undo_too_late': RefusalReason.undoTooLate,
+      'override_not_allowed': RefusalReason.overrideNotAllowed,
     };
     for (final e in reasons.entries) {
       test('refusal ${e.key} is ${e.value}', () async {
@@ -896,6 +896,90 @@ void main() {
           r.repo.undoLast('s1', r.repo.lastAdmission('s1')!.scanId),
           throwsA(isA<UndoRefusedException>()
               .having((e) => e.refusal, 'refusal', UndoRefusal.other)));
+    });
+  });
+
+  group('spec 69 follow-ups', () {
+    Map<String, dynamic> session(Map<String, dynamic> extra) => {
+          'session_id': 's1',
+          'title': 'Show',
+          'start_at': '2026-12-05T19:00:00Z',
+          'end_at': '2026-12-05T22:00:00Z',
+          'status': 'scheduled',
+          'counters': {'tickets_total': 3, 'entered': 1},
+          ...extra,
+        };
+
+    test('pass.show_guest_names decides the name; organizer always sees it',
+        () {
+      ScannerMe me(String kind, Object? flag) => ScannerMe.fromJson({
+            'organization': {'id': 'o1'},
+            'kind': kind,
+            'pass': kind == 'pass'
+                ? {'label': 'x', 'show_guest_names': flag}
+                : null,
+          });
+      expect(me('pass', true).toDeviceInfo().canSeeGuestNames, isTrue);
+      expect(me('pass', false).toDeviceInfo().canSeeGuestNames, isFalse);
+      expect(me('pass', null).toDeviceInfo().canSeeGuestNames, isFalse);
+      expect(me('organizer', null).toDeviceInfo().canSeeGuestNames, isTrue);
+      expect(me('pass', true).toDeviceInfo().guestListAllowed, isFalse);
+    });
+
+    test('null venue_timezone and venue_name parse; zone is the phone zone', () {
+      final s = parseSession(
+          session({'venue_timezone': null, 'venue_name': null}));
+      expect(s.venueTimezone, '');
+      expect(s.venue, '');
+      final list = parseSessionsList({
+        'server_time': '2026-11-28T18:00:00Z',
+        'sessions': [session({}), session({'venue_timezone': 'Europe/Prague'})],
+      }, receivedAt: DateTime.utc(2026));
+      expect(list.sessions.length, 2);
+      expect(list.sessions.last.venueTimezone, 'Europe/Prague');
+    });
+
+    test('exit_enabled is read (absent means on)', () {
+      expect(parseSession(session({'exit_enabled': false})).exitEnabled, isFalse);
+      expect(parseSession(session({'exit_enabled': true})).exitEnabled, isTrue);
+      expect(parseSession(session({})).exitEnabled, isTrue);
+    });
+
+    test('time_suspect and order_not_entered reach the result', () {
+      final a = ScanAnswer.fromBody({
+        'results': [
+          {
+            'scan_id': 'x',
+            'verdict': 'admitted',
+            'time_suspect': true,
+            'ticket': {
+              'ticket_id': 't',
+              'order_position': {'index': 2, 'total': 3},
+              'order_not_entered': 1,
+            },
+          }
+        ]
+      }, 'x');
+      final r = a.toResult(code: 'c');
+      expect(r.timeSuspect, isTrue);
+      expect(r.orderNotEntered, 1);
+      expect(r.ticketInOrder, 2);
+      final plain = ScanAnswer.fromBody({
+        'results': [
+          {'scan_id': 'x', 'verdict': 'admitted'}
+        ]
+      }, 'x').toResult(code: 'c');
+      expect(plain.timeSuspect, isFalse);
+      expect(plain.orderNotEntered, isNull);
+    });
+
+    test('the four undo/override refusals have their own reasons', () {
+      expect(ScanAnswer.reasonOf('undo_too_late'), RefusalReason.undoTooLate);
+      expect(ScanAnswer.reasonOf('undo_not_yours'), RefusalReason.undoNotYours);
+      expect(
+          ScanAnswer.reasonOf('nothing_to_undo'), RefusalReason.nothingToUndo);
+      expect(ScanAnswer.reasonOf('override_not_allowed'),
+          RefusalReason.overrideNotAllowed);
     });
   });
 }

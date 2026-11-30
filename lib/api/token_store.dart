@@ -35,6 +35,7 @@ class OrgTokens {
     required this.refreshToken,
     required this.me,
     this.pairingId = '',
+    this.refreshExpiresAt,
   });
 
   /// Strict: a stored entry with a missing or mistyped field is refused
@@ -50,6 +51,7 @@ class OrgTokens {
       accessExpiresAt: requireTime(j, 'access_expires_at'),
       refreshToken: requireString(j, 'refresh_token'),
       me: me,
+      refreshExpiresAt: DateTime.tryParse('${j['refresh_expires_at'] ?? ''}'),
       // entries written before pairing ids existed: the server's device id
       pairingId: pairing is String && pairing.isNotEmpty
           ? pairing
@@ -63,6 +65,9 @@ class OrgTokens {
   final DateTime accessExpiresAt;
   final String refreshToken;
 
+  /// When the refresh token ends (null: unknown, older entries).
+  final DateTime? refreshExpiresAt;
+
   /// The last `me` body, so the app opens at once even without a connection.
   final Map<String, dynamic> me;
 
@@ -75,6 +80,7 @@ class OrgTokens {
     String? accessToken,
     DateTime? accessExpiresAt,
     String? refreshToken,
+    DateTime? refreshExpiresAt,
     Map<String, dynamic>? me,
   }) =>
       OrgTokens(
@@ -85,6 +91,7 @@ class OrgTokens {
         refreshToken: refreshToken ?? this.refreshToken,
         me: me ?? this.me,
         pairingId: pairingId,
+        refreshExpiresAt: refreshExpiresAt ?? this.refreshExpiresAt,
       );
 
   Map<String, dynamic> toJson() => {
@@ -95,6 +102,7 @@ class OrgTokens {
         'refresh_token': refreshToken,
         'me': me,
         'pairing_id': pairingId,
+        'refresh_expires_at': refreshExpiresAt?.toUtc().toIso8601String(),
       };
 }
 

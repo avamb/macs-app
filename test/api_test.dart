@@ -350,6 +350,42 @@ void main() {
     });
   });
 
+  group('refresh_expires_at', () {
+    test('pair answer: stored and survives a write/read of the store',
+        () async {
+      final body = jsonDecode(pairOk('o1').body) as Map<String, dynamic>;
+      body['refresh_expires_at'] = '2027-02-01T10:00:00Z';
+      final rig = Rig((r) => json(201, body));
+      await rig.client.init();
+      await ApiDeviceRepository(rig.client, platform: 'android').pair('ABCD2345');
+      final saved = (await rig.store.read()).orgs['o1']!;
+      expect(saved.refreshExpiresAt, DateTime.utc(2027, 2, 1, 10));
+      final again = OrgTokens.fromJson(
+          jsonDecode(jsonEncode(saved.toJson())) as Map<String, dynamic>);
+      expect(again.refreshExpiresAt, DateTime.utc(2027, 2, 1, 10));
+    });
+
+    test('refresh answer replaces it; an entry without it still loads',
+        () async {
+      final rig = await rigWith((r) {
+        if (r.url.path.endsWith('/refresh')) {
+          return json(200, {
+            'access_token': 'a2',
+            'access_expires_at':
+                _now.add(const Duration(hours: 1)).toIso8601String(),
+            'refresh_token': 'r2',
+            'refresh_expires_at': '2027-03-01T00:00:00Z',
+          });
+        }
+        return json(200, meBody('o1'));
+      }, [tokens('o1', life: const Duration(minutes: 4))]);
+      expect(tokens('o1').refreshExpiresAt, isNull);
+      await rig.client.authed('GET', '/v1/scanner-app/me');
+      expect((await rig.store.read()).orgs['o1']!.refreshExpiresAt,
+          DateTime.utc(2027, 3, 1));
+    });
+  });
+
   group('tokens', () {
     test('are renewed ahead of time, 5 minutes before the end', () async {
       final rig = await rigWith((r) {

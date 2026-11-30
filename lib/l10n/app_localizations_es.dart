@@ -284,7 +284,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get resultAdmitted => 'ENTRADA VÁLIDA';
 
   @override
-  String get resultRefused => 'DENEGADO';
+  String get resultRefused => 'ENTRADA DENEGADA';
 
   @override
   String get resultNeedsDecision => 'NO ESTÁ EN LA LISTA';
@@ -517,7 +517,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get scanModeCheckOnlyHint =>
-      'Las entradas se comprueban pero NO se marcan como usadas.';
+      'Las entradas se comprueban, pero NO se registra la entrada.';
 
   @override
   String scanModeButton(String mode) {
@@ -747,5 +747,20 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String syncNoticeUndoRefused(String ticket) {
     return 'El servidor no aceptó deshacer la entrada de $ticket: la entrada sigue marcada.';
+  }
+
+  @override
+  String get resultTimeSuspect =>
+      'Reloj sin verificar: la hora de entrada puede ser inexacta.';
+
+  @override
+  String orderNotEntered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Faltan por entrar $count entradas más del pedido',
+      one: 'Falta por entrar $count entrada más del pedido',
+    );
+    return '$_temp0';
   }
 }

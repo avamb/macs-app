@@ -124,6 +124,31 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
     'This ticket has not entered',
     Icons.login,
   ),
+  RefusalReason.undoTooLate: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.undoTooLate),
+    'Too late to undo this entry.',
+    Icons.timer_off,
+  ),
+  RefusalReason.undoNotYours: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.undoNotYours),
+    'This entry was made by another scanner.',
+    Icons.person_off,
+  ),
+  RefusalReason.nothingToUndo: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.nothingToUndo),
+    'Nothing to undo.',
+    Icons.remove_circle_outline,
+  ),
+  RefusalReason.overrideNotAllowed: (
+    const ScanResult(
+        verdict: ScanVerdict.refused,
+        reason: RefusalReason.overrideNotAllowed),
+    'This device may not decide on this ticket.',
+    Icons.lock_outline,
+  ),
   RefusalReason.other: (
     const ScanResult(
         verdict: ScanVerdict.refused, reason: RefusalReason.other),
@@ -206,7 +231,7 @@ void main() {
         .pumpWidget(host(reasons[RefusalReason.alreadyUsed]!.$1, () {}));
     expect(find.text('Entered at 19:42'), findsOneWidget);
     expect(find.text('Entrance: Side door'), findsOneWidget);
-    expect(find.text('Scanner: Anna'), findsOneWidget);
+    expect(find.text('Controller: Anna'), findsOneWidget);
   });
 
   testWidgets('every reason uses a different icon', (tester) async {

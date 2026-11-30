@@ -8,7 +8,7 @@
   "pairSubtitle": "Откройте ссылку из Telegram или введите код из 8 знаков.",
   "pairFieldLabel": "Ссылка или код",
   "pairButton": "Привязать",
-  "pairErrorInvalid": "Ссылка или код не подходит.",
+  "pairErrorInvalid": "Ссылка или код недействительны.",
   "pairDemoHint": "Пробные коды: ORG00001 (организатор), CTL00001 (контролёр).",
   "sessionsTitle": "Сеансы",
   "tabToday": "Сегодня",
@@ -39,9 +39,9 @@
   "vipBadge": "VIP",
   "dismissResult": "Нажмите, чтобы продолжить",
   "demoSectionTitle": "Пробные сканы (без камеры)",
-  "demoValid": "Годный билет",
+  "demoValid": "Действительный билет",
   "demoVip": "VIP-билет",
-  "demoUsed": "Использованный билет",
+  "demoUsed": "Билет уже использован",
   "demoInvalid": "Неизвестный код",
   "guestsTitle": "Список гостей",
   "guestsSearchHint": "Имя, номер заказа или билета",
@@ -84,8 +84,8 @@
   "unpairConfirmBody": "Чтобы подключиться снова, понадобится новая ссылка или код.",
   "cancel": "Отмена",
   "confirm": "Отвязать",
-  "resultAdmitted": "ПРОХОД",
-  "resultRefused": "ОТКАЗ",
+  "resultAdmitted": "ВХОД РАЗРЕШЁН",
+  "resultRefused": "ВХОД ЗАПРЕЩЁН",
   "resultNeedsDecision": "НЕТ В СПИСКЕ",
   "resultNotInTheList": "НЕТ В СПИСКЕ",
   "decisionHint": "Нет в загруженном списке и нет связи. Решаете вы.",
@@ -180,7 +180,7 @@
   "scanModeConfirm": "С подтверждением",
   "scanModeConfirmHint": "Каждый результат остаётся на экране, пока вы не нажмёте.",
   "scanModeCheckOnly": "Только проверка",
-  "scanModeCheckOnlyHint": "Билеты проверяются, но НЕ отмечаются как вошедшие.",
+  "scanModeCheckOnlyHint": "Билеты проверяются, но вход по ним НЕ отмечается.",
   "scanModeButton": "Режим: {mode}",
   "@scanModeButton": {
     "placeholders": {
@@ -248,5 +248,7 @@
   "notAcceptedNotice": "{count, plural, one{Сервер не принял {count} скан. Он сохранён на телефоне.} few{Сервер не принял {count} скана. Они сохранены на телефоне.} many{Сервер не принял {count} сканов. Они сохранены на телефоне.} other{Сервер не принял {count} скана. Они сохранены на телефоне.}}",
   "syncNoticeAdmittedByServer": "Телефон отказал {ticket}, а сервер пропустил.",
   "setAsideNotice": "{count, plural, one{{count} файл сохранённых сканов не открылся. Его сканы не выгружены.} few{{count} файла сохранённых сканов не открылись. Их сканы не выгружены.} many{{count} файлов сохранённых сканов не открылись. Их сканы не выгружены.} other{{count} файла сохранённых сканов не открылись. Их сканы не выгружены.}}",
-  "syncNoticeUndoRefused": "Сервер не принял отмену входа по {ticket}: билет остаётся отмеченным."
+  "syncNoticeUndoRefused": "Сервер не принял отмену входа по {ticket}: билет остаётся отмеченным.",
+  "resultTimeSuspect": "Часы телефона не сверены: время входа может быть неточным.",
+  "orderNotEntered": "{count, plural, one{Ещё {count} билет заказа не входил} few{Ещё {count} билета заказа не входили} many{Ещё {count} билетов заказа не входили} other{Ещё {count} билета заказа не входили}}"
 }

@@ -1101,7 +1101,10 @@ class _StatusBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (offline)
-          Container(
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: Container(
             key: const ValueKey('offline-banner'),
             color: Tokens.resultRed,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -1121,6 +1124,7 @@ class _StatusBar extends StatelessWidget {
                 ),
               ],
             ),
+          ),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -1146,6 +1150,7 @@ class _StatusBar extends StatelessWidget {
                   key: const ValueKey('unsynced')),
               if (status.unsynced > 0)
                 OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
                   onPressed: onSync,
                   icon: const Icon(Icons.cloud_upload),
                   label: Text(l.syncNow),
@@ -1154,7 +1159,10 @@ class _StatusBar extends StatelessWidget {
           ),
         ),
         if (status.setAside > 0)
-          Container(
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: Container(
             key: const ValueKey('set-aside'),
             color: Tokens.resultYellow,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -1172,8 +1180,12 @@ class _StatusBar extends StatelessWidget {
               ],
             ),
           ),
+          ),
         if (status.notAccepted > 0)
-          Container(
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: Container(
             key: const ValueKey('not-accepted'),
             color: Tokens.resultYellow,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -1190,6 +1202,7 @@ class _StatusBar extends StatelessWidget {
                 ),
               ],
             ),
+          ),
           ),
       ],
     );

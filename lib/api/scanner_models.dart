@@ -21,6 +21,7 @@ EventSession parseSession(Object? raw) {
 
   final doors = j['doors_open_at'];
   final venue = j['venue_name'];
+  final zone = j['venue_timezone'];
   final control = j['control_only'];
   return EventSession(
     id: requireString(j, 'session_id'),
@@ -29,9 +30,12 @@ EventSession parseSession(Object? raw) {
     startsAt: requireTime(j, 'start_at'),
     endsAt: requireTime(j, 'end_at'),
     doorsOpenAt: doors == null ? null : requireTime(j, 'doors_open_at'),
-    venueTimezone: requireString(j, 'venue_timezone'),
+    // null or blank: the phone's own zone (empty string).
+    venueTimezone: zone is String ? zone.trim() : '',
     status: requireString(j, 'status'),
     controlOnly: control == true,
+    // absent (older server) means the exit mode is on, as before
+    exitEnabled: j['exit_enabled'] != false,
     entered: count('entered'),
     total: count('tickets_total'),
   );
@@ -66,6 +70,7 @@ class ScannerMe {
     this.passClosed = false,
     this.passClosedAt,
     this.uploadUntil,
+    this.showGuestNames = false,
   });
 
   factory ScannerMe.fromJson(Map<String, dynamic> j) {
@@ -84,6 +89,7 @@ class ScannerMe {
       passClosed: pass != null && pass['state'] == 'closed',
       passClosedAt: _time(pass?['closed_at']),
       uploadUntil: _time(pass?['upload_until']),
+      showGuestNames: pass?['show_guest_names'] == true,
     );
   }
 
@@ -102,10 +108,14 @@ class ScannerMe {
   final DateTime? passClosedAt;
   final DateTime? uploadUntil;
 
+  /// `pass.show_guest_names`: the pass may show the holder's name.
+  final bool showGuestNames;
+
   bool get isPass => kind == 'pass';
 
-  /// The screens' view of this device. The server sends no "guest names"
-  /// flag yet: an organizer sees names, a pass never does.
+  /// The screens' view of this device. An organizer always sees names; a
+  /// pass only with `show_guest_names`. The guest list routes do not exist
+  /// yet, so [DeviceInfo.guestListAllowed] stays false.
   DeviceInfo toDeviceInfo() {
     final label = deviceLabel.trim();
     return DeviceInfo(
@@ -116,7 +126,7 @@ class ScannerMe {
               : orgName,
       role: isPass ? DeviceRole.controller : DeviceRole.organizer,
       guestListAllowed: false,
-      canSeeGuestNames: !isPass,
+      canSeeGuestNames: !isPass || showGuestNames,
       passClosed: passClosed,
     );
   }
@@ -148,6 +158,7 @@ class ScanAnswer {
     this.marked = false,
     this.replayed = false,
     this.conflict = false,
+    this.timeSuspect = false,
     this.ticket,
     this.firstEntry,
     this.allowedGates = const [],
@@ -164,6 +175,9 @@ class ScanAnswer {
   final bool marked;
   final bool replayed;
   final bool conflict;
+
+  /// The time of the record is not trusted (the phone's clock never synced).
+  final bool timeSuspect;
   final Map<String, dynamic>? ticket;
   final Map<String, dynamic>? firstEntry;
   final List<String> allowedGates;
@@ -213,6 +227,7 @@ class ScanAnswer {
       marked: pick['marked'] == true,
       replayed: pick['replayed'] == true,
       conflict: pick['conflict'] == true,
+      timeSuspect: pick['time_suspect'] == true,
       ticket: t is Map ? t.cast<String, dynamic>() : null,
       firstEntry: fe is Map ? fe.cast<String, dynamic>() : null,
       allowedGates: [
@@ -241,6 +256,10 @@ class ScanAnswer {
         'sample' => RefusalReason.sample,
         'exit_disabled' => RefusalReason.exitDisabled,
         'not_inside' => RefusalReason.notInside,
+        'undo_too_late' => RefusalReason.undoTooLate,
+        'undo_not_yours' => RefusalReason.undoNotYours,
+        'nothing_to_undo' => RefusalReason.nothingToUndo,
+        'override_not_allowed' => RefusalReason.overrideNotAllowed,
         _ => RefusalReason.other,
       };
 
@@ -250,6 +269,7 @@ class ScanAnswer {
     Guest? guest;
     int? n;
     int? m;
+    int? notEntered;
     if (t != null) {
       guest = Guest(
         ticketId: _text(t['ticket_id']) ?? '',
@@ -267,6 +287,7 @@ class ScanAnswer {
         n = _int(pos['index']);
         m = _int(pos['total']);
       }
+      notEntered = _int(t['order_not_entered']);
     }
     final fe = firstEntry;
     return ScanResult(
@@ -281,6 +302,8 @@ class ScanAnswer {
       opensAt: opensAt,
       ticketInOrder: n,
       ticketsInOrder: m,
+      orderNotEntered: notEntered,
+      timeSuspect: timeSuspect,
       scanId: scanId,
       ticketNumber: ticketNumber,
       replayed: replayed,

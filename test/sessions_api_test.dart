@@ -171,7 +171,7 @@ void main() {
   });
 
   test('a missing required field is a BadResponseException', () async {
-    final bad = sessionJson('s1')..remove('venue_timezone');
+    final bad = sessionJson('s1')..remove('title');
     final r = Rig((_) => jsonRes(200, listJson([bad])));
     await r.client.init();
     await expectLater(r.repo.snapshot(), throwsA(isA<BadResponseException>()));

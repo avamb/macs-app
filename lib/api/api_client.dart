@@ -178,6 +178,7 @@ class ApiClient {
         accessExpiresAt: requireTime(pairResponse, 'access_expires_at'),
         refreshToken: requireString(pairResponse, 'refresh_token'),
         me: me,
+        refreshExpiresAt: _optionalTime(pairResponse['refresh_expires_at']),
         pairingId: _newPairingId(),
       );
     } on FormatException catch (e) {
@@ -478,12 +479,14 @@ class ApiClient {
     final String access;
     final DateTime expires;
     final String refresh;
+    final DateTime? refreshEnds;
     try {
       final json = _decodeObject(await _send('POST', refreshPath,
           body: {'refresh_token': current.refreshToken}));
       access = requireString(json, 'access_token');
       expires = requireTime(json, 'access_expires_at');
       refresh = requireString(json, 'refresh_token');
+      refreshEnds = _optionalTime(json['refresh_expires_at']);
     } on ApiException catch (e) {
       // Any 401 on renewal is a revocation; 5xx, 429 and the network leave
       // the tokens alone (A.3).
@@ -512,7 +515,10 @@ class ApiClient {
     if (latest.pairingId != current.pairingId) return latest;
     // copy onto the LATEST set, so a `me` stored meanwhile is kept
     final next = latest.copyWith(
-        accessToken: access, accessExpiresAt: expires, refreshToken: refresh);
+        accessToken: access,
+        accessExpiresAt: expires,
+        refreshToken: refresh,
+        refreshExpiresAt: refreshEnds);
     // On disk before the waiting requests use it (A.3).
     await _commit(TokenState(
         orgs: {..._state.orgs, org: next}, selected: _state.selected));
@@ -624,3 +630,5 @@ Map<String, dynamic> parseMe(Object? me) {
   requireString(requireMap(m, 'organization'), 'id');
   return m;
 }
+
+DateTime? _optionalTime(Object? v) => v is String ? DateTime.tryParse(v) : null;

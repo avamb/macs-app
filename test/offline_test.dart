@@ -319,6 +319,16 @@ void main() {
     // The rule is the server's resolveCode (scan_record.go): the second
     // EAN-13 form is built from the READ string only, sources in the order
     // barcode, qr, human, number, a revoked code is not ranked down.
+    test('stored codes are not trimmed: " 123" does not match read "123"', () {
+      final i = build([
+        (' a', ' 123', CodeSource.barcode, false),
+        ('b', '456', CodeSource.barcode, false),
+      ]);
+      expect(i.find('123'), isNull);
+      expect(i.find(' 123'), isNull, reason: 'the read string is trimmed');
+      expect(i.find('456')?.ticketId, 'b');
+    });
+
     test('EAN-13: the read string and its second form, never stored forms',
         () {
       final i = build([

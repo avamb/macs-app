@@ -119,7 +119,7 @@ abstract class AppLocalizations {
   /// No description provided for @navControllers.
   ///
   /// In en, this message translates to:
-  /// **'Scanners'**
+  /// **'Controllers'**
   String get navControllers;
 
   /// No description provided for @navSettings.
@@ -443,7 +443,7 @@ abstract class AppLocalizations {
   /// No description provided for @controllersTitle.
   ///
   /// In en, this message translates to:
-  /// **'Scanners'**
+  /// **'Controllers'**
   String get controllersTitle;
 
   /// No description provided for @devicesSection.
@@ -509,7 +509,7 @@ abstract class AppLocalizations {
   /// No description provided for @roleController.
   ///
   /// In en, this message translates to:
-  /// **'Scanner'**
+  /// **'Controller'**
   String get roleController;
 
   /// No description provided for @settingsSound.
@@ -623,7 +623,7 @@ abstract class AppLocalizations {
   /// No description provided for @usedBy.
   ///
   /// In en, this message translates to:
-  /// **'Scanner: {name}'**
+  /// **'Controller: {name}'**
   String usedBy(String name);
 
   /// No description provided for @reasonRefunded.
@@ -1286,6 +1286,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The server did not accept undoing the entry of {ticket}: the ticket stays entered.'**
   String syncNoticeUndoRefused(String ticket);
+
+  /// No description provided for @resultTimeSuspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Clock not verified: the entry time may be wrong.'**
+  String get resultTimeSuspect;
+
+  /// No description provided for @orderNotEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} more ticket of the order has not entered} other{{count} more tickets of the order have not entered}}'**
+  String orderNotEntered(int count);
 }
 
 class _AppLocalizationsDelegate

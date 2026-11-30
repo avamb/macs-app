@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_theme.dart';
 import '../../scanner/mobile_scanner_engine.dart';
 import '../../scanner/scan_engine.dart';
 import '../../scanner/scan_logic.dart';
@@ -348,16 +349,19 @@ class _ScanTestScreenState extends State<ScanTestScreen>
               runSpacing: 4,
               children: [
                 OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
                   onPressed: () => setState(_reset),
                   icon: const Icon(Icons.restart_alt),
                   label: Text(l.scanTestReset),
                 ),
                 OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
                   onPressed: _toggleTorch,
                   icon: const Icon(Icons.flashlight_on),
                   label: Text(l.scanTestTorch),
                 ),
                 FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: Tokens.minTouch),
                   onPressed: _copyReport,
                   icon: const Icon(Icons.copy),
                   label: Text(l.scanTestCopyReport),

@@ -85,8 +85,8 @@
   "cancel": "ביטול",
   "confirm": "נתק",
   "resultAdmitted": "כניסה מאושרת",
-  "resultRefused": "נדחה",
-  "resultNeedsDecision": "לא ברשימה",
+  "resultRefused": "הכניסה נדחתה",
+  "resultNeedsDecision": "הכרטיס אינו ברשימה",
   "resultNotInTheList": "לא נמצא ברשימה",
   "decisionHint": "לא ברשימה שהורדה ואין חיבור. ההחלטה בידיכם.",
   "admitButton": "להכניס",
@@ -153,7 +153,7 @@
     }
   },
   "pairErrorCodeNotFound": "הקוד לא התקבל. בקשו קישור חדש.",
-  "pairErrorPassFull": "הכרטיס כבר בשימוש בכל המכשירים שלו. בקשו מהמארגן לפנות מקום.",
+  "pairErrorPassFull": "ההרשאה כבר בשימוש בכל המכשירים המותרים.",
   "pairErrorTooMany": "יותר מדי ניסיונות. המתינו מעט ונסו שוב.",
   "pairErrorTooManyWait": "יותר מדי ניסיונות. נסו שוב בעוד {seconds} שנ'.",
   "@pairErrorTooManyWait": {
@@ -248,5 +248,7 @@
   "notAcceptedNotice": "{count, plural, one{השרת לא קיבל סריקה אחת. היא שמורה בטלפון.} other{השרת לא קיבל {count} סריקות. הן שמורות בטלפון.}}",
   "syncNoticeAdmittedByServer": "הטלפון סירב ל-{ticket}, אבל השרת הכניס אותו.",
   "setAsideNotice": "{count, plural, one{קובץ סריקות שמור אחד לא נפתח. הסריקות שבו לא הועלו.} other{{count} קובצי סריקות שמורים לא נפתחו. הסריקות שבהם לא הועלו.}}",
-  "syncNoticeUndoRefused": "השרת לא קיבל את ביטול הכניסה של {ticket}: הכרטיס נשאר מסומן כנכנס."
+  "syncNoticeUndoRefused": "השרת לא קיבל את ביטול הכניסה של {ticket}: הכרטיס נשאר מסומן כנכנס.",
+  "resultTimeSuspect": "השעון לא אומת: זמן הכניסה עשוי להיות לא מדויק.",
+  "orderNotEntered": "{count, plural, one{עוד כרטיס {count} מההזמנה לא נכנס} other{עוד {count} כרטיסים מההזמנה לא נכנסו}}"
 }
