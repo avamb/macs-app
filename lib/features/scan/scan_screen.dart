@@ -662,12 +662,6 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         ),
         body: Stack(
           children: [
-            Positioned.fill(
-              child: ColoredBox(
-                color: Colors.black,
-                child: ExcludeSemantics(child: _engine.buildPreview(context)),
-              ),
-            ),
             // Portrait: the camera takes what the strips leave. Landscape
             // (a phone on its side, a tablet): the strips and buttons move to
             // a side panel and the camera keeps the whole height.
@@ -693,7 +687,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                   if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
                 ];
                 final camera = _cameraError == null
-                    ? const SizedBox.expand()
+                    ? ColoredBox(
+                        color: Colors.black,
+                        child: SizedBox.expand(
+                          child: ExcludeSemantics(
+                              child: _engine.buildPreview(context)),
+                        ),
+                      )
                     : _CameraProblem(
                         error: _cameraError!,
                         canOpenSettings: _settings.available,

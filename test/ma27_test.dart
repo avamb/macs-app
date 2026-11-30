@@ -144,13 +144,12 @@ void main() {
       expect(log.lines.last, contains('screen 619'));
     });
 
-    test('an error is logged by type with a redacted first line', () {
+    test('an error is logged by type without its arbitrary text', () {
       final log = DiagLog();
-      log.error('screen',
-          Exception('failed for anna@example.com token=abc123def456'));
+      log.error('screen', Exception('Could not parse ticket for Anna Smith'));
       expect(log.lines.single, contains('_Exception'));
-      expect(log.lines.single, isNot(contains('anna@example.com')));
-      expect(log.lines.single, isNot(contains('abc123def456')));
+      expect(log.lines.single, isNot(contains('Anna Smith')));
+      expect(log.lines.single, isNot(contains('ticket')));
     });
   });
 
@@ -387,6 +386,27 @@ void main() {
     final manual = tester.getSize(find.byKey(const ValueKey('manual-entry')));
     expect(manual.height, greaterThanOrEqualTo(48));
   });
+
+  for (final dark in [false, true]) {
+    testWidgets(
+        'landscape scan preview stays outside the side panel in ${dark ? 'dark' : 'light'} mode',
+        (tester) async {
+      final c = await pumpApp(tester,
+          device: organizer,
+          demo: true,
+          size: const Size(568, 320),
+          go: '/session/s1/scan');
+      if (dark) c.read(themeModeProvider.notifier).set(ThemeMode.dark);
+      await tester.pumpAndSettle();
+
+      final preview = tester.getRect(find.byKey(const ValueKey('fake-preview')));
+      final panel =
+          tester.getRect(find.byKey(const ValueKey('scan-side-panel')));
+      expect(preview.right, lessThanOrEqualTo(panel.left));
+      expect(preview.height, panel.height);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('portrait scan screen keeps the column', (tester) async {
     await pumpApp(tester,

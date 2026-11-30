@@ -128,10 +128,10 @@ class DiagLog {
         '$method ${safePath(path)} ${status ?? 'no-answer'} ${took.inMilliseconds}ms$code');
   }
 
-  /// An error: its type only, plus a redacted first line.
+  /// An error: its type only. Exception text originates outside the app and
+  /// may contain a guest name or ticket data that cannot be safely inferred.
   void error(String where, Object error) {
-    final first = '$error'.split('\n').first;
-    add('error', '$where ${error.runtimeType}: $first');
+    add('error', '$where ${error.runtimeType}');
   }
 
   /// The text file the person shares: a short header, then the lines.
