@@ -912,21 +912,78 @@ class ApiScanRepository
     if (l == null || l.sessionId != sessionId || l.scanId != scanId) {
       throw const UndoRefusedException(UndoRefusal.nothingToUndo);
     }
-    final key = 'undo|$sessionId|${l.scanId}';
+    await _undoEntry(sessionId, l.scanId,
+        ticketId: l.ticketId,
+        forget: () {
+          if (identical(_last, l)) _last = null;
+        });
+  }
+
+  /// Manual check-in from the guest list: a scan record `kind: manual`
+  /// through the same ask-then-decide-by-phone path as a scan. Without a
+  /// connection it is queued with the phone's own entry (so a scan of the
+  /// same ticket is refused at once) and uploaded later. Throws
+  /// [MarkRefusedException] when the server did not take it.
+  Future<void> markManual(String sessionId, String ticketId,
+      {String? ticketNumber}) async {
+    final key = 'manual|$sessionId|$ticketId';
+    final fields = {
+      'kind': 'manual',
+      'session_ids': [sessionId],
+      'ticket_id': ticketId,
+    };
+    final org = _client.state.selected;
+    final e = _offline;
+    final a = await _ask(key, fields,
+        offline: (org, record) => e!.enqueue(org, sessionId, record,
+            verdict: 'admitted',
+            admitsTicketId: ticketId,
+            manual: true,
+            ticketNumber: ticketNumber));
+    if (a == null) {
+      _bumpEntered(sessionId, 1);
+      return;
+    }
+    if (!a.admitted) throw MarkRefusedException(a.reason);
+    if (a.marked && org != null && e != null) {
+      await e.markLocal(org, sessionId, ticketId, true,
+          scanId: a.scanId, manual: true);
+    }
+  }
+
+  /// Takes back a manual mark this phone made (the same undo path as the
+  /// last entry's).
+  Future<void> undoManual(String sessionId, String ticketId) async {
+    final org = _client.state.selected;
+    final e = _offline;
+    final target = org == null || e == null
+        ? null
+        : await e.manualMarkOf(org, sessionId, ticketId);
+    if (target == null) {
+      throw const UndoRefusedException(UndoRefusal.nothingToUndo);
+    }
+    await _undoEntry(sessionId, target, ticketId: ticketId);
+  }
+
+  /// The undo of the own entry [scanId]. [forget] drops what the screen
+  /// remembers about it once it is settled.
+  Future<void> _undoEntry(String sessionId, String scanId,
+      {String? ticketId, void Function()? forget}) async {
+    final key = 'undo|$sessionId|$scanId';
     final fields = {
       'kind': 'undo',
       'session_ids': [sessionId],
-      'target_scan_id': l.scanId,
+      'target_scan_id': scanId,
     };
     final org = _client.state.selected;
     final e = _offline;
 
     void undone() {
-      if (identical(_last, l)) _last = null;
+      forget?.call();
       _bumpEntered(sessionId, -1);
     }
 
-    if (e != null && org != null && e.findQueued(org, l.scanId) != null) {
+    if (e != null && org != null && e.findQueued(org, scanId) != null) {
       // not uploaded yet: the undo goes up behind the entry, which it marks
       // undone in the same write (nothing is marked when that write fails:
       // EntryNotRecordedException)
@@ -934,7 +991,7 @@ class ApiScanRepository
       _settle(key, p);
       // the entry keeps counting until the server accepts the undo
       await e.enqueue(org, sessionId, p.record,
-          verdict: 'admitted', undoes: l.scanId);
+          verdict: 'admitted', undoes: scanId);
       undone();
       return;
     }
@@ -942,7 +999,7 @@ class ApiScanRepository
       // Never taken out of the copy here: the server may still refuse the
       // undo (too late), and then the person is inside.
       await e!.enqueue(org, sessionId, record,
-          verdict: 'admitted', undoes: l.scanId);
+          verdict: 'admitted', undoes: scanId);
     });
     if (a == null) {
       undone();
@@ -950,12 +1007,11 @@ class ApiScanRepository
     }
     // Undo success is verdict `admitted` (documented by the server).
     if (a.admitted) {
-      final t = l.ticketId;
       if (org != null && e != null) {
         await e.undoAccepted(org, sessionId,
-            targetScanId: l.scanId, ticketId: t);
+            targetScanId: scanId, ticketId: ticketId);
       }
-      if (identical(_last, l)) _last = null;
+      forget?.call();
       return;
     }
     final refusal = switch (a.reason) {
@@ -964,7 +1020,7 @@ class ApiScanRepository
       'nothing_to_undo' => UndoRefusal.nothingToUndo,
       _ => UndoRefusal.other, // unknown or missing reason: generic message
     };
-    if (refusal != UndoRefusal.other && identical(_last, l)) _last = null;
+    if (refusal != UndoRefusal.other) forget?.call();
     throw UndoRefusedException(refusal);
   }
 
@@ -1101,13 +1157,99 @@ class ApiScanRepository
   }
 }
 
-class UnavailableGuestsRepository implements GuestsRepository {
+/// The guest list, built from the offline copy only (spec 69, G.9): there is
+/// no server route for it. Search and filters work without a connection, and
+/// a manual mark is a scan record through [ApiScanRepository].
+class ApiGuestsRepository implements GuestsRepository {
+  ApiGuestsRepository(this._client, this._offline, this._scans);
+  final ApiClient _client;
+  final OfflineEngine? _offline;
+  final ApiScanRepository? _scans;
+
   @override
-  Future<List<Guest>> list(String sessionId) =>
-      Future.error(const NotAvailableYetException());
+  Future<List<Guest>> list(String sessionId) async =>
+      (await listing(sessionId)).guests;
+
   @override
-  Future<void> markEntered(String sessionId, String ticketId) =>
-      Future.error(const NotAvailableYetException());
+  Future<GuestListing> listing(String sessionId) async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (org == null || e == null) {
+      return const GuestListing([], namesIncluded: false, hasCopy: false);
+    }
+    var view = await e.guestCopy(org, sessionId);
+    if (view == null) {
+      // No copy yet: ask for it once (a no-op without a connection).
+      await e.syncSession(org, sessionId);
+      view = await e.guestCopy(org, sessionId);
+    }
+    if (view == null) {
+      return const GuestListing([], namesIncluded: false, hasCopy: false);
+    }
+    final guests = <Guest>[
+      for (final g in view.tickets) _guestOf(g, view.namesIncluded),
+    ]..sort((a, b) => a.displayNumber.compareTo(b.displayNumber));
+    return GuestListing(guests, namesIncluded: view.namesIncluded);
+  }
+
+  Guest _guestOf(GuestCopyTicket g, bool names) {
+    final t = g.ticket;
+    final entered = t.enteredAt != null;
+    final at = t.firstEntry?.at ?? t.enteredAt;
+    return Guest(
+      ticketId: t.ticketId,
+      number: t.number.isEmpty ? null : t.number,
+      code: '',
+      orderNo: t.orderNumber ?? '',
+      name: names ? (t.holderName ?? '') : '',
+      category: g.category,
+      seat: t.seat,
+      vip: t.vip,
+      entered: entered,
+      enteredAt: at,
+      enteredGate: t.firstEntry?.gate,
+      enteredBy: t.firstEntry?.controllerName,
+      status: switch (t.state) {
+        'refunded' => GuestStatus.refunded,
+        'cancelled' => GuestStatus.cancelled,
+        _ => GuestStatus.valid,
+      },
+      message: t.message,
+      undoable: g.undoable && entered,
+    );
+  }
+
+  @override
+  Future<void> markEntered(String sessionId, String ticketId) async {
+    String? number;
+    final org = _client.state.selected;
+    final e = _offline;
+    if (org != null && e != null) {
+      final view = await e.guestCopy(org, sessionId);
+      for (final g in view?.tickets ?? const <GuestCopyTicket>[]) {
+        if (g.ticket.ticketId == ticketId) {
+          // the phone's own check: only an active ticket that is not in yet
+          if (g.ticket.state != 'active') {
+            throw MarkRefusedException(g.ticket.state);
+          }
+          if (g.ticket.enteredAt != null) {
+            throw const MarkRefusedException('already_used');
+          }
+          number = g.ticket.number.isEmpty ? null : g.ticket.number;
+        }
+      }
+    }
+    final scans = _scans;
+    if (scans == null) throw const NotAvailableYetException();
+    await scans.markManual(sessionId, ticketId, ticketNumber: number);
+  }
+
+  @override
+  Future<void> undoMark(String sessionId, String ticketId) async {
+    final scans = _scans;
+    if (scans == null) throw const NotAvailableYetException();
+    await scans.undoManual(sessionId, ticketId);
+  }
 }
 
 class UnavailablePassesRepository implements PassesRepository {

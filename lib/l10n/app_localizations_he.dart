@@ -837,4 +837,33 @@ class AppLocalizationsHe extends AppLocalizations {
   @override
   String get undoNotRecorded =>
       'הטלפון לא הצליח לרשום את הביטול. הכניסה עדיין נספרת. נסו שוב.';
+
+  @override
+  String get guestsUnavailable =>
+      'רשימת האורחים אינה זמינה כאן: בטלפון הזה אין שמות אורחים.';
+
+  @override
+  String get guestsNoCopy =>
+      'הרשימה של המופע הזה עדיין לא בטלפון. התחברו לאינטרנט ופתחו שוב.';
+
+  @override
+  String get guestRefunded => 'הוחזר כסף';
+
+  @override
+  String get undoMark => 'בטל סימון';
+
+  @override
+  String get markRefusedUsed => 'כבר נכנס.';
+
+  @override
+  String get markRefusedInvalid => 'הכרטיס בוטל או הוחזר.';
+
+  @override
+  String get markRefusedOther => 'הסימון לא התקבל.';
+
+  @override
+  String get markFailed => 'לא ניתן היה לסמן את האורח. נסו שוב.';
+
+  @override
+  String get markNotRecorded => 'הטלפון לא הצליח לרשום את הסימון. נסו שוב.';
 }

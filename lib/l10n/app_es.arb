@@ -272,5 +272,14 @@
   "keptUnknown": "El teléfono no pudo comprobar sus escaneos guardados. Puede que algunos no hayan llegado al servidor.",
   "keptQuestion": "Se borran si continúas. ¿Continuar de todos modos?",
   "keptContinue": "Continuar",
-  "undoNotRecorded": "Este teléfono no pudo registrar la anulación. La entrada sigue contando. Inténtalo de nuevo."
+  "undoNotRecorded": "Este teléfono no pudo registrar la anulación. La entrada sigue contando. Inténtalo de nuevo.",
+  "guestsUnavailable": "La lista de invitados no está disponible aquí: este teléfono no tiene los nombres.",
+  "guestsNoCopy": "La lista de esta sesión aún no está en el teléfono. Conéctate a internet y ábrela de nuevo.",
+  "guestRefunded": "Reembolsada",
+  "undoMark": "Deshacer marca",
+  "markRefusedUsed": "Ya ha entrado.",
+  "markRefusedInvalid": "Esta entrada está cancelada o reembolsada.",
+  "markRefusedOther": "No se aceptó la marca.",
+  "markFailed": "No se pudo marcar al invitado. Inténtalo de nuevo.",
+  "markNotRecorded": "Este teléfono no pudo registrar la marca. Inténtalo de nuevo."
 }

@@ -606,6 +606,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         body: const _PassClosedView(),
       );
     }
+    // The guest list is offered to an organizer device always, to a pass only
+    // while the copy of this session carries the names.
+    final guestsOpen = guestListVisible(
+        device,
+        (device?.canSeeGuests ?? false) && !(device?.isOrganizer ?? false)
+            ? ref.watch(guestListingProvider(widget.sessionId)).valueOrNull
+            : null);
     final now = ref.watch(clockProvider)();
     final last = _last;
     final showUndo =
@@ -628,7 +635,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         appBar: AppBar(
           title: Text(session?.name ?? l.scanTitle),
           actions: [
-            if (device?.canSeeGuests ?? false)
+            if (guestsOpen)
               IconButton(
                 tooltip: l.openGuests,
                 icon: const Icon(Icons.people),

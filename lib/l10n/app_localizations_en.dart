@@ -859,4 +859,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get undoNotRecorded =>
       'This phone could not record the undo. The entry still counts. Try again.';
+
+  @override
+  String get guestsUnavailable =>
+      'The guest list is not available here: this phone has no guest names.';
+
+  @override
+  String get guestsNoCopy =>
+      'This session\'s list is not on the phone yet. Connect to the internet and open it again.';
+
+  @override
+  String get guestRefunded => 'Refunded';
+
+  @override
+  String get undoMark => 'Undo mark';
+
+  @override
+  String get markRefusedUsed => 'Already entered.';
+
+  @override
+  String get markRefusedInvalid => 'This ticket is cancelled or refunded.';
+
+  @override
+  String get markRefusedOther => 'The mark was not accepted.';
+
+  @override
+  String get markFailed => 'Could not mark this guest. Try again.';
+
+  @override
+  String get markNotRecorded =>
+      'This phone could not record the mark. Try again.';
 }

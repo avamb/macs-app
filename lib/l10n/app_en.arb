@@ -435,5 +435,14 @@
   "keptUnknown": "The phone could not check its saved scans. Some may not have reached the server.",
   "keptQuestion": "They are deleted if you continue. Continue anyway?",
   "keptContinue": "Continue",
-  "undoNotRecorded": "This phone could not record the undo. The entry still counts. Try again."
+  "undoNotRecorded": "This phone could not record the undo. The entry still counts. Try again.",
+  "guestsUnavailable": "The guest list is not available here: this phone has no guest names.",
+  "guestsNoCopy": "This session's list is not on the phone yet. Connect to the internet and open it again.",
+  "guestRefunded": "Refunded",
+  "undoMark": "Undo mark",
+  "markRefusedUsed": "Already entered.",
+  "markRefusedInvalid": "This ticket is cancelled or refunded.",
+  "markRefusedOther": "The mark was not accepted.",
+  "markFailed": "Could not mark this guest. Try again.",
+  "markNotRecorded": "This phone could not record the mark. Try again."
 }

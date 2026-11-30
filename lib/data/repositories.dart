@@ -213,11 +213,30 @@ abstract class KeptScansSource {
   Future<KeptScans> keptBeforeUnpair();
 }
 
+/// A manual mark the server (or the phone's own check) did not take: the
+/// ticket is already in, cancelled, refunded or not in this session.
+class MarkRefusedException implements Exception {
+  const MarkRefusedException(this.reason);
+
+  /// The server's `reason`, or null for a refusal without one.
+  final String? reason;
+  @override
+  String toString() => 'MarkRefusedException($reason)';
+}
+
 abstract class GuestsRepository {
   Future<List<Guest>> list(String sessionId);
 
-  /// Manual check-in; goes through the same path as a scan.
+  /// The list with what the screen needs to decide what to show: whether
+  /// the copy has names and whether there is a copy at all.
+  Future<GuestListing> listing(String sessionId);
+
+  /// Manual check-in: a scan record `kind: manual` through the same path as a
+  /// scan (works without a connection: it is queued like a scan).
   Future<void> markEntered(String sessionId, String ticketId);
+
+  /// Takes back a manual mark this phone made (the same undo path).
+  Future<void> undoMark(String sessionId, String ticketId);
 }
 
 abstract class PassesRepository {

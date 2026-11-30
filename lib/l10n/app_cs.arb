@@ -272,5 +272,14 @@
   "keptUnknown": "Telefon nedokázal zkontrolovat uložená skenování. Některá se možná nedostala na server.",
   "keptQuestion": "Pokud budete pokračovat, smažou se. Přesto pokračovat?",
   "keptContinue": "Pokračovat",
-  "undoNotRecorded": "Telefon nemohl zaznamenat zrušení. Vstup stále platí. Zkuste to znovu."
+  "undoNotRecorded": "Telefon nemohl zaznamenat zrušení. Vstup stále platí. Zkuste to znovu.",
+  "guestsUnavailable": "Seznam hostů zde není dostupný: tento telefon nemá jména hostů.",
+  "guestsNoCopy": "Seznam tohoto představení ještě není v telefonu. Připojte se k internetu a otevřete ho znovu.",
+  "guestRefunded": "Vráceno",
+  "undoMark": "Zrušit označení",
+  "markRefusedUsed": "Už vstoupil.",
+  "markRefusedInvalid": "Vstupenka je zrušená nebo vrácená.",
+  "markRefusedOther": "Označení nebylo přijato.",
+  "markFailed": "Hosta se nepodařilo označit. Zkuste to znovu.",
+  "markNotRecorded": "Telefon nemohl označení zaznamenat. Zkuste to znovu."
 }

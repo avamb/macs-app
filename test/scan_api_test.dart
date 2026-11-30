@@ -923,7 +923,10 @@ void main() {
       expect(me('pass', false).toDeviceInfo().canSeeGuestNames, isFalse);
       expect(me('pass', null).toDeviceInfo().canSeeGuestNames, isFalse);
       expect(me('organizer', null).toDeviceInfo().canSeeGuestNames, isTrue);
-      expect(me('pass', true).toDeviceInfo().guestListAllowed, isFalse);
+      // the guest list is built from the copy: a pass with names may open it
+      expect(me('pass', true).toDeviceInfo().guestListAllowed, isTrue);
+      expect(me('pass', false).toDeviceInfo().guestListAllowed, isFalse);
+      expect(me('organizer', null).toDeviceInfo().guestListAllowed, isFalse);
     });
 
     test('null venue_timezone and venue_name parse; zone is the phone zone', () {

@@ -476,6 +476,10 @@ class MemoryGuestsRepository implements GuestsRepository {
       List.unmodifiable(_store.guests(sessionId));
 
   @override
+  Future<GuestListing> listing(String sessionId) async =>
+      GuestListing(await list(sessionId));
+
+  @override
   Future<void> markEntered(String sessionId, String ticketId) async {
     for (final g in _store.guests(sessionId)) {
       if (g.ticketId == ticketId && !g.entered && g.isActive) {
@@ -485,7 +489,18 @@ class MemoryGuestsRepository implements GuestsRepository {
                 entered: true,
                 enteredAt: _store.now(),
                 enteredGate: MemoryStore.gate,
-                enteredBy: _store.device?.name));
+                enteredBy: _store.device?.name,
+                undoable: true));
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<void> undoMark(String sessionId, String ticketId) async {
+    for (final g in _store.guests(sessionId)) {
+      if (g.ticketId == ticketId && g.undoable) {
+        _store.replaceGuest(sessionId, g.notEntered());
         return;
       }
     }

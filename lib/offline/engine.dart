@@ -743,6 +743,9 @@ class OfflineEngine {
     String? reason,
     String? admitsCode,
     String? undoes,
+    String? admitsTicketId,
+    bool manual = false,
+    String? ticketNumber,
   }) async {
     if (!await usable) return;
     QueuedScan? q;
@@ -771,11 +774,16 @@ class OfflineEngine {
         sessionId: sessionId,
         phoneAdmitted: false,
         code: admitsCode ?? '',
+        ticketNumber: ticketNumber,
       );
       s.queue.add(q!);
-      if (admitsCode != null) {
+      if (admitsCode != null || admitsTicketId != null) {
         s.addOwn(OwnEntry(
-            scanId: scanId, ticketId: null, at: serverNow(), code: admitsCode));
+            scanId: scanId,
+            ticketId: admitsTicketId,
+            at: serverNow(),
+            code: admitsCode,
+            manual: manual));
       }
       if (undoes != null) {
         for (final o in s.overlay) {
@@ -788,7 +796,9 @@ class OfflineEngine {
         }
       }
     }, takeBack, rollback: (s) {
-      if (admitsCode == null && undoes == null) return;
+      if (admitsCode == null && admitsTicketId == null && undoes == null) {
+        return;
+      }
       // answered by the server meanwhile: it is the server's, and stays
       if (!s.queue.contains(q)) return;
       takeBack(s);
@@ -799,7 +809,9 @@ class OfflineEngine {
       _keepRolledBack(org, sessionId, q!, undoTarget: undoes);
       throw const EntryNotRecordedException();
     }
-    if (admitsCode == null && undoes == null) _saveFailed(q!);
+    if (admitsCode == null && admitsTicketId == null && undoes == null) {
+      _saveFailed(q!);
+    }
   }
 
   /// The queued entry with this `scan_id`, if it has not been answered yet.
@@ -831,7 +843,7 @@ class OfflineEngine {
   /// the overlay, so the phone refuses the ticket offline at once.
   Future<void> markLocal(
       String org, String sessionId, String ticketId, bool entered,
-      {String? scanId, String? code}) async {
+      {String? scanId, String? code, bool manual = false}) async {
     try {
       if (!await usable) return;
       if (entered) {
@@ -841,7 +853,8 @@ class OfflineEngine {
                   'server:$ticketId:${serverNow().toIso8601String()}',
               ticketId: ticketId,
               at: serverNow(),
-              code: code));
+              code: code,
+              manual: manual));
         }, (s) {});
         return;
       }
@@ -1014,6 +1027,52 @@ class OfflineEngine {
 
   bool uploading(String org) => _uploading.contains(org);
 
+  /// The tickets of a session as the offline decision sees them (the copy
+  /// with this phone's own entries on top), for the guest list. Null when
+  /// the phone holds no readable copy.
+  Future<GuestCopyView?> guestCopy(String org, String sessionId) async {
+    if (!await usable) return null;
+    final s = await open(org, sessionId);
+    final c = s.copy;
+    if (s.unreadable || c == null) return null;
+    final exit = c.session.exitEnabled;
+    final out = <GuestCopyTicket>[];
+    for (final id in c.tickets.keys) {
+      final mine = s.overlay.where((o) => o.ticketId == id).toList();
+      // every own entry of it is being taken back (the undo waits in the
+      // queue): the list shows what the server's data says
+      final backing = mine.isNotEmpty && mine.every((o) => o.undoScanId != null);
+      final t = backing ? c.tickets[id] : s.effectiveTicket(id);
+      if (t == null) continue;
+      final undoable =
+          mine.any((o) => o.manual && o.undoScanId == null);
+      out.add(GuestCopyTicket(
+        ticket: t,
+        category: t.tierId == null ? '' : (c.categories[t.tierId] ?? ''),
+        undoable: undoable,
+      ));
+    }
+    return GuestCopyView(
+      tickets: out,
+      namesIncluded: c.namesIncluded,
+      exitEnabled: exit,
+    );
+  }
+
+  /// The scan id of this phone's own manual mark of [ticketId] that is still
+  /// standing, or null.
+  Future<String?> manualMarkOf(
+      String org, String sessionId, String ticketId) async {
+    if (!await usable) return null;
+    final s = await open(org, sessionId);
+    for (final o in s.overlay) {
+      if (o.ticketId == ticketId && o.manual && o.undoScanId == null) {
+        return o.scanId;
+      }
+    }
+    return null;
+  }
+
   void _notify(SessionState s, SyncNotice n) {
     s.addNotice(n);
     if (!_notices.isClosed) _notices.add(n);
@@ -1055,6 +1114,22 @@ class OfflineEngine {
               ticketNumber: a.ticketNumber ?? number,
               serverReason: a.reason,
               undoRefused: true,
+            ));
+      }
+      if (q.kind == 'manual' && !a.admitted) {
+        // The server did not take the mark: the phone's own entry goes, and
+        // the person is told what the phone showed was wrong.
+        s.overlay.removeWhere((o) => o.scanId == q.scanId);
+        _notify(
+            s,
+            SyncNotice(
+              scanId: q.scanId,
+              at: _now(),
+              code: q.code,
+              phoneAdmitted: true,
+              serverAdmitted: false,
+              ticketNumber: ticketNumber,
+              serverReason: a.reason,
             ));
       }
       if (q.kind == 'entry') {
@@ -1152,7 +1227,11 @@ class OfflineEngine {
     final tid = a.ticket?['ticket_id'];
     if (!a.marked || tid is! String || tid.isEmpty) return;
     s.addOwn(OwnEntry(
-        scanId: a.scanId, ticketId: tid, at: serverNow(), code: code));
+        scanId: a.scanId,
+        ticketId: tid,
+        at: serverNow(),
+        code: code,
+        manual: kind == 'manual'));
   }
 
   /// Uploads the queue of [org] in batches of up to [batchSize], oldest
@@ -1321,4 +1400,26 @@ class _RolledBack {
   /// For an undo: the entry it was about.
   final String? undoTarget;
   final DateTime until;
+}
+
+/// One ticket of the guest list: the record, its category name and whether
+/// this phone's manual mark of it can be taken back.
+class GuestCopyTicket {
+  const GuestCopyTicket(
+      {required this.ticket, required this.category, required this.undoable});
+  final CopyTicket ticket;
+  final String category;
+  final bool undoable;
+}
+
+/// What the guest list reads out of a session's copy.
+class GuestCopyView {
+  const GuestCopyView({
+    required this.tickets,
+    required this.namesIncluded,
+    required this.exitEnabled,
+  });
+  final List<GuestCopyTicket> tickets;
+  final bool namesIncluded;
+  final bool exitEnabled;
 }

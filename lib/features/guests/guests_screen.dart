@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
+import '../../data/repositories.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
+import '../../util/format.dart';
 import '../common/error_view.dart';
 
+/// Search by name (only where the copy has names), order number and ticket
+/// number; the two filters narrow it further.
 List<Guest> filterGuests(
   List<Guest> all, {
   String query = '',
@@ -20,7 +26,7 @@ List<Guest> filterGuests(
     if (q.isEmpty) return true;
     return g.name.toLowerCase().contains(q) ||
         g.orderNo.toLowerCase().contains(q) ||
-        g.ticketId.toLowerCase().contains(q);
+        g.displayNumber.toLowerCase().contains(q);
   }).toList();
 }
 
@@ -37,105 +43,255 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
   bool _notEntered = false;
   bool _vip = false;
 
-  Future<void> _mark(Guest g) async {
-    await ref
-        .read(guestsRepositoryProvider)
-        .markEntered(widget.sessionId, g.ticketId);
+  /// Guests whose mark or undo is on its way: a second tap does nothing.
+  final Set<String> _busy = {};
+
+  String _who(AppLocalizations l, Guest g) =>
+      g.name.isNotEmpty ? g.name : l.ticketLabel(g.displayNumber);
+
+  void _refresh() {
+    ref.invalidate(guestListingProvider(widget.sessionId));
     ref.invalidate(guestsProvider(widget.sessionId));
     ref.invalidate(sessionsProvider);
     ref.invalidate(scanStatusProvider(widget.sessionId));
+  }
+
+  void _say(String text) {
     if (!mounted) return;
-    final l = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l.markedSnack(g.name))));
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _mark(Guest g) async {
+    if (!_busy.add(g.ticketId)) return;
+    final l = AppLocalizations.of(context);
+    String msg;
+    try {
+      await ref
+          .read(guestsRepositoryProvider)
+          .markEntered(widget.sessionId, g.ticketId);
+      msg = l.markedSnack(_who(l, g));
+    } on MarkRefusedException catch (e) {
+      msg = switch (e.reason) {
+        'already_used' => l.markRefusedUsed,
+        'cancelled' || 'refunded' => l.markRefusedInvalid,
+        _ => l.markRefusedOther,
+      };
+    } on EntryNotRecordedException {
+      msg = l.markNotRecorded;
+    } catch (_) {
+      msg = l.markFailed;
+    } finally {
+      _busy.remove(g.ticketId);
+    }
+    _refresh();
+    _say(msg);
+  }
+
+  Future<void> _undo(Guest g) async {
+    if (_busy.contains(g.ticketId)) return;
+    final l = AppLocalizations.of(context);
+    _busy.add(g.ticketId);
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const ValueKey('undo-mark-confirm'),
+          title: Text(l.undoConfirmTitle),
+          content: Text(l.undoConfirmBody(_who(l, g))),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              key: const ValueKey('undo-mark-yes'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(l.undoConfirmYes),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      String msg;
+      try {
+        await ref
+            .read(guestsRepositoryProvider)
+            .undoMark(widget.sessionId, g.ticketId);
+        msg = l.undoDone;
+      } on UndoRefusedException catch (e) {
+        msg = switch (e.refusal) {
+          UndoRefusal.tooLate => l.undoTooLate,
+          UndoRefusal.notYours => l.undoNotYours,
+          UndoRefusal.nothingToUndo => l.undoNothing,
+          UndoRefusal.other => l.undoOther,
+        };
+      } on EntryNotRecordedException {
+        msg = l.undoNotRecorded;
+      } catch (_) {
+        msg = l.undoOther;
+      }
+      _refresh();
+      _say(msg);
+    } finally {
+      _busy.remove(g.ticketId);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final guests = ref.watch(guestsProvider(widget.sessionId));
+    final device = ref.watch(deviceProvider);
+    final listing = ref.watch(guestListingProvider(widget.sessionId));
     return Scaffold(
       appBar: AppBar(title: Text(l.guestsTitle)),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: l.guestsSearchHint,
+      body: listing.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView(error: e, onRetry: _refresh),
+        data: (data) {
+          if (!guestListVisible(device, data)) {
+            // A controller pass reads names only while the copy carries
+            // them; without them the list is not offered at all.
+            return _Message(
+                text: data.hasCopy ? l.guestsUnavailable : l.guestsNoCopy,
+                onRetry: data.hasCopy ? null : _refresh);
+          }
+          if (!data.hasCopy) {
+            return _Message(text: l.guestsNoCopy, onRetry: _refresh);
+          }
+          final shown = filterGuests(data.guests,
+              query: _query, onlyNotEntered: _notEntered, onlyVip: _vip);
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: TextField(
+                  onChanged: (v) => setState(() => _query = v),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: l.guestsSearchHint,
+                  ),
+                ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  FilterChip(
-                    label: Text(l.filterNotEntered),
-                    selected: _notEntered,
-                    onSelected: (v) => setState(() => _notEntered = v),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      FilterChip(
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        label: Text(l.filterNotEntered),
+                        selected: _notEntered,
+                        onSelected: (v) => setState(() => _notEntered = v),
+                      ),
+                      FilterChip(
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        label: Text(l.filterVip),
+                        selected: _vip,
+                        onSelected: (v) => setState(() => _vip = v),
+                      ),
+                    ],
                   ),
-                  FilterChip(
-                    label: Text(l.filterVip),
-                    selected: _vip,
-                    onSelected: (v) => setState(() => _vip = v),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
-          Expanded(
-            child: guests.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => ErrorView(
-                  error: e,
-                  onRetry: () =>
-                      ref.invalidate(guestsProvider(widget.sessionId))),
-              data: (all) {
-                final shown = filterGuests(all,
-                    query: _query, onlyNotEntered: _notEntered, onlyVip: _vip);
-                if (shown.isEmpty) return Center(child: Text(l.guestsEmpty));
-                return ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: shown.length,
-                  itemBuilder: (_, i) => _GuestTile(
-                    guest: shown[i],
-                    onMark: () => _mark(shown[i]),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+              Expanded(
+                child: shown.isEmpty
+                    ? Center(child: Text(l.guestsEmpty))
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: shown.length,
+                        itemBuilder: (_, i) => _GuestTile(
+                          key: ValueKey('guest-${shown[i].ticketId}'),
+                          guest: shown[i],
+                          onMark: () => unawaited(_mark(shown[i])),
+                          onUndo: () => unawaited(_undo(shown[i])),
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({required this.text, this.onRetry});
+  final String text;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.groups_outlined, size: 48),
+            const SizedBox(height: 12),
+            Text(text, textAlign: TextAlign.center),
+            if (onRetry != null) ...[
+              const SizedBox(height: 16),
+              FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: Tokens.minTouch),
+                  onPressed: onRetry,
+                  child: Text(l.retry)),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _GuestTile extends StatelessWidget {
-  const _GuestTile({required this.guest, required this.onMark});
+  const _GuestTile(
+      {super.key,
+      required this.guest,
+      required this.onMark,
+      required this.onUndo});
   final Guest guest;
   final VoidCallback onMark;
+  final VoidCallback onUndo;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final revoked = !guest.isActive;
-    final (statusText, statusIcon, statusColor) = revoked
-        ? (l.guestCancelled, Icons.cancel, Tokens.resultRed)
+    final refunded = guest.status == GuestStatus.refunded;
+    final cancelled = guest.status == GuestStatus.cancelled;
+    final (statusIcon, statusColor) = refunded || cancelled
+        ? (Icons.cancel, Tokens.resultRed)
         : guest.entered
-            ? (l.guestEntered, Icons.check_circle, Tokens.resultGreen)
+            ? (Icons.check_circle, Tokens.resultGreen)
             : (
-                l.guestNotEntered,
                 Icons.radio_button_unchecked,
                 Theme.of(context).colorScheme.onSurfaceVariant
               );
+    String statusText;
+    if (refunded) {
+      statusText = l.guestRefunded;
+    } else if (cancelled) {
+      statusText = l.guestCancelled;
+    } else if (guest.entered) {
+      // "Entered at 19:42 · Door A · Eva"
+      final at = guest.enteredAt;
+      statusText = [
+        at == null ? l.guestEntered : l.enteredAt(formatTime(context, at)),
+        if (guest.enteredGate != null) guest.enteredGate!,
+        if (guest.enteredBy != null) guest.enteredBy!,
+      ].join(' · ');
+    } else {
+      statusText = l.guestNotEntered;
+    }
+    final title = guest.name.isNotEmpty
+        ? guest.name
+        : l.ticketLabel(guest.displayNumber);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -146,8 +302,7 @@ class _GuestTile extends StatelessWidget {
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(guest.name,
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
                 if (guest.vip)
                   Chip(
                     label: Text(l.vipBadge),
@@ -156,27 +311,41 @@ class _GuestTile extends StatelessWidget {
                   ),
               ],
             ),
-            Text([guest.category, if (guest.seat != null) guest.seat!]
-                .join(' · ')),
+            Text([
+              if (guest.category.isNotEmpty) guest.category,
+              if (guest.seat != null) guest.seat!,
+            ].join(' · ')),
             Text(
-              '${l.orderLabel(guest.orderNo)} · ${l.ticketLabel(guest.ticketId)}',
+              [
+                if (guest.orderNo.isNotEmpty) l.orderLabel(guest.orderNo),
+                // the title already is the ticket when there is no name
+                if (guest.name.isNotEmpty) l.ticketLabel(guest.displayNumber),
+              ].join(' · '),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(statusIcon, size: 18, color: statusColor),
-                Text(statusText),
+                ExcludeSemantics(
+                    child: Icon(statusIcon, size: 18, color: statusColor)),
+                const SizedBox(width: 4),
+                Expanded(child: Text(statusText)),
               ],
             ),
-            if (!guest.entered && !revoked) ...[
+            if (!guest.entered && guest.isActive) ...[
               const SizedBox(height: 8),
               FilledButton.tonal(
                   style: FilledButton.styleFrom(minimumSize: Tokens.minTouch),
                   onPressed: onMark,
                   child: Text(l.markEntered)),
+            ],
+            if (guest.entered && guest.undoable) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
+                  onPressed: onUndo,
+                  child: Text(l.undoMark)),
             ],
           ],
         ),

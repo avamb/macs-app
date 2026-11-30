@@ -866,4 +866,34 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get undoNotRecorded =>
       'Este teléfono no pudo registrar la anulación. La entrada sigue contando. Inténtalo de nuevo.';
+
+  @override
+  String get guestsUnavailable =>
+      'La lista de invitados no está disponible aquí: este teléfono no tiene los nombres.';
+
+  @override
+  String get guestsNoCopy =>
+      'La lista de esta sesión aún no está en el teléfono. Conéctate a internet y ábrela de nuevo.';
+
+  @override
+  String get guestRefunded => 'Reembolsada';
+
+  @override
+  String get undoMark => 'Deshacer marca';
+
+  @override
+  String get markRefusedUsed => 'Ya ha entrado.';
+
+  @override
+  String get markRefusedInvalid => 'Esta entrada está cancelada o reembolsada.';
+
+  @override
+  String get markRefusedOther => 'No se aceptó la marca.';
+
+  @override
+  String get markFailed => 'No se pudo marcar al invitado. Inténtalo de nuevo.';
+
+  @override
+  String get markNotRecorded =>
+      'Este teléfono no pudo registrar la marca. Inténtalo de nuevo.';
 }

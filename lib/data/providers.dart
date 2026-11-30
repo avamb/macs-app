@@ -164,6 +164,7 @@ final scannerSocketProvider = Provider<ScannerSocketClient?>((ref) {
     onChanges: (org, sid) async {
       if (await engine!.changesHint(org, sid)) {
         ref.invalidate(scanStatusProvider(sid));
+        ref.invalidate(guestListingProvider(sid));
       }
     },
     onResync: (org) => engine!.syncOrg(org),
@@ -182,9 +183,13 @@ final scanRepositoryProvider = Provider<ScanRepository>((ref) {
   ref.onDispose(repo.dispose);
   return repo;
 });
-final guestsRepositoryProvider = Provider<GuestsRepository>((ref) => _demo(ref)
-    ? MemoryGuestsRepository(ref.watch(memoryStoreProvider))
-    : UnavailableGuestsRepository());
+final guestsRepositoryProvider = Provider<GuestsRepository>((ref) {
+  if (_demo(ref)) return MemoryGuestsRepository(ref.watch(memoryStoreProvider));
+  final scans = ref.watch(scanRepositoryProvider);
+  return ApiGuestsRepository(ref.watch(apiClientProvider),
+      ref.watch(offlineEngineProvider),
+      scans is ApiScanRepository ? scans : null);
+});
 final passesRepositoryProvider = Provider<PassesRepository>((ref) => _demo(ref)
     ? MemoryPassesRepository(ref.watch(memoryStoreProvider))
     : UnavailablePassesRepository());
@@ -418,6 +423,19 @@ final notAcceptedProvider =
 
 final guestsProvider = FutureProvider.autoDispose.family<List<Guest>, String>(
     (ref, id) => ref.watch(guestsRepositoryProvider).list(id));
+
+/// The guest list of a session with what decides what the screen shows.
+final guestListingProvider = FutureProvider.autoDispose
+    .family<GuestListing, String>(
+        (ref, id) => ref.watch(guestsRepositoryProvider).listing(id));
+
+/// Whether this device may open the guest list of a session: an organizer
+/// device always, a controller pass only while the copy carries the names.
+bool guestListVisible(DeviceInfo? device, GuestListing? listing) {
+  if (device == null || !device.canSeeGuests) return false;
+  if (device.isOrganizer) return true;
+  return listing != null && listing.hasCopy && listing.namesIncluded;
+}
 
 final passesProvider = FutureProvider.autoDispose<List<ScannerPass>>(
     (ref) => ref.watch(passesRepositoryProvider).list());

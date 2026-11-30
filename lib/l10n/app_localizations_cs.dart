@@ -890,4 +890,34 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get undoNotRecorded =>
       'Telefon nemohl zaznamenat zrušení. Vstup stále platí. Zkuste to znovu.';
+
+  @override
+  String get guestsUnavailable =>
+      'Seznam hostů zde není dostupný: tento telefon nemá jména hostů.';
+
+  @override
+  String get guestsNoCopy =>
+      'Seznam tohoto představení ještě není v telefonu. Připojte se k internetu a otevřete ho znovu.';
+
+  @override
+  String get guestRefunded => 'Vráceno';
+
+  @override
+  String get undoMark => 'Zrušit označení';
+
+  @override
+  String get markRefusedUsed => 'Už vstoupil.';
+
+  @override
+  String get markRefusedInvalid => 'Vstupenka je zrušená nebo vrácená.';
+
+  @override
+  String get markRefusedOther => 'Označení nebylo přijato.';
+
+  @override
+  String get markFailed => 'Hosta se nepodařilo označit. Zkuste to znovu.';
+
+  @override
+  String get markNotRecorded =>
+      'Telefon nemohl označení zaznamenat. Zkuste to znovu.';
 }

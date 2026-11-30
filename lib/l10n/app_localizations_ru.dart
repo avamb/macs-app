@@ -890,4 +890,34 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get undoNotRecorded =>
       'Телефон не смог записать отмену. Вход по-прежнему засчитан. Попробуйте ещё раз.';
+
+  @override
+  String get guestsUnavailable =>
+      'Список гостей здесь недоступен: на этом телефоне нет имён гостей.';
+
+  @override
+  String get guestsNoCopy =>
+      'Список этого сеанса ещё не на телефоне. Подключитесь к интернету и откройте его снова.';
+
+  @override
+  String get guestRefunded => 'Возврат';
+
+  @override
+  String get undoMark => 'Отменить отметку';
+
+  @override
+  String get markRefusedUsed => 'Уже прошёл.';
+
+  @override
+  String get markRefusedInvalid => 'Билет отменён или возвращён.';
+
+  @override
+  String get markRefusedOther => 'Отметка не принята.';
+
+  @override
+  String get markFailed => 'Не удалось отметить гостя. Попробуйте ещё раз.';
+
+  @override
+  String get markNotRecorded =>
+      'Телефон не смог записать отметку. Попробуйте ещё раз.';
 }

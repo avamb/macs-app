@@ -97,6 +97,7 @@ class OwnEntry {
     required this.at,
     this.code,
     this.undoScanId,
+    this.manual = false,
   });
 
   factory OwnEntry.fromJson(Map<String, dynamic> j) => OwnEntry(
@@ -105,6 +106,7 @@ class OwnEntry {
         at: DateTime.parse('${j['at']}'),
         code: j['code'] as String?,
         undoScanId: j['undo_scan_id'] as String?,
+        manual: j['manual'] == true,
       );
 
   final String scanId;
@@ -121,12 +123,17 @@ class OwnEntry {
   /// An undo of this entry that the server has not answered yet.
   String? undoScanId;
 
+  /// A manual mark from the guest list (`kind: manual`): the list offers to
+  /// take it back.
+  final bool manual;
+
   Map<String, dynamic> toJson() => {
         'scan_id': scanId,
         'ticket_id': ticketId,
         'at': at.toUtc().toIso8601String(),
         if (code != null) 'code': code,
         if (undoScanId != null) 'undo_scan_id': undoScanId,
+        if (manual) 'manual': true,
       };
 }
 /// A record the server refused to take (a 400 for it alone, or a result the

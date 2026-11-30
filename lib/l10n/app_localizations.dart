@@ -1430,6 +1430,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This phone could not record the undo. The entry still counts. Try again.'**
   String get undoNotRecorded;
+
+  /// No description provided for @guestsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The guest list is not available here: this phone has no guest names.'**
+  String get guestsUnavailable;
+
+  /// No description provided for @guestsNoCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'This session\'s list is not on the phone yet. Connect to the internet and open it again.'**
+  String get guestsNoCopy;
+
+  /// No description provided for @guestRefunded.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunded'**
+  String get guestRefunded;
+
+  /// No description provided for @undoMark.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo mark'**
+  String get undoMark;
+
+  /// No description provided for @markRefusedUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Already entered.'**
+  String get markRefusedUsed;
+
+  /// No description provided for @markRefusedInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This ticket is cancelled or refunded.'**
+  String get markRefusedInvalid;
+
+  /// No description provided for @markRefusedOther.
+  ///
+  /// In en, this message translates to:
+  /// **'The mark was not accepted.'**
+  String get markRefusedOther;
+
+  /// No description provided for @markFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not mark this guest. Try again.'**
+  String get markFailed;
+
+  /// No description provided for @markNotRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone could not record the mark. Try again.'**
+  String get markNotRecorded;
 }
 
 class _AppLocalizationsDelegate

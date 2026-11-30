@@ -114,8 +114,9 @@ class ScannerMe {
   bool get isPass => kind == 'pass';
 
   /// The screens' view of this device. An organizer always sees names; a
-  /// pass only with `show_guest_names`. The guest list routes do not exist
-  /// yet, so [DeviceInfo.guestListAllowed] stays false.
+  /// pass only with `show_guest_names`. The guest list is built from the
+  /// offline copy: a pass may open it with `show_guest_names`, and the
+  /// screen still hides it while the copy has no names.
   DeviceInfo toDeviceInfo() {
     final label = deviceLabel.trim();
     return DeviceInfo(
@@ -125,7 +126,7 @@ class ScannerMe {
               ? passLabel!
               : orgName,
       role: isPass ? DeviceRole.controller : DeviceRole.organizer,
-      guestListAllowed: false,
+      guestListAllowed: isPass && showGuestNames,
       canSeeGuestNames: !isPass || showGuestNames,
       passClosed: passClosed,
     );

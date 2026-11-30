@@ -116,9 +116,20 @@ class Guest {
     this.allowedGate,
     this.opensAt,
     this.message,
+    this.number,
+    this.undoable = false,
   });
 
   final String ticketId;
+
+  /// The ticket number the person reads out (`system_ticket_id`); demo data
+  /// has none and shows [ticketId].
+  final String? number;
+  String get displayNumber => number ?? ticketId;
+
+  /// This phone marked the guest in by hand and the mark can still be taken
+  /// back from the list.
+  final bool undoable;
   final String code;
   final String orderNo;
   final String name;
@@ -157,6 +168,7 @@ class Guest {
         allowedGate: allowedGate,
         opensAt: opensAt,
         message: message,
+        number: number,
       );
 
   Guest copyWith({
@@ -164,6 +176,7 @@ class Guest {
     DateTime? enteredAt,
     String? enteredGate,
     String? enteredBy,
+    bool? undoable,
   }) =>
       Guest(
         ticketId: ticketId,
@@ -181,7 +194,24 @@ class Guest {
         allowedGate: allowedGate,
         opensAt: opensAt,
         message: message,
+        number: number,
+        undoable: undoable ?? this.undoable,
       );
+}
+
+/// The guest list of a session as the phone holds it: every ticket of the
+/// offline copy (spec 69, G.9).
+class GuestListing {
+  const GuestListing(this.guests,
+      {this.namesIncluded = true, this.hasCopy = true});
+  final List<Guest> guests;
+
+  /// The copy carries the holders' names (organizer devices always, a pass
+  /// only when the organizer allowed it and until the names' time).
+  final bool namesIncluded;
+
+  /// The phone holds a copy of the session at all.
+  final bool hasCopy;
 }
 
 /// Green, red or yellow on the scan screen. Yellow exists for one case only:
