@@ -140,6 +140,7 @@ class ApiDeviceRepository implements DeviceRepository, KeptScansSource {
     final e = _offline;
     if (e == null) return const KeptScans();
     try {
+      await e.requireCompleteListing(org);
       return KeptScans(
           notAccepted: await e.notAccepted(org),
           unreadable: await e.unreadableFiles(org));

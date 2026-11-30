@@ -695,6 +695,28 @@ class OfflineStore {
     } catch (_) {}
   });
 
+  /// Loads every session known on disk and throws if the directory could not
+  /// be read. Destructive flows use this rather than the best-effort cache
+  /// below: an incomplete directory listing must never look like no scans.
+  Future<void> requireCompleteListing(String org) async {
+    final gen = _erasures[org] ?? 0;
+    final prefix = offlineFilePrefix(org);
+    final seen = <String>{};
+    for (final name in await files.list()) {
+      final ext = name.endsWith('.sealed')
+          ? '.sealed'
+          : name.endsWith('.queue')
+              ? '.queue'
+              : null;
+      if (!name.startsWith(prefix) || ext == null) continue;
+      final session = name.substring(prefix.length, name.length - ext.length);
+      if (!seen.add(session)) continue;
+      await state(org, session);
+      if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
+    }
+    if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
+  }
+
   /// Loads every session file of [org] (once), so the queue of sessions that
   /// are not open now can be uploaded too.
   Future<List<SessionState>> allOf(String org) async {

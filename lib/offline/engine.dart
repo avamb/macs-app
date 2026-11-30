@@ -1042,6 +1042,19 @@ class OfflineEngine {
     return store.setAsideQueues(org);
   }
 
+  /// Proves that every local session was inspected before a destructive
+  /// operation. A failed listing is deliberately an error for the caller to
+  /// turn into an explicit warning, never an empty queue.
+  Future<void> requireCompleteListing(String org) async {
+    if (!await usable) {
+      await store.queueFilesOnDisk(org);
+      return;
+    }
+    final erasing = _erasing[org];
+    if (erasing != null) await erasing;
+    await store.requireCompleteListing(org);
+  }
+
   /// Everything kept on this phone for [org], which the phone does not hold
   /// (any more): files and key of no device.
   ///

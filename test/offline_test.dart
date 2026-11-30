@@ -235,6 +235,14 @@ OrgTokens _tokens() => OrgTokens(
 class FlakyFiles extends MemoryOfflineFiles {
   bool failCopyWrites = false;
   bool failQueueWrites = false;
+  bool failList = false;
+
+  @override
+  Future<List<String>> list() {
+    if (failList) throw const FileSystemException('directory unavailable');
+    return super.list();
+  }
+
   @override
   Future<void> write(String name, List<int> bytes) async {
     if (name.endsWith('.queue') ? failQueueWrites : failCopyWrites) {
@@ -1203,6 +1211,26 @@ void main() {
   });
 
   group('files', () {
+    test('a destructive check refuses a failed listing even after warm cache',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      r.server.offline = true;
+      await r.repo.submit('s1', 'CODE-t1');
+      await r.engine.idle;
+      await r.store.allOf('o1');
+      r.files.failList = true;
+
+      await expectLater(r.engine.requireCompleteListing('o1'), throwsA(anything));
+      final device = ApiDeviceRepository(r.client,
+          platform: 'other', offline: r.engine);
+      expect((await device.keptBeforeUnpair()).unknown, isTrue,
+          reason: 'the confirmation must not mistake an unreadable disk for empty');
+      device.dispose();
+      expect(await r.engine.unsynced('o1'), 1,
+          reason: 'the in-memory queue is retained while unpair is blocked');
+      await r.close();
+    });
+
     test('the file is encrypted: not JSON, no ticket data in it', () async {
       final r = await Rig().ready(tickets: [
         tk('t1', codes: [code('SECRET-CODE-12345')], holder: null)
