@@ -121,6 +121,26 @@ class ServerClock {
     _anchorElapsed = _elapsed();
   }
 
+  final List<void Function()> _listeners = [];
+
+  /// [f] is called whenever the clock state changes: the offset was learned
+  /// or moved, the kept one was read (or found too old), or the wall clock
+  /// was seen to move and the offset stopped counting. Returns the remover.
+  void Function() addListener(void Function() f) {
+    _listeners.add(f);
+    return () => _listeners.remove(f);
+  }
+
+  void _changed() {
+    for (final f in List.of(_listeners)) {
+      try {
+        f();
+      } catch (_) {
+        // a listener never breaks the clock
+      }
+    }
+  }
+
   /// The phone knows the server's clock: an offset was learned (in this run,
   /// or kept from a recent one) and the wall clock has not moved since.
   bool get synced {
@@ -131,11 +151,18 @@ class ServerClock {
       final real = _elapsed() - _anchorElapsed;
       if ((wall - real).abs() > maxDrift) {
         _synced = false; // until the next answer of the server
+        _changed();
         return false;
       }
     }
     return true;
   }
+
+  /// The kept offset was read (or there is no store) and the phone still
+  /// does not know the server's clock: never learned, too old, or dropped
+  /// because the wall clock moved. Anything due by the server's time (names,
+  /// G.6) must then be done at once, on the safe side.
+  bool get untrusted => _restored.isCompleted && !synced;
 
   Duration get offset => _offset;
 
@@ -161,7 +188,10 @@ class ServerClock {
     } catch (_) {
       // nothing kept, or unreadable: the phone judges with a margin
     } finally {
-      if (!_restored.isCompleted) _restored.complete();
+      if (!_restored.isCompleted) {
+        _restored.complete();
+        _changed();
+      }
     }
   }
 
@@ -174,10 +204,15 @@ class ServerClock {
 
   /// [serverTime] came with an answer the phone received at [receivedAt].
   void observe(DateTime serverTime, {required DateTime receivedAt}) {
+    final was = _synced;
+    final before = _offset;
     _offset = serverTime.difference(receivedAt);
     _synced = true;
     _observed = true;
     _anchor();
+    if (!was || (before - _offset).abs() >= const Duration(seconds: 1)) {
+      _changed();
+    }
     final st = store;
     if (st == null) return;
     final last = _saved;

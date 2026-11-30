@@ -778,4 +778,87 @@ class AppLocalizationsCs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get reasonNotRecorded =>
+      'Telefon nemohl vstup zaznamenat. Naskenujte znovu nebo ověřte na jiném telefonu.';
+
+  @override
+  String get offlineOffBackup =>
+      'Offline režim je vypnutý: telefon nedokázal vyřadit uložená skenování ze záloh. Skenovat lze jen s připojením.';
+
+  @override
+  String get notAcceptedShow => 'Zobrazit';
+
+  @override
+  String get notAcceptedTitle => 'Nepřijatá skenování';
+
+  @override
+  String get notAcceptedIntro =>
+      'Server tato skenování nepřijal. Zůstanou v telefonu, dokud je nesmažete. Dokud tu jsou, telefon zůstává připojen k této organizaci.';
+
+  @override
+  String get notAcceptedEmpty => 'Žádná skenování.';
+
+  @override
+  String notAcceptedPhone(String verdict) {
+    return 'Telefon: $verdict';
+  }
+
+  @override
+  String notAcceptedServer(String reason) {
+    return 'Server: $reason';
+  }
+
+  @override
+  String get phoneVerdictAdmitted => 'vpustil';
+
+  @override
+  String get phoneVerdictRefused => 'odmítl';
+
+  @override
+  String get phoneVerdictNeedsDecision => 'není v seznamu';
+
+  @override
+  String get phoneVerdictOther => 'jiné';
+
+  @override
+  String get notAcceptedDelete => 'Smazat tato skenování';
+
+  @override
+  String notAcceptedDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Smazat $count skenování? Nebudou odeslána na server a nelze je obnovit.',
+      many:
+          'Smazat $count skenování? Nebudou odeslána na server a nelze je obnovit.',
+      few:
+          'Smazat $count skenování? Nebudou odeslána na server a nelze je obnovit.',
+      one:
+          'Smazat $count skenování? Nebude odesláno na server a nelze ho obnovit.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get notAcceptedDeleteYes => 'Smazat';
+
+  @override
+  String unpairNotAcceptedBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Server nepřijal $count skenování. Odpojením se smažou. Přesto odpojit?',
+      many:
+          'Server nepřijal $count skenování. Odpojením se smažou. Přesto odpojit?',
+      few:
+          'Server nepřijal $count skenování. Odpojením se smažou. Přesto odpojit?',
+      one:
+          'Server nepřijal $count skenování. Odpojením se smaže. Přesto odpojit?',
+    );
+    return '$_temp0';
+  }
 }

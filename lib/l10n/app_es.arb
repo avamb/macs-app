@@ -250,5 +250,21 @@
   "setAsideNotice": "{count, plural, one{No se pudo abrir 1 archivo de escaneos guardados. Sus escaneos no se subieron.} other{No se pudieron abrir {count} archivos de escaneos guardados. Sus escaneos no se subieron.}}",
   "syncNoticeUndoRefused": "El servidor no aceptó deshacer la entrada de {ticket}: la entrada sigue marcada.",
   "resultTimeSuspect": "Reloj sin verificar: la hora de entrada puede ser inexacta.",
-  "orderNotEntered": "{count, plural, one{Falta por entrar {count} entrada más del pedido} other{Faltan por entrar {count} entradas más del pedido}}"
+  "orderNotEntered": "{count, plural, one{Falta por entrar {count} entrada más del pedido} other{Faltan por entrar {count} entradas más del pedido}}",
+  "reasonNotRecorded": "Este teléfono no pudo registrar la entrada. Escanea de nuevo o compruébalo en otro teléfono.",
+  "offlineOffBackup": "El modo sin conexión está desactivado: este teléfono no pudo excluir los escaneos guardados de las copias de seguridad. Solo se puede escanear con conexión.",
+  "notAcceptedShow": "Ver",
+  "notAcceptedTitle": "Escaneos no aceptados",
+  "notAcceptedIntro": "El servidor no aceptó estos escaneos. Se quedan en este teléfono hasta que los borres. Mientras estén aquí, el teléfono sigue vinculado a esta organización.",
+  "notAcceptedEmpty": "No hay escaneos.",
+  "notAcceptedPhone": "Teléfono: {verdict}",
+  "notAcceptedServer": "Servidor: {reason}",
+  "phoneVerdictAdmitted": "dejó pasar",
+  "phoneVerdictRefused": "rechazó",
+  "phoneVerdictNeedsDecision": "no está en la lista",
+  "phoneVerdictOther": "otro",
+  "notAcceptedDelete": "Borrar estos escaneos",
+  "notAcceptedDeleteBody": "{count, plural, one{¿Borrar 1 escaneo? No se envía al servidor y no se puede recuperar.} other{¿Borrar {count} escaneos? No se envían al servidor y no se pueden recuperar.}}",
+  "notAcceptedDeleteYes": "Borrar",
+  "unpairNotAcceptedBody": "{count, plural, one{El servidor no aceptó 1 escaneo. Al desvincular se borra. ¿Desvincular de todos modos?} other{El servidor no aceptó {count} escaneos. Al desvincular se borran. ¿Desvincular de todos modos?}}"
 }

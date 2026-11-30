@@ -780,4 +780,87 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get reasonNotRecorded =>
+      'Телефон не смог записать вход. Отсканируйте ещё раз или проверьте на другом телефоне.';
+
+  @override
+  String get offlineOffBackup =>
+      'Офлайн-режим выключен: телефон не смог исключить сохранённые сканы из резервных копий. Сканирование работает только при связи.';
+
+  @override
+  String get notAcceptedShow => 'Показать';
+
+  @override
+  String get notAcceptedTitle => 'Сканы, не принятые сервером';
+
+  @override
+  String get notAcceptedIntro =>
+      'Сервер не принял эти сканы. Они хранятся на телефоне, пока вы их не удалите. Пока они здесь, телефон остаётся привязан к этой организации.';
+
+  @override
+  String get notAcceptedEmpty => 'Сканов нет.';
+
+  @override
+  String notAcceptedPhone(String verdict) {
+    return 'Телефон: $verdict';
+  }
+
+  @override
+  String notAcceptedServer(String reason) {
+    return 'Сервер: $reason';
+  }
+
+  @override
+  String get phoneVerdictAdmitted => 'впустил';
+
+  @override
+  String get phoneVerdictRefused => 'отказал';
+
+  @override
+  String get phoneVerdictNeedsDecision => 'нет в списке';
+
+  @override
+  String get phoneVerdictOther => 'другое';
+
+  @override
+  String get notAcceptedDelete => 'Удалить эти сканы';
+
+  @override
+  String notAcceptedDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Удалить $count скана? Они не будут отправлены на сервер, восстановить их нельзя.',
+      many:
+          'Удалить $count сканов? Они не будут отправлены на сервер, восстановить их нельзя.',
+      few:
+          'Удалить $count скана? Они не будут отправлены на сервер, восстановить их нельзя.',
+      one:
+          'Удалить $count скан? Он не будет отправлен на сервер, восстановить его нельзя.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get notAcceptedDeleteYes => 'Удалить';
+
+  @override
+  String unpairNotAcceptedBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Сервер не принял $count скана. При отвязке они будут удалены. Всё равно отвязать?',
+      many:
+          'Сервер не принял $count сканов. При отвязке они будут удалены. Всё равно отвязать?',
+      few:
+          'Сервер не принял $count скана. При отвязке они будут удалены. Всё равно отвязать?',
+      one:
+          'Сервер не принял $count скан. При отвязке он будет удалён. Всё равно отвязать?',
+    );
+    return '$_temp0';
+  }
 }

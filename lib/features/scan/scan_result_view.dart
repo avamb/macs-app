@@ -90,6 +90,7 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.undoNotYours => Icons.person_off,
         RefusalReason.nothingToUndo => Icons.remove_circle_outline,
         RefusalReason.overrideNotAllowed => Icons.lock_outline,
+        RefusalReason.notRecorded => Icons.sd_card_alert,
         RefusalReason.other => Icons.report_gmailerrorred,
       };
 
@@ -114,6 +115,7 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.undoNotYours => l.undoNotYours,
         RefusalReason.nothingToUndo => l.undoNothing,
         RefusalReason.overrideNotAllowed => l.overrideNotAllowed,
+        RefusalReason.notRecorded => l.reasonNotRecorded,
         RefusalReason.other => l.reasonOther,
       };
 

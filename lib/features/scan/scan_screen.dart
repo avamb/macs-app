@@ -16,6 +16,7 @@ import '../../scanner/scan_logic.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
 import 'demo_panel.dart';
+import 'not_accepted_screen.dart';
 import 'scan_result_view.dart';
 import 'scan_services.dart';
 
@@ -487,6 +488,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     ref.invalidate(scanStatusProvider(widget.sessionId));
   }
 
+  /// The scans the server did not accept; the counts are read again after.
+  Future<void> _showNotAccepted() async {
+    await context.push(notAcceptedRoute);
+    if (!mounted) return;
+    ref.invalidate(scanStatusProvider(widget.sessionId));
+  }
+
   Future<void> _toggleTorch() async {
     try {
       await _engine.toggleTorch();
@@ -622,7 +630,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                 if (status != null)
                   Material(
                     color: surface,
-                    child: _StatusBar(status: status, onSync: _syncNow),
+                    child: _StatusBar(
+                        status: status,
+                        onSync: _syncNow,
+                        onShowNotAccepted: _showNotAccepted),
                   ),
                 if (_notice != null)
                   Material(
@@ -764,6 +775,10 @@ class _PassClosedView extends StatelessWidget {
             const SizedBox(height: 12),
             Text(l.passClosedBody,
                 textAlign: TextAlign.center, style: text.titleMedium),
+            // Scans the server did not accept keep the pass's connection
+            // until the person has seen and deleted them.
+            const SizedBox(height: 16),
+            const NotAcceptedLink(),
           ],
         ),
       ),
@@ -1079,9 +1094,13 @@ class _ModeSheet extends StatelessWidget {
 }
 
 class _StatusBar extends StatelessWidget {
-  const _StatusBar({required this.status, required this.onSync});
+  const _StatusBar(
+      {required this.status,
+      required this.onSync,
+      required this.onShowNotAccepted});
   final ScanStatus status;
   final VoidCallback onSync;
+  final VoidCallback onShowNotAccepted;
 
   @override
   Widget build(BuildContext context) {
@@ -1200,9 +1219,41 @@ class _StatusBar extends StatelessWidget {
                           color: Tokens.onResultDark,
                           fontWeight: FontWeight.w700)),
                 ),
+                TextButton(
+                  key: const ValueKey('not-accepted-open'),
+                  style: TextButton.styleFrom(
+                      minimumSize: Tokens.minTouch,
+                      foregroundColor: Tokens.onResultDark),
+                  onPressed: onShowNotAccepted,
+                  child: Text(l.notAcceptedShow),
+                ),
               ],
             ),
           ),
+          ),
+        if (status.offlineOff)
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: Container(
+              key: const ValueKey('offline-off'),
+              color: Tokens.resultYellow,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              margin: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.cloud_off, color: Tokens.onResultDark),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(l.offlineOffBackup,
+                        style: text.titleMedium?.copyWith(
+                            color: Tokens.onResultDark,
+                            fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
           ),
       ],
     );

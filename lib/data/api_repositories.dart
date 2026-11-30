@@ -522,7 +522,8 @@ class _CountersAt {
 /// [decisionTimeout] (or at all) is decided by the phone from its copy of the
 /// session and queued with the same `scan_id`; without one, such a scan is
 /// reported as "not confirmed" and the person scans again.
-class ApiScanRepository implements ScanRepository, ScanNoticeSource {
+class ApiScanRepository
+    implements ScanRepository, ScanNoticeSource, NotAcceptedSource {
   ApiScanRepository(
     this._client, {
     ServerClock? clock,
@@ -711,12 +712,14 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
     required Future<void> Function(String org, Map<String, dynamic> record)
         offline,
   }) async {
+    // Offline mode off (iOS: no backup exclusion): only the server decides.
+    final offlineOn = await _offline?.usable ?? false;
     final org = _client.state.selected;
     final gen = _gen;
     final p = _pendingFor(key, fields);
     final sent = _send(key, p, org);
     final eng = _offline;
-    if (eng == null || org == null) return sent;
+    if (eng == null || org == null || !offlineOn) return sent;
     try {
       return await sent.timeout(decisionTimeout);
     } on TimeoutException {
@@ -1004,7 +1007,9 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
     var notAccepted = 0;
     var setAside = 0;
     var syncing = false;
+    var offlineOff = false;
     if (e != null && org != null) {
+      offlineOff = !await e.usable;
       unsynced = await e.unsynced(org);
       notAccepted = await e.notAccepted(org);
       setAside = await e.setAsideQueues(org);
@@ -1023,7 +1028,24 @@ class ApiScanRepository implements ScanRepository, ScanNoticeSource {
       offlineSince: _online ? null : _offlineSince,
       notAccepted: notAccepted,
       setAside: setAside,
+      offlineOff: offlineOff,
     );
+  }
+
+  @override
+  Future<List<NotAcceptedScan>> notAcceptedScans() async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (org == null || e == null) return const [];
+    return e.notAcceptedList(org);
+  }
+
+  @override
+  Future<void> clearNotAccepted({required bool passClosed}) async {
+    final org = _client.state.selected;
+    final e = _offline;
+    if (org == null || e == null) return;
+    await e.clearNotAccepted(org, closePass: passClosed);
   }
 
   /// Uploads the queue now, then asks for the changes of every open session.

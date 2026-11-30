@@ -9,6 +9,7 @@ import 'features/common/organization_switcher.dart';
 import 'features/controllers/controllers_screen.dart';
 import 'features/guests/guests_screen.dart';
 import 'features/pairing/pairing_screen.dart';
+import 'features/scan/not_accepted_screen.dart';
 import 'features/scan/scan_screen.dart';
 import 'features/scantest/scan_test_screen.dart';
 import 'features/sessions/sessions_screen.dart';
@@ -76,6 +77,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => ScanScreen(sessionId: s.pathParameters['id']!),
       ),
       GoRoute(path: '/scan-test', builder: (_, __) => const ScanTestScreen()),
+      GoRoute(
+          path: notAcceptedRoute,
+          builder: (_, __) => const NotAcceptedScreen()),
       GoRoute(
         path: '/session/:id/guests',
         builder: (_, s) => GuestsScreen(sessionId: s.pathParameters['id']!),

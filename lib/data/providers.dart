@@ -104,13 +104,14 @@ final sessionsRepositoryProvider = Provider<SessionsRepository>((ref) {
 final Provider<OfflineEngine?> offlineEngineProvider =
     Provider<OfflineEngine?>((ref) {
   if (_demo(ref) || kIsWeb) return null;
+  final files = DirOfflineFiles.inSupportDirectory();
   final engine = OfflineEngine(
     client: ref.watch(apiClientProvider),
-    store: OfflineStore(
-        files: DirOfflineFiles.inSupportDirectory(),
-        keys: SecureOfflineKeyStore()),
+    store: OfflineStore(files: files, keys: SecureOfflineKeyStore()),
     clock: ref.watch(serverClockProvider),
     onPassClosed: (org) => _passClosed(ref, org),
+    // iOS: no offline copy unless its directory is out of every backup
+    storageCheck: files.prepare,
   );
   engine.onWiped = (org) {
     final d = ref.read(deviceRepositoryProvider);
@@ -301,6 +302,18 @@ class DeviceController extends Notifier<DeviceInfo?> {
   Future<int> uploadBeforeUnpair() =>
       ref.read(deviceRepositoryProvider).uploadBeforeUnpair();
 
+  /// Before "Disconnect": how many scans the server did not accept are kept
+  /// on this phone (disconnecting deletes them, so the person is warned).
+  Future<int> notAcceptedBeforeUnpair() async {
+    try {
+      final scan = ref.read(scanRepositoryProvider);
+      if (scan is! NotAcceptedSource) return 0;
+      return (await (scan as NotAcceptedSource).notAcceptedScans()).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// The person disconnects the phone: no "revoked" sentence afterwards.
   Future<void> unpair() async {
     final repo = ref.read(deviceRepositoryProvider);
@@ -359,6 +372,15 @@ final summaryProvider = FutureProvider.autoDispose
 final scanStatusProvider = FutureProvider.autoDispose
     .family<ScanStatus, String>(
         (ref, id) => ref.watch(scanRepositoryProvider).status(id));
+
+/// The scans of the organization in use the server did not accept.
+final notAcceptedProvider =
+    FutureProvider.autoDispose<List<NotAcceptedScan>>((ref) async {
+  ref.watch(deviceProvider);
+  final scan = ref.watch(scanRepositoryProvider);
+  if (scan is! NotAcceptedSource) return const [];
+  return (scan as NotAcceptedSource).notAcceptedScans();
+});
 
 final guestsProvider = FutureProvider.autoDispose.family<List<Guest>, String>(
     (ref, id) => ref.watch(guestsRepositoryProvider).list(id));

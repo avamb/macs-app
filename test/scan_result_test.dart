@@ -149,6 +149,13 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
     'This device may not decide on this ticket.',
     Icons.lock_outline,
   ),
+  RefusalReason.notRecorded: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.notRecorded),
+    'This phone could not record the entry. Scan again or check on another '
+        'phone.',
+    Icons.sd_card_alert,
+  ),
   RefusalReason.other: (
     const ScanResult(
         verdict: ScanVerdict.refused, reason: RefusalReason.other),

@@ -79,6 +79,30 @@ class SettingsScreen extends ConsumerWidget {
       );
       if (really != true) return;
     }
+    // Scans the server did not accept are kept until the person deletes
+    // them; disconnecting deletes them too, so it is said with their count.
+    final refused = await notifier.notAcceptedBeforeUnpair();
+    if (refused > 0) {
+      if (!context.mounted) return;
+      final really = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const ValueKey('unpair-not-accepted'),
+          title: Text(l.notAcceptedTitle),
+          content: Text(l.unpairNotAcceptedBody(refused)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l.cancel)),
+            TextButton(
+                key: const ValueKey('unpair-not-accepted-anyway'),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(l.confirm)),
+          ],
+        ),
+      );
+      if (really != true) return;
+    }
     await notifier.unpair();
   }
 

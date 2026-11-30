@@ -1107,15 +1107,17 @@ void main() {
       await r.close();
     });
 
-    test('a queue write that fails still shows the result, with a notice',
-        () async {
+    // An ADMITTING scan is never green without the disk (offline_review3,
+    // P1-1); a yellow or red one keeps this behaviour.
+    test('a queue write that fails still shows a non-admitting result, with '
+        'a notice', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.offline = true;
       r.files.failQueueWrites = true;
       final notices = <SyncNotice>[];
       final sub = r.engine.notices.listen(notices.add);
-      final res = await r.repo.submit('s1', 'CODE-t1');
-      expect(res.verdict, ScanVerdict.admitted);
+      final res = await r.repo.submit('s1', 'NOPE');
+      expect(res.verdict, ScanVerdict.needsDecision);
       await Future<void>.delayed(Duration.zero);
       expect(notices.single.saveFailed, isTrue);
       expect(r.engine.findQueued('o1', res.scanId!), isNotNull,

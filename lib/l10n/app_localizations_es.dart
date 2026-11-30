@@ -763,4 +763,79 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get reasonNotRecorded =>
+      'Este teléfono no pudo registrar la entrada. Escanea de nuevo o compruébalo en otro teléfono.';
+
+  @override
+  String get offlineOffBackup =>
+      'El modo sin conexión está desactivado: este teléfono no pudo excluir los escaneos guardados de las copias de seguridad. Solo se puede escanear con conexión.';
+
+  @override
+  String get notAcceptedShow => 'Ver';
+
+  @override
+  String get notAcceptedTitle => 'Escaneos no aceptados';
+
+  @override
+  String get notAcceptedIntro =>
+      'El servidor no aceptó estos escaneos. Se quedan en este teléfono hasta que los borres. Mientras estén aquí, el teléfono sigue vinculado a esta organización.';
+
+  @override
+  String get notAcceptedEmpty => 'No hay escaneos.';
+
+  @override
+  String notAcceptedPhone(String verdict) {
+    return 'Teléfono: $verdict';
+  }
+
+  @override
+  String notAcceptedServer(String reason) {
+    return 'Servidor: $reason';
+  }
+
+  @override
+  String get phoneVerdictAdmitted => 'dejó pasar';
+
+  @override
+  String get phoneVerdictRefused => 'rechazó';
+
+  @override
+  String get phoneVerdictNeedsDecision => 'no está en la lista';
+
+  @override
+  String get phoneVerdictOther => 'otro';
+
+  @override
+  String get notAcceptedDelete => 'Borrar estos escaneos';
+
+  @override
+  String notAcceptedDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '¿Borrar $count escaneos? No se envían al servidor y no se pueden recuperar.',
+      one:
+          '¿Borrar 1 escaneo? No se envía al servidor y no se puede recuperar.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get notAcceptedDeleteYes => 'Borrar';
+
+  @override
+  String unpairNotAcceptedBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'El servidor no aceptó $count escaneos. Al desvincular se borran. ¿Desvincular de todos modos?',
+      one:
+          'El servidor no aceptó 1 escaneo. Al desvincular se borra. ¿Desvincular de todos modos?',
+    );
+    return '$_temp0';
+  }
 }

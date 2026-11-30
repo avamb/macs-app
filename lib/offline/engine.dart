@@ -21,6 +21,7 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../api/scanner_models.dart';
 import '../api/server_clock.dart';
+import '../data/repositories.dart' show ScanNotConfirmedException;
 import '../domain/models.dart';
 import 'copy.dart';
 import 'decider.dart';
@@ -49,10 +50,13 @@ class OfflineEngine {
     this.batchSize = 100,
     this.attachSyncGap = const Duration(seconds: 10),
     this.defaultRetry = const Duration(seconds: 60),
+    Future<bool> Function()? storageCheck,
   })  : clock = clock ?? ServerClock(),
         _now = now ?? DateTime.now,
-        _down = downloader ?? CopyDownloader(client) {
+        _down = downloader ?? CopyDownloader(client),
+        _storageCheck = storageCheck {
     _removeListener = client.addErasedListener(_onErased);
+    _removeClockListener = this.clock.addListener(_onClockChanged);
     store.onDropped = (s) {
       s.namesTimer?.cancel();
       s.namesTimer = null;
@@ -61,6 +65,24 @@ class OfflineEngine {
     // kept clock offset was read.
     store.onLoaded = (s) => unawaited(_afterClock(() => _housekeep(s)));
   }
+
+  /// Whether the phone may keep offline data at all (iOS: its directory is
+  /// out of every backup). Null: always.
+  final Future<bool> Function()? _storageCheck;
+  Future<bool>? _usable;
+
+  /// Whether offline mode is on: the storage check passed. While it is off
+  /// nothing is downloaded, kept, queued or decided by the phone; scanning
+  /// goes to the server only.
+  Future<bool> get usable => _usable ??= () async {
+        final check = _storageCheck;
+        if (check == null) return true;
+        try {
+          return await check();
+        } catch (_) {
+          return false;
+        }
+      }();
 
   Future<void> _afterClock(void Function() f) async {
     try {
@@ -99,6 +121,11 @@ class OfflineEngine {
   void Function(ScanCounters counters)? onCounters;
 
   late final void Function() _removeListener;
+  late final void Function() _removeClockListener;
+
+  /// Closed passes that keep their tokens only for records the server did
+  /// not accept: deleting those finishes the close.
+  final Set<String> _closeWaiting = {};
   final _notices = StreamController<SyncNotice>.broadcast();
   final Map<String, Future<void>> _flights = {};
   final Map<String, DateTime> _holdUntil = {};
@@ -122,6 +149,7 @@ class OfflineEngine {
   void dispose() {
     _closed = true;
     _removeListener();
+    _removeClockListener();
     for (final s in store.loadedAll()) {
       s.namesTimer?.cancel();
     }
@@ -148,6 +176,7 @@ class OfflineEngine {
   /// file), the names timers are set, and copies whose term passed long ago
   /// are deleted.
   Future<void> start() async {
+    if (!await usable) return;
     // The cleanup reads the server's time: the kept offset comes first.
     try {
       await clock.restored;
@@ -189,6 +218,7 @@ class OfflineEngine {
         (k, _) => k.startsWith('$org|') || k == org || k == 'up|$org');
     _lastSync.removeWhere((k, _) => k.startsWith('$org|'));
     _attached.remove(org);
+    _closeWaiting.remove(org);
     final f = store.eraseOrg(org);
     _erasing[org] = f;
     unawaited(f.whenComplete(() {
@@ -211,7 +241,7 @@ class OfflineEngine {
   /// The scan screen of [sessionId] is open: load its copy and, unless that
   /// was done a moment ago, bring it up to date in the background.
   Future<void> attach(String org, String sessionId) async {
-    if (_closed) return;
+    if (_closed || !await usable) return;
     try {
       await open(org, sessionId);
     } catch (_) {
@@ -263,7 +293,7 @@ class OfflineEngine {
       clock.observe(serverTime, receivedAt: _now());
 
   Future<void> _syncSession(String org, String sid) async {
-    if (_closed || _held('$org|$sid')) return;
+    if (_closed || _held('$org|$sid') || !await usable) return;
     final s = await open(org, sid);
     if (s.unreadable) return; // nothing could be kept from it anyway
     final gen = store.generation(org);
@@ -377,8 +407,21 @@ class OfflineEngine {
   }
 
   /// The pass of [org] is closed: the queue goes up first, and only a queue
-  /// that is empty afterwards lets the copies go.
+  /// that is empty afterwards lets the copies go. The tokens (and with them
+  /// every file of the organization) go only when nothing is left that the
+  /// server has not taken: no queue, no unreadable file and no record the
+  /// server refused — those wait until the person has seen and deleted them
+  /// ([clearNotAccepted]).
   Future<void> closeOrg(String org) => _single('close|$org', () async {
+        if (!await usable) {
+          // nothing is kept on this phone: the tokens go at once (V.1)
+          if (!client.state.orgs.containsKey(org)) return;
+          await client.forget(org);
+          try {
+            onWiped?.call(org);
+          } catch (_) {}
+          return;
+        }
         await uploadOrg(org);
         final gen = store.generation(org);
         for (final s in await store.allOf(org)) {
@@ -397,14 +440,21 @@ class OfflineEngine {
           }
         }
         // V.1: the tokens go once the queue is empty. With them goes
-        // everything kept for the organization (copies, notices, the
-        // not-accepted list): the erase listener deletes the files and key.
+        // everything kept for the organization (copies, notices): the erase
+        // listener deletes the files and key. Records the server did not
+        // accept are never erased this way: they keep the tokens until the
+        // person deleted them.
         if (store.generation(org) != gen || !client.state.orgs.containsKey(org)) {
           return;
         }
         final all = await store.allOf(org);
         if (all.any((s) => s.queue.isNotEmpty || s.unreadable)) return;
+        if (all.any((s) => s.rejected.isNotEmpty)) {
+          _closeWaiting.add(org);
+          return;
+        }
         if (store.generation(org) != gen) return;
+        _closeWaiting.remove(org);
         await client.forget(org);
         try {
           onWiped?.call(org);
@@ -413,12 +463,28 @@ class OfflineEngine {
 
   // ---- names --------------------------------------------------------------
 
+  /// The clock state changed (offset learned or moved, kept one read, wall
+  /// clock moved): every names timer is planned again from the new state,
+  /// and a clock no longer trusted erases the names at once.
+  void _onClockChanged() {
+    if (_closed) return;
+    for (final s in store.loadedAll().toList()) {
+      s.namesTimer?.cancel();
+      s.namesTimer = null;
+      _checkNames(s);
+    }
+  }
+
+  /// Names go at `names_erase_at` by the server's time (G.6). When the phone
+  /// does not know the server's time (never learned, too old, or the wall
+  /// clock moved), they go at once: the safe side.
   void _checkNames(SessionState s) {
     final c = s.copy;
     if (c == null || s.dropped) return;
     final at = c.namesEraseAt;
     if (at == null) return;
-    final left = at.difference(serverNow());
+    final left =
+        clock.untrusted ? Duration.zero : at.difference(serverNow());
     if (left <= Duration.zero) {
       s.namesTimer?.cancel();
       s.namesTimer = null;
@@ -442,6 +508,7 @@ class OfflineEngine {
 
   /// Whether the phone could decide by its copy right now.
   Future<bool> hasUsableCopy(String org, String sessionId) async {
+    if (!await usable) return false;
     await _clockReady();
     final s = await open(org, sessionId);
     final c = s.copy;
@@ -454,6 +521,7 @@ class OfflineEngine {
   /// not received yet: asking the server about it could let it in twice.
   Future<bool> hasUnsentOwnEntry(
       String org, String sessionId, String code) async {
+    if (!await usable) return false;
     final s = await open(org, sessionId);
     // by its ticket in the copy, or by the read code itself (a yellow code
     // the controller let in has no ticket here)
@@ -494,6 +562,8 @@ class OfflineEngine {
     String code, {
     required bool checkOnly,
   }) async {
+    // Offline mode off: the phone decides nothing (the scan screen says so).
+    if (!await usable) throw const ScanNotConfirmedException();
     await _clockReady();
     final scanId = '${record['scan_id']}';
     var s = await open(org, sessionId);
@@ -507,6 +577,11 @@ class OfflineEngine {
     var result = resultOf(d, s.copy, code: code, scanId: scanId);
     if (checkOnly) return result;
     QueuedScan? q;
+    void takeOut(SessionState st) {
+      st.queue.remove(q);
+      st.overlay.removeWhere((o) => o.scanId == scanId);
+    }
+
     final saved = await _addDurably(org, sessionId, (st) {
       if (!identical(st, s)) {
         s = st;
@@ -542,13 +617,28 @@ class OfflineEngine {
             at: serverNow(),
             code: code));
       }
-    }, (st) {
-      st.queue.remove(q);
-      st.overlay.removeWhere((o) => o.scanId == scanId);
-    });
+    }, takeOut);
     // The queue reaches the disk BEFORE the decision is shown: a scan that was
     // let in must never be lost with the app.
-    if (!saved && q != null) _saveFailed(q!);
+    if (!saved && q != null) {
+      if (d.admitted) {
+        // Not on disk: a green now would be an entry the next start does not
+        // know. It is taken back out (memory, and so the next write) and the
+        // person is not let in on this phone.
+        takeOut(s);
+        store.save(s);
+        return ScanResult(
+          verdict: ScanVerdict.refused,
+          reason: RefusalReason.notRecorded,
+          guest: result.guest,
+          code: code,
+          scanId: scanId,
+          ticketNumber: result.ticketNumber,
+          decidedByPhone: true,
+        );
+      }
+      _saveFailed(q!);
+    }
     return result;
   }
 
@@ -582,6 +672,7 @@ class OfflineEngine {
     String? admitsCode,
     String? undoes,
   }) async {
+    if (!await usable) return;
     QueuedScan? q;
     final scanId = '${record['scan_id']}';
     final saved = await _addDurably(org, sessionId, (s) {
@@ -646,6 +737,7 @@ class OfflineEngine {
       String org, String sessionId, String ticketId, bool entered,
       {String? scanId, String? code}) async {
     try {
+      if (!await usable) return;
       if (entered) {
         await _addDurably(org, sessionId, (s) {
           s.addOwn(OwnEntry(
@@ -669,6 +761,7 @@ class OfflineEngine {
   /// that of the entry) — never another device's.
   Future<void> undoAccepted(String org, String sessionId,
       {String? targetScanId, String? ticketId}) async {
+    if (!await usable) return;
     final s = await open(org, sessionId);
     _takeBack(s, targetScanId: targetScanId, ticketId: ticketId);
     store.save(s);
@@ -698,6 +791,7 @@ class OfflineEngine {
 
   /// Scans not uploaded yet, over all sessions of [org].
   Future<int> unsynced(String org) async {
+    if (!await usable) return 0;
     final erasing = _erasing[org];
     if (erasing != null) await erasing;
     var n = 0;
@@ -709,6 +803,7 @@ class OfflineEngine {
 
   /// Saved queue files of [org] that could not be opened and were put aside.
   Future<int> setAsideQueues(String org) async {
+    if (!await usable) return 0;
     final erasing = _erasing[org];
     if (erasing != null) await erasing;
     return store.setAsideQueues(org);
@@ -726,6 +821,7 @@ class OfflineEngine {
 
   /// Records the server did not accept, over all sessions of [org].
   Future<int> notAccepted(String org) async {
+    if (!await usable) return 0;
     final erasing = _erasing[org];
     if (erasing != null) await erasing;
     var n = 0;
@@ -735,9 +831,62 @@ class OfflineEngine {
     return n;
   }
 
+  /// The records the server did not accept, over all sessions of [org],
+  /// oldest scan first: for the person to see before anything is deleted.
+  Future<List<NotAcceptedScan>> notAcceptedList(String org) async {
+    if (!await usable) return const [];
+    final erasing = _erasing[org];
+    if (erasing != null) await erasing;
+    final out = <NotAcceptedScan>[];
+    for (final s in await store.allOf(org)) {
+      for (final r in s.rejected) {
+        final o = r.record['offline'];
+        final verdict = o is Map ? o['verdict'] : null;
+        final number = r.ticketNumber;
+        out.add(NotAcceptedScan(
+          scanId: r.scanId,
+          at: DateTime.tryParse('${r.record['scanned_at']}') ?? r.at,
+          phoneVerdict: switch (verdict) {
+            'admitted' => PhoneVerdict.admitted,
+            'refused' => PhoneVerdict.refused,
+            'needs_decision' => PhoneVerdict.needsDecision,
+            _ => PhoneVerdict.other,
+          },
+          reason: r.reason,
+          ticketNumber: number == null || number.isEmpty ? null : number,
+          code: r.code.isNotEmpty ? r.code : '${r.record['code'] ?? ''}',
+        ));
+      }
+    }
+    out.sort((a, b) => a.at.compareTo(b.at));
+    return out;
+  }
+
+  /// The person deleted the records the server did not accept (after seeing
+  /// them). With [closePass], or when a closed pass waited only for them,
+  /// the close is finished: the tokens and files of [org] go (V.1).
+  Future<void> clearNotAccepted(String org, {bool closePass = false}) async {
+    if (!await usable) return;
+    final erasing = _erasing[org];
+    if (erasing != null) await erasing;
+    for (final s in await store.allOf(org)) {
+      if (s.rejected.isEmpty) continue;
+      s.rejected.clear();
+      if (s.isEmpty && !s.unreadable) {
+        await store.dropSession(s);
+      } else {
+        await store.persistQueue(s);
+        store.save(s);
+      }
+    }
+    final waiting = _closeWaiting.remove(org);
+    if (closePass || waiting) await closeOrg(org);
+  }
+
   /// Counts from the copy itself (with this phone's own entries), for a
   /// screen that has no number from the server.
   Future<ScanCounters?> copyCounters(String org, String sessionId) async {
+    if (!await usable) return null;
     final s = await open(org, sessionId);
     final c = s.copy;
     if (c == null) return null;
@@ -859,7 +1008,7 @@ class OfflineEngine {
   }
 
   Future<void> _upload(String org) async {
-    if (_closed || _held('up|$org')) return;
+    if (_closed || _held('up|$org') || !await usable) return;
     final gen = store.generation(org);
     _uploading.add(org);
     try {
@@ -983,7 +1132,10 @@ class OfflineEngine {
   }
 
   /// The local log of disagreements for [org] (newest last).
-  Future<List<SyncNotice>> log(String org) async => [
-        for (final s in await store.allOf(org)) ...s.log,
-      ]..sort((a, b) => a.at.compareTo(b.at));
+  Future<List<SyncNotice>> log(String org) async {
+    if (!await usable) return const [];
+    return [
+      for (final s in await store.allOf(org)) ...s.log,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+  }
 }

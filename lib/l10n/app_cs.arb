@@ -250,5 +250,21 @@
   "setAsideNotice": "{count, plural, one{{count} soubor uložených skenování nešel otevřít. Jeho skenování nebyla nahrána.} few{{count} soubory uložených skenování nešly otevřít. Jejich skenování nebyla nahrána.} many{{count} souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.} other{{count} souborů uložených skenování nešlo otevřít. Jejich skenování nebyla nahrána.}}",
   "syncNoticeUndoRefused": "Server nepřijal zrušení vstupu {ticket}: vstupenka zůstává označená.",
   "resultTimeSuspect": "Hodiny nejsou ověřeny: čas vstupu může být nepřesný.",
-  "orderNotEntered": "{count, plural, one{Další {count} vstupenka z objednávky ještě nevstoupila} few{Další {count} vstupenky z objednávky ještě nevstoupily} many{Další {count} vstupenky z objednávky ještě nevstoupily} other{Další {count} vstupenek z objednávky ještě nevstoupilo}}"
+  "orderNotEntered": "{count, plural, one{Další {count} vstupenka z objednávky ještě nevstoupila} few{Další {count} vstupenky z objednávky ještě nevstoupily} many{Další {count} vstupenky z objednávky ještě nevstoupily} other{Další {count} vstupenek z objednávky ještě nevstoupilo}}",
+  "reasonNotRecorded": "Telefon nemohl vstup zaznamenat. Naskenujte znovu nebo ověřte na jiném telefonu.",
+  "offlineOffBackup": "Offline režim je vypnutý: telefon nedokázal vyřadit uložená skenování ze záloh. Skenovat lze jen s připojením.",
+  "notAcceptedShow": "Zobrazit",
+  "notAcceptedTitle": "Nepřijatá skenování",
+  "notAcceptedIntro": "Server tato skenování nepřijal. Zůstanou v telefonu, dokud je nesmažete. Dokud tu jsou, telefon zůstává připojen k této organizaci.",
+  "notAcceptedEmpty": "Žádná skenování.",
+  "notAcceptedPhone": "Telefon: {verdict}",
+  "notAcceptedServer": "Server: {reason}",
+  "phoneVerdictAdmitted": "vpustil",
+  "phoneVerdictRefused": "odmítl",
+  "phoneVerdictNeedsDecision": "není v seznamu",
+  "phoneVerdictOther": "jiné",
+  "notAcceptedDelete": "Smazat tato skenování",
+  "notAcceptedDeleteBody": "{count, plural, one{Smazat {count} skenování? Nebude odesláno na server a nelze ho obnovit.} few{Smazat {count} skenování? Nebudou odeslána na server a nelze je obnovit.} many{Smazat {count} skenování? Nebudou odeslána na server a nelze je obnovit.} other{Smazat {count} skenování? Nebudou odeslána na server a nelze je obnovit.}}",
+  "notAcceptedDeleteYes": "Smazat",
+  "unpairNotAcceptedBody": "{count, plural, one{Server nepřijal {count} skenování. Odpojením se smaže. Přesto odpojit?} few{Server nepřijal {count} skenování. Odpojením se smažou. Přesto odpojit?} many{Server nepřijal {count} skenování. Odpojením se smažou. Přesto odpojit?} other{Server nepřijal {count} skenování. Odpojením se smažou. Přesto odpojit?}}"
 }

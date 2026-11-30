@@ -65,17 +65,32 @@ class SecureOfflineKeyStore implements OfflineKeyStore {
 const _backupChannel = MethodChannel('arenasoldout/backup');
 
 /// iOS: marks [path] `isExcludedFromBackup` (the app's own channel in
-/// `AppDelegate.swift`). Elsewhere nothing to do: Android leaves the files
-/// out by its manifest rules.
-Future<void> excludeFromBackup(String path) async {
-  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+/// `AppDelegate.swift`, which answers true only once it read the mark back).
+/// Elsewhere nothing to do: Android leaves the files out by its manifest
+/// rules.
+///
+/// Returns whether the directory is known to stay out of every backup. On iOS
+/// a build without the channel, an error or any other answer than true is
+/// false: the offline copy is then neither kept nor used (spec 69, G.7).
+Future<bool> excludeFromBackup(String path) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return true;
   try {
-    await _backupChannel.invokeMethod<void>('exclude', {'path': path});
+    final ok =
+        await _backupChannel.invokeMethod<bool>('exclude', {'path': path});
+    return ok == true;
   } on MissingPluginException {
-    // an older build without the channel
+    return false; // an older build without the channel
   } on PlatformException {
-    // the mark could not be set; the key still never leaves the device
+    return false; // the mark could not be set
   }
+}
+
+/// The directory of the offline copy could not be kept out of backups: the
+/// phone keeps no offline data in it.
+class OfflineStorageRefused implements Exception {
+  const OfflineStorageRefused();
+  @override
+  String toString() => 'OfflineStorageRefused';
 }
 
 /// Named blobs. A write is atomic: either the whole new content is there or
@@ -113,16 +128,19 @@ class MemoryOfflineFiles implements OfflineFiles {
 class DirOfflineFiles implements OfflineFiles {
   DirOfflineFiles(this._dir, {this.onCreated});
 
-  /// Called once with the directory before it is first used.
-  final Future<void> Function(String path)? onCreated;
-  bool _prepared = false;
+  /// Called once with the directory before it is first used; answers whether
+  /// the directory stays out of backups. False (or an error) refuses every
+  /// later read, write and listing with [OfflineStorageRefused].
+  final Future<bool> Function(String path)? onCreated;
+  Future<bool>? _ready;
 
   /// Under `getApplicationSupportDirectory()`, which is private to the app
   /// and not part of the user's visible files. The directory never goes into
   /// a backup: on iOS it is marked `isExcludedFromBackup` (the app's own
-  /// channel), on Android the manifest turns backups off and the data
-  /// extraction rules leave it out of a device transfer. Its key never
-  /// leaves the device anyway (`..._this_device` keychain accessibility).
+  /// channel) and nothing is kept when that fails, on Android the manifest
+  /// turns backups off and the data extraction rules leave it out of a
+  /// device transfer. Its key never leaves the device anyway
+  /// (`..._this_device` keychain accessibility).
   factory DirOfflineFiles.inSupportDirectory() =>
       DirOfflineFiles(() async {
         final base = await getApplicationSupportDirectory();
@@ -132,17 +150,36 @@ class DirOfflineFiles implements OfflineFiles {
   final Future<Directory> Function() _dir;
   Directory? _resolved;
 
-  Future<Directory> _d() async {
+  /// Creates the directory and marks it out of backups (once). False when
+  /// the mark could not be confirmed: then nothing is kept in it.
+  Future<bool> prepare() {
+    final have = _ready;
+    if (have != null) return have;
+    final f = _prepare();
+    _ready = f;
+    // a directory that could not be created is tried again next time
+    unawaited(f.then<void>((_) {}, onError: (Object _) {
+      if (identical(_ready, f)) _ready = null;
+    }));
+    return f;
+  }
+
+  Future<bool> _prepare() async {
     final d = _resolved ??= await _dir();
     if (!await d.exists()) await d.create(recursive: true);
-    if (!_prepared) {
-      _prepared = true;
-      try {
-        await onCreated?.call(d.path);
-      } catch (_) {
-        // best effort: the key does not leave the device either way
-      }
+    final mark = onCreated;
+    if (mark == null) return true;
+    try {
+      return await mark(d.path);
+    } catch (_) {
+      return false;
     }
+  }
+
+  Future<Directory> _d() async {
+    if (!await prepare()) throw const OfflineStorageRefused();
+    final d = _resolved!;
+    if (!await d.exists()) await d.create(recursive: true);
     return d;
   }
 

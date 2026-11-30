@@ -11,6 +11,7 @@ import '../../util/format.dart';
 import '../../util/venue_time.dart';
 import '../common/error_view.dart';
 import '../common/organization_switcher.dart';
+import '../scan/not_accepted_screen.dart';
 
 /// How often the list is asked for again while the screen is in front.
 const kSessionsRefreshEvery = Duration(minutes: 1);
@@ -99,6 +100,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
         body: Column(
           children: [
             if (passClosed) const _PassClosedBanner(),
+            if (passClosed) const NotAcceptedLink(),
             Padding(
               padding: const EdgeInsets.all(12),
               child: TextField(

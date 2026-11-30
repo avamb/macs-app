@@ -738,4 +738,75 @@ class AppLocalizationsHe extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get reasonNotRecorded =>
+      'הטלפון לא הצליח לרשום את הכניסה. סרקו שוב או בדקו בטלפון אחר.';
+
+  @override
+  String get offlineOffBackup =>
+      'מצב לא מקוון כבוי: הטלפון לא הצליח להוציא את הסריקות השמורות מהגיבויים. אפשר לסרוק רק עם חיבור.';
+
+  @override
+  String get notAcceptedShow => 'הצג';
+
+  @override
+  String get notAcceptedTitle => 'סריקות שלא התקבלו';
+
+  @override
+  String get notAcceptedIntro =>
+      'השרת לא קיבל את הסריקות האלה. הן נשמרות בטלפון עד שתמחקו אותן. כל עוד הן כאן, הטלפון נשאר מחובר לארגון הזה.';
+
+  @override
+  String get notAcceptedEmpty => 'אין סריקות.';
+
+  @override
+  String notAcceptedPhone(String verdict) {
+    return 'טלפון: $verdict';
+  }
+
+  @override
+  String notAcceptedServer(String reason) {
+    return 'שרת: $reason';
+  }
+
+  @override
+  String get phoneVerdictAdmitted => 'הכניס';
+
+  @override
+  String get phoneVerdictRefused => 'דחה';
+
+  @override
+  String get phoneVerdictNeedsDecision => 'לא ברשימה';
+
+  @override
+  String get phoneVerdictOther => 'אחר';
+
+  @override
+  String get notAcceptedDelete => 'מחק את הסריקות האלה';
+
+  @override
+  String notAcceptedDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'למחוק $count סריקות? הן לא יישלחו לשרת ואי אפשר לשחזר אותן.',
+      one: 'למחוק סריקה אחת? היא לא תישלח לשרת ואי אפשר לשחזר אותה.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get notAcceptedDeleteYes => 'מחק';
+
+  @override
+  String unpairNotAcceptedBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'השרת לא קיבל $count סריקות. הניתוק ימחק אותן. לנתק בכל זאת?',
+      one: 'השרת לא קיבל סריקה אחת. הניתוק ימחק אותה. לנתק בכל זאת?',
+    );
+    return '$_temp0';
+  }
 }

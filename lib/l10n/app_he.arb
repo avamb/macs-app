@@ -250,5 +250,21 @@
   "setAsideNotice": "{count, plural, one{קובץ סריקות שמור אחד לא נפתח. הסריקות שבו לא הועלו.} other{{count} קובצי סריקות שמורים לא נפתחו. הסריקות שבהם לא הועלו.}}",
   "syncNoticeUndoRefused": "השרת לא קיבל את ביטול הכניסה של {ticket}: הכרטיס נשאר מסומן כנכנס.",
   "resultTimeSuspect": "השעון לא אומת: זמן הכניסה עשוי להיות לא מדויק.",
-  "orderNotEntered": "{count, plural, one{עוד כרטיס {count} מההזמנה לא נכנס} other{עוד {count} כרטיסים מההזמנה לא נכנסו}}"
+  "orderNotEntered": "{count, plural, one{עוד כרטיס {count} מההזמנה לא נכנס} other{עוד {count} כרטיסים מההזמנה לא נכנסו}}",
+  "reasonNotRecorded": "הטלפון לא הצליח לרשום את הכניסה. סרקו שוב או בדקו בטלפון אחר.",
+  "offlineOffBackup": "מצב לא מקוון כבוי: הטלפון לא הצליח להוציא את הסריקות השמורות מהגיבויים. אפשר לסרוק רק עם חיבור.",
+  "notAcceptedShow": "הצג",
+  "notAcceptedTitle": "סריקות שלא התקבלו",
+  "notAcceptedIntro": "השרת לא קיבל את הסריקות האלה. הן נשמרות בטלפון עד שתמחקו אותן. כל עוד הן כאן, הטלפון נשאר מחובר לארגון הזה.",
+  "notAcceptedEmpty": "אין סריקות.",
+  "notAcceptedPhone": "טלפון: {verdict}",
+  "notAcceptedServer": "שרת: {reason}",
+  "phoneVerdictAdmitted": "הכניס",
+  "phoneVerdictRefused": "דחה",
+  "phoneVerdictNeedsDecision": "לא ברשימה",
+  "phoneVerdictOther": "אחר",
+  "notAcceptedDelete": "מחק את הסריקות האלה",
+  "notAcceptedDeleteBody": "{count, plural, one{למחוק סריקה אחת? היא לא תישלח לשרת ואי אפשר לשחזר אותה.} other{למחוק {count} סריקות? הן לא יישלחו לשרת ואי אפשר לשחזר אותן.}}",
+  "notAcceptedDeleteYes": "מחק",
+  "unpairNotAcceptedBody": "{count, plural, one{השרת לא קיבל סריקה אחת. הניתוק ימחק אותה. לנתק בכל זאת?} other{השרת לא קיבל {count} סריקות. הניתוק ימחק אותן. לנתק בכל זאת?}}"
 }

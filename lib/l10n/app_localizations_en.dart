@@ -757,4 +757,79 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get reasonNotRecorded =>
+      'This phone could not record the entry. Scan again or check on another phone.';
+
+  @override
+  String get offlineOffBackup =>
+      'Offline mode is off: this phone could not keep its saved scans out of backups. Scanning works only with a connection.';
+
+  @override
+  String get notAcceptedShow => 'Show';
+
+  @override
+  String get notAcceptedTitle => 'Scans not accepted';
+
+  @override
+  String get notAcceptedIntro =>
+      'The server did not accept these scans. They stay on this phone until you delete them. While they are here, the phone stays connected to this organization.';
+
+  @override
+  String get notAcceptedEmpty => 'No scans here.';
+
+  @override
+  String notAcceptedPhone(String verdict) {
+    return 'Phone: $verdict';
+  }
+
+  @override
+  String notAcceptedServer(String reason) {
+    return 'Server: $reason';
+  }
+
+  @override
+  String get phoneVerdictAdmitted => 'let in';
+
+  @override
+  String get phoneVerdictRefused => 'refused';
+
+  @override
+  String get phoneVerdictNeedsDecision => 'not in the list';
+
+  @override
+  String get phoneVerdictOther => 'other';
+
+  @override
+  String get notAcceptedDelete => 'Delete these scans';
+
+  @override
+  String notAcceptedDeleteBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Delete $count scans? They are not sent to the server and cannot be restored.',
+      one:
+          'Delete 1 scan? It is not sent to the server and cannot be restored.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get notAcceptedDeleteYes => 'Delete';
+
+  @override
+  String unpairNotAcceptedBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count scans were not accepted by the server. Disconnecting deletes them. Disconnect anyway?',
+      one:
+          '1 scan was not accepted by the server. Disconnecting deletes it. Disconnect anyway?',
+    );
+    return '$_temp0';
+  }
 }

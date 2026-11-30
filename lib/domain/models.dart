@@ -218,6 +218,11 @@ enum RefusalReason {
   /// A decision this device may not make (`override_not_allowed`).
   overrideNotAllowed,
 
+  /// The phone would have let the ticket in by its offline copy, but could
+  /// not write the entry to its storage: nobody is let in on an entry that
+  /// would be lost with the app.
+  notRecorded,
+
   /// A reason this app does not know: a generic refusal, never a crash.
   other,
 }
@@ -322,7 +327,12 @@ class ScanStatus {
     this.offlineSince,
     this.notAccepted = 0,
     this.setAside = 0,
+    this.offlineOff = false,
   });
+
+  /// Offline mode is off on this phone: its data could not be kept out of
+  /// backups (iOS). Scanning works only with a connection.
+  final bool offlineOff;
 
   final int entered;
   final int total;
@@ -338,6 +348,33 @@ class ScanStatus {
 
   /// Since when the phone has had no connection (null while online).
   final DateTime? offlineSince;
+}
+
+/// What the phone decided for a scan, as kept in its record.
+enum PhoneVerdict { admitted, refused, needsDecision, other }
+
+/// A scan the server did not accept (spec 69, V.3): kept on the phone and
+/// shown to the person, who alone may delete it.
+class NotAcceptedScan {
+  const NotAcceptedScan({
+    required this.scanId,
+    required this.at,
+    required this.phoneVerdict,
+    required this.reason,
+    this.ticketNumber,
+    this.code = '',
+  });
+
+  final String scanId;
+
+  /// When the scan was made (the record's `scanned_at`).
+  final DateTime at;
+  final PhoneVerdict phoneVerdict;
+
+  /// The server's error code (or `unreadable_result`).
+  final String reason;
+  final String? ticketNumber;
+  final String code;
 }
 
 /// The server's late answer to a scan the phone had decided on its own, when

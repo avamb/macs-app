@@ -1298,6 +1298,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, one{{count} more ticket of the order has not entered} other{{count} more tickets of the order have not entered}}'**
   String orderNotEntered(int count);
+
+  /// No description provided for @reasonNotRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone could not record the entry. Scan again or check on another phone.'**
+  String get reasonNotRecorded;
+
+  /// No description provided for @offlineOffBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode is off: this phone could not keep its saved scans out of backups. Scanning works only with a connection.'**
+  String get offlineOffBackup;
+
+  /// No description provided for @notAcceptedShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get notAcceptedShow;
+
+  /// No description provided for @notAcceptedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scans not accepted'**
+  String get notAcceptedTitle;
+
+  /// No description provided for @notAcceptedIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept these scans. They stay on this phone until you delete them. While they are here, the phone stays connected to this organization.'**
+  String get notAcceptedIntro;
+
+  /// No description provided for @notAcceptedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No scans here.'**
+  String get notAcceptedEmpty;
+
+  /// No description provided for @notAcceptedPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone: {verdict}'**
+  String notAcceptedPhone(String verdict);
+
+  /// No description provided for @notAcceptedServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server: {reason}'**
+  String notAcceptedServer(String reason);
+
+  /// No description provided for @phoneVerdictAdmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'let in'**
+  String get phoneVerdictAdmitted;
+
+  /// No description provided for @phoneVerdictRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'refused'**
+  String get phoneVerdictRefused;
+
+  /// No description provided for @phoneVerdictNeedsDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'not in the list'**
+  String get phoneVerdictNeedsDecision;
+
+  /// No description provided for @phoneVerdictOther.
+  ///
+  /// In en, this message translates to:
+  /// **'other'**
+  String get phoneVerdictOther;
+
+  /// No description provided for @notAcceptedDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete these scans'**
+  String get notAcceptedDelete;
+
+  /// No description provided for @notAcceptedDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Delete 1 scan? It is not sent to the server and cannot be restored.} other{Delete {count} scans? They are not sent to the server and cannot be restored.}}'**
+  String notAcceptedDeleteBody(int count);
+
+  /// No description provided for @notAcceptedDeleteYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get notAcceptedDeleteYes;
+
+  /// No description provided for @unpairNotAcceptedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 scan was not accepted by the server. Disconnecting deletes it. Disconnect anyway?} other{{count} scans were not accepted by the server. Disconnecting deletes them. Disconnect anyway?}}'**
+  String unpairNotAcceptedBody(int count);
 }
 
 class _AppLocalizationsDelegate

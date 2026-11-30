@@ -181,6 +181,19 @@ abstract class ScanNoticeSource {
   Future<List<SyncNotice>> noticeLog();
 }
 
+/// A scan repository that keeps the scans the server did not accept
+/// (spec 69, V.3) until the person deletes them.
+abstract class NotAcceptedSource {
+  /// The scans of the organization in use the server did not accept, oldest
+  /// first.
+  Future<List<NotAcceptedScan>> notAcceptedScans();
+
+  /// The person deletes them. With [passClosed] (or when a closed pass was
+  /// waiting only for them) the closed pass is then finished: the
+  /// organization's tokens and files go (V.1).
+  Future<void> clearNotAccepted({required bool passClosed});
+}
+
 abstract class GuestsRepository {
   Future<List<Guest>> list(String sessionId);
 
