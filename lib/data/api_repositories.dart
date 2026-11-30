@@ -38,8 +38,8 @@ class ApiDeviceRepository implements DeviceRepository, KeptScansSource {
       if (!e.wasSelected) return;
       _current = _fromState();
       if (!_changes.isClosed) {
-        _changes.add(DeviceChange(_current,
-            revoked: true, revokedOrgName: e.orgName));
+        _changes.add(
+            DeviceChange(_current, revoked: true, revokedOrgName: e.orgName));
       }
     });
   }
@@ -388,11 +388,10 @@ class ApiSessionsRepository implements SessionsRepository {
     final erasesAtStart = _erasures[org] ?? 0;
     final cached = await _readCache(org);
     try {
-      final res = await _client.authedResponse('GET', listPath,
-          orgId: org,
-          headers: {
-            if (cached?.etag != null) 'If-None-Match': cached!.etag!,
-          });
+      final res =
+          await _client.authedResponse('GET', listPath, orgId: org, headers: {
+        if (cached?.etag != null) 'If-None-Match': cached!.etag!,
+      });
       final received = _now();
       if (res.statusCode == 304) {
         if (cached == null) {
@@ -481,9 +480,8 @@ class ApiSessionsRepository implements SessionsRepository {
   Future<EventSession?> byId(String id) async {
     final org = _client.state.selected;
     try {
-      final j = await _client.authed(
-          'GET', '$listPath/${Uri.encodeComponent(id)}',
-          orgId: org);
+      final j = await _client
+          .authed('GET', '$listPath/${Uri.encodeComponent(id)}', orgId: org);
       try {
         return parseSession(j);
       } on FormatException catch (e) {
@@ -1001,11 +999,9 @@ class ApiScanRepository
     if (l == null || l.sessionId != sessionId || l.scanId != scanId) {
       throw const UndoRefusedException(UndoRefusal.nothingToUndo);
     }
-    await _undoEntry(sessionId, l.scanId,
-        ticketId: l.ticketId,
-        forget: () {
-          if (identical(_last, l)) _last = null;
-        });
+    await _undoEntry(sessionId, l.scanId, ticketId: l.ticketId, forget: () {
+      if (identical(_last, l)) _last = null;
+    });
   }
 
   /// Manual check-in from the guest list: a scan record `kind: manual`
@@ -1114,8 +1110,8 @@ class ApiScanRepository
     final a = await _ask(key, fields, offline: (org, record) async {
       // Never taken out of the copy here: the server may still refuse the
       // undo (too late), and then the person is inside.
-      await e!.enqueue(org, sessionId, record,
-          verdict: 'admitted', undoes: scanId);
+      await e!
+          .enqueue(org, sessionId, record, verdict: 'admitted', undoes: scanId);
     });
     if (a == null) {
       undone();
@@ -1145,8 +1141,8 @@ class ApiScanRepository
   Future<ScanCounters?> _readSession(String sessionId, String? org) async {
     final gen = _gen;
     final started = ++_tick;
-    final j = await _client.authed('GET',
-        '/v1/scanner-app/sessions/${Uri.encodeComponent(sessionId)}',
+    final j = await _client.authed(
+        'GET', '/v1/scanner-app/sessions/${Uri.encodeComponent(sessionId)}',
         orgId: org);
     final s = parseSession(j);
     if (gen != _gen) return null; // the old device's answer
@@ -1303,8 +1299,7 @@ class ApiGuestsRepository implements GuestsRepository {
       return const GuestListing([], namesIncluded: false, hasCopy: false);
     }
     final guests = <Guest>[
-      for (final g in view.tickets)
-        _guestOf(sessionId, g, view.namesIncluded),
+      for (final g in view.tickets) _guestOf(sessionId, g, view.namesIncluded),
     ]..sort((a, b) => a.displayNumber.compareTo(b.displayNumber));
     return GuestListing(guests, namesIncluded: view.namesIncluded);
   }
@@ -1333,8 +1328,7 @@ class ApiGuestsRepository implements GuestsRepository {
       },
       message: t.message,
       undoable: entered &&
-          (g.undoable ||
-              _scans?.manualMarkId(sessionId, t.ticketId) != null),
+          (g.undoable || _scans?.manualMarkId(sessionId, t.ticketId) != null),
     );
   }
 
@@ -1358,7 +1352,8 @@ class ApiGuestsRepository implements GuestsRepository {
 /// The last list stays in memory only (it may carry guests' names, which the
 /// phone keeps on disk only inside the encrypted offline copy).
 class ApiConflictsRepository implements ConflictsRepository {
-  ApiConflictsRepository(this._client, {DateTime Function()? now, this.onPassClosed})
+  ApiConflictsRepository(this._client,
+      {DateTime Function()? now, this.onPassClosed})
       : _now = now ?? DateTime.now {
     _removeListener = _client.addErasedListener((org) {
       _last.removeWhere((k, _) => k.startsWith('$org|'));
@@ -1422,7 +1417,8 @@ class ApiConflictsRepository implements ConflictsRepository {
 
 class UnavailablePassesRepository implements PassesRepository {
   @override
-  Future<List<ScannerPass>> list() => Future.error(const NotAvailableYetException());
+  Future<List<ScannerPass>> list() =>
+      Future.error(const NotAvailableYetException());
   @override
   Future<void> setPassActive(String passId, bool active) =>
       Future.error(const NotAvailableYetException());

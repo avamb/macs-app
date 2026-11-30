@@ -82,7 +82,8 @@ class _ConflictsScreenState extends ConsumerState<ConflictsScreen> {
                 for (final n in notes)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(n, style: Theme.of(context).textTheme.bodySmall),
+                    child:
+                        Text(n, style: Theme.of(context).textTheme.bodySmall),
                   ),
                 if (snap.conflicts.isEmpty)
                   Padding(

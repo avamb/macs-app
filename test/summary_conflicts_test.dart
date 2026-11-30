@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:arenasoldout_macs/api/api_exception.dart';
+import 'package:arenasoldout_macs/domain/models.dart';
 import 'package:arenasoldout_macs/data/api_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/data/repositories.dart';
@@ -74,8 +75,10 @@ void main() {
 
       var s = await sessions.summary('s1');
       expect(s.hasCopy, isTrue);
-      expect(s.entered, 3);
-      expect(s.total, 5);
+      // the same numbers the scan screen's counters come from
+      final counters = (await r.engine.copyCounters('o1', 's1'))!;
+      expect(s.entered, counters.entered);
+      expect(s.total, counters.total);
       expect(s.updatedAt, isNotNull);
       final cats = {
         for (final c in s.byCategory) c.label: (c.entered, c.total)
@@ -84,8 +87,8 @@ void main() {
       expect(s.byCategory.last.label, '', reason: 'no category goes last');
       final gates = {for (final g in s.byGate) g.label: g.entered};
       expect(gates, {'Door A': 1, 'Door B': 1, '': 1});
-      expect([for (final x in s.recent) x.ticketNumber],
-          ['N-t2', 'N-t1', 'N-t4']);
+      expect(
+          [for (final x in s.recent) x.ticketNumber], ['N-t2', 'N-t1', 'N-t4']);
       expect(s.recent[1].guestName, 'Anna Novak');
 
       // this phone's own mark joins at once, newest first
@@ -94,10 +97,30 @@ void main() {
       r.server.offline = true;
       await guests.markEntered('s1', 't3');
       s = await sessions.summary('s1');
-      expect(s.entered, 4);
+      final after = (await r.engine.copyCounters('o1', 's1'))!;
+      expect(s.entered, after.entered);
+      expect(after.entered, counters.entered + 1);
       expect(s.recent.first.ticketNumber, 'N-t3');
       expect(s.recent.first.at, DateTime.utc(2026, 12, 5, 18));
       expect(s.byCategory.firstWhere((c) => c.label == 'Stalls').entered, 3);
+      sessions.dispose();
+      await r.close();
+    });
+
+    test('an entry for a code the copy does not know is in the latest list',
+        () async {
+      final r = Rig();
+      await r.ready(tickets: [tk('t1'), tk('t2')]);
+      final sessions = ApiSessionsRepository(
+          r.client, MemorySessionsCacheStore(),
+          offline: r.engine);
+      r.server.offline = true;
+      final yellow = await r.repo.submit('s1', 'STRAY-1');
+      expect(yellow.verdict, ScanVerdict.needsDecision);
+      await r.repo.decide('s1', 'STRAY-1', admit: true);
+      final s = await sessions.summary('s1');
+      expect(s.recent.single.ticketNumber, 'STRAY-1');
+      expect(s.recent.single.verdict, ScanVerdict.admitted);
       sessions.dispose();
       await r.close();
     });
@@ -157,7 +180,8 @@ void main() {
       await r.close();
     });
 
-    test('403 organizer_only hides, 404 means the session is gone, '
+    test(
+        '403 organizer_only hides, 404 means the session is gone, '
         'no connection and no list rethrows', () async {
       final r = Rig();
       await r.client.init();
@@ -170,8 +194,7 @@ void main() {
       r.server.extra = (req) async => req.url.path.endsWith('/conflicts')
           ? r.server.error(404, 'scanner_app.session_not_found')
           : null;
-      await expectLater(
-          repo.load('s1'), throwsA(isA<SessionGoneException>()));
+      await expectLater(repo.load('s1'), throwsA(isA<SessionGoneException>()));
       r.server.extra = null;
       r.server.offline = true;
       await expectLater(repo.load('s1'), throwsA(isA<NetworkException>()));
@@ -189,9 +212,37 @@ void main() {
     });
 
     testWidgets('a pass device never asks for conflicts', (tester) async {
-      final c = await pumpApp(tester, device: controller, demo: true);
+      final repo = _CountingConflicts();
+      final c = await pumpApp(tester,
+          device: controller,
+          demo: true,
+          overrides: [conflictsRepositoryProvider.overrideWithValue(repo)]);
       await expectLater(c.read(conflictsProvider('s1').future),
           throwsA(isA<ConflictsHiddenException>()));
+      expect(repo.loads, 0, reason: 'no request reaches the server');
+    });
+
+    testWidgets('an organizer device does ask', (tester) async {
+      final repo = _CountingConflicts();
+      final c = await pumpApp(tester,
+          device: organizer,
+          demo: true,
+          overrides: [conflictsRepositoryProvider.overrideWithValue(repo)]);
+      await c.read(conflictsProvider('s1').future);
+      expect(repo.loads, 1);
+    });
+
+    testWidgets('a pass device has no summary button in the sessions list',
+        (tester) async {
+      await pumpApp(tester, device: controllerWithGuests, demo: true);
+      expect(find.byIcon(Icons.bar_chart), findsNothing);
+    });
+
+    testWidgets('a pass device has no summary button on the scan screen',
+        (tester) async {
+      await pumpApp(tester,
+          device: controllerWithGuests, demo: true, go: '/session/s1/scan');
+      expect(find.byIcon(Icons.bar_chart), findsNothing);
     });
 
     testWidgets('summary shows the badge with the count and opens conflicts',
@@ -210,8 +261,7 @@ void main() {
       expect(find.text('Offline'), findsOneWidget);
     });
 
-    testWidgets('summary search opens the guest list filtered',
-        (tester) async {
+    testWidgets('summary search opens the guest list filtered', (tester) async {
       final c = await pumpApp(tester,
           device: organizer, demo: true, go: '/session/s1/summary');
       await tester.enterText(find.byType(TextField).first, 'zzzz-nobody');
@@ -241,4 +291,14 @@ void main() {
       expect(find.text('כניסה ראשונה'), findsOneWidget);
     });
   });
+}
+
+class _CountingConflicts implements ConflictsRepository {
+  int loads = 0;
+
+  @override
+  Future<ConflictsSnapshot> load(String sessionId) async {
+    loads++;
+    return ConflictsSnapshot(const [], loadedAt: fixedNow);
+  }
 }

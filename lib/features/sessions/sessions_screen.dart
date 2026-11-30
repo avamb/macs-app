@@ -35,9 +35,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   @override
   void initState() {
     super.initState();
-    _resumed = (WidgetsBinding.instance.lifecycleState ??
-            AppLifecycleState.resumed) ==
-        AppLifecycleState.resumed;
+    _resumed =
+        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+            AppLifecycleState.resumed;
     _lifecycle = AppLifecycleListener(
       onStateChange: (s) => _resumed = s == AppLifecycleState.resumed,
       onResume: () {
@@ -153,9 +153,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                     Expanded(
                       child: TabBarView(children: [
                         _SessionList(of(SessionBucket.today), _pull,
-            organizer: isOrganizer),
+                            organizer: isOrganizer),
                         _SessionList(of(SessionBucket.upcoming), _pull,
-            organizer: isOrganizer),
+                            organizer: isOrganizer),
                         _SessionList(
                             of(SessionBucket.past).reversed.toList(), _pull,
                             organizer: isOrganizer),
@@ -238,7 +238,8 @@ class _SessionList extends StatelessWidget {
                       '$when · ${s.venue}\n'
                       '${s.isCancelled ? l.sessionCancelled : l.sessionEnteredOfTotal(s.entered, s.total)}',
                       style: s.isCancelled
-                          ? TextStyle(color: Theme.of(context).colorScheme.error)
+                          ? TextStyle(
+                              color: Theme.of(context).colorScheme.error)
                           : null,
                     ),
                     isThreeLine: true,
