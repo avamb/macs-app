@@ -313,6 +313,16 @@ class SessionState {
   /// a later sync turned into this ticket).
   DateTime? ownEntryAtTicket(String ticketId) {
     var at = ownEntryAt(ticketId);
+    // an entry made by a typed or read code the copy now resolves (with its
+    // own normalisation, human codes included) to this ticket
+    for (final o in overlay) {
+      if (o.ticketId == null &&
+          o.code != null &&
+          copy?.index.find(o.code!)?.ticketId == ticketId &&
+          (at == null || o.at.isBefore(at))) {
+        at = o.at;
+      }
+    }
     final t = copy?.tickets[ticketId];
     if (t != null && overlay.any((o) => o.code != null)) {
       for (final c in t.codes) {
@@ -326,7 +336,12 @@ class SessionState {
   /// An own entry of the ticket (by id or by any of its codes) that the
   /// server has not received yet.
   bool hasUnsentOwnTicket(String ticketId) {
-    if (overlay.any((o) => o.ticketId == ticketId && isQueued(o.scanId))) {
+    if (overlay.any((o) =>
+        isQueued(o.scanId) &&
+        (o.ticketId == ticketId ||
+            (o.ticketId == null &&
+                o.code != null &&
+                copy?.index.find(o.code!)?.ticketId == ticketId)))) {
       return true;
     }
     final t = copy?.tickets[ticketId];

@@ -688,7 +688,7 @@ class OfflineEngine {
         st.unreadable ? null : st.copy, code,
         serverNow: serverNow(),
         margin: _margin,
-        ownEntryAt: st.ownEntryAt,
+        ownEntryAt: st.ownEntryAtTicket,
         ownEntryForCode: st.ownEntryForCode);
     var d = judge(s);
     var result = resultOf(d, s.copy, code: code, scanId: scanId);

@@ -317,6 +317,37 @@ void main() {
       await r.close();
     });
 
+    test('a typed human code admitted offline, later a ticket of that code: '
+        'barcode scan, manual mark and list all see it entered', () async {
+      final (r, g) = await rig();
+      r.server.offline = true;
+      final yellow = await r.repo.submit('s1', 'k7m2-pq8x');
+      expect(yellow.verdict, ScanVerdict.needsDecision);
+      await r.repo.decide('s1', 'k7m2-pq8x', admit: true);
+      r.server.changes.add({
+        'tickets': [
+          tk('tx', holder: 'Xavier', codes: [
+            code('2000000000001'),
+            code('K7M2PQ8X', source: 'human')
+          ])
+        ],
+      });
+      r.server.offline = false;
+      await r.engine.syncSession('o1', 's1');
+      r.server.offline = true;
+      final scan = await r.repo.submit('s1', '2000000000001');
+      expect(scan.verdict, ScanVerdict.refused);
+      expect(scan.reason, RefusalReason.alreadyUsed);
+      await expectLater(
+          g.markEntered('s1', 'tx'),
+          throwsA(isA<MarkRefusedException>()
+              .having((e) => e.reason, 'reason', 'already_used')));
+      final tx =
+          (await g.listing('s1')).guests.firstWhere((x) => x.ticketId == 'tx');
+      expect(tx.entered, isTrue);
+      await r.close();
+    });
+
     test('a late server answer to a mark the phone refused is not lost',
         () async {
       final r = Rig(decisionTimeout: const Duration(milliseconds: 50));
