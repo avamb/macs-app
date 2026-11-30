@@ -308,6 +308,31 @@ class SessionState {
     return at;
   }
 
+  /// The earliest own entry of the ticket: by its id, or by any of its
+  /// codes (an entry made by reading a code the copy did not know yet, which
+  /// a later sync turned into this ticket).
+  DateTime? ownEntryAtTicket(String ticketId) {
+    var at = ownEntryAt(ticketId);
+    final t = copy?.tickets[ticketId];
+    if (t != null && overlay.any((o) => o.code != null)) {
+      for (final c in t.codes) {
+        final x = ownEntryForCode(c.code);
+        if (x != null && (at == null || x.isBefore(at))) at = x;
+      }
+    }
+    return at;
+  }
+
+  /// An own entry of the ticket (by id or by any of its codes) that the
+  /// server has not received yet.
+  bool hasUnsentOwnTicket(String ticketId) {
+    if (overlay.any((o) => o.ticketId == ticketId && isQueued(o.scanId))) {
+      return true;
+    }
+    final t = copy?.tickets[ticketId];
+    return t != null && t.codes.any((c) => hasUnsentOwn(c.code));
+  }
+
   /// The earliest own entry made by a read of [code] (any of its EAN-13
   /// forms), or null.
   DateTime? ownEntryForCode(String code) {
@@ -353,7 +378,7 @@ class SessionState {
   CopyTicket? effectiveTicket(String ticketId) {
     final t = copy?.tickets[ticketId];
     if (t == null) return null;
-    final own = ownEntryAt(ticketId);
+    final own = ownEntryAtTicket(ticketId);
     if (own == null) return t;
     return t.copyWith(
       enteredAt: t.enteredAt ?? own,

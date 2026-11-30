@@ -507,6 +507,47 @@ void main() {
     await h.close();
   });
 
+  test('a closed pass gets a socket again once the pass is open', () async {
+    final h = _Harness();
+    final a = _Socket(), b = _Socket();
+    h.script.addAll([a, b]);
+    await h.start();
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 1);
+    a.say({'type': 'pass_closed'});
+    await a.end(kClosePassClosed);
+    await h.until(() => h.passClosed.isNotEmpty);
+    h.socket.refresh();
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(h.sockets, hasLength(1));
+    h.socket.passReopened();
+    await h.until(() => h.sockets.length == 2);
+    await h.close();
+  });
+
+  test('a quick close and reopen of a session keeps it followed', () async {
+    final h = _Harness();
+    final s = _Socket();
+    h.script.add(s);
+    await h.start();
+    h.rig.phone = h.rig.phone.add(const Duration(minutes: 1));
+    h.socket.retain();
+    await h.until(() => h.sockets.length == 1);
+    h.rig.repo.retainSession('s1'); // the old screen
+    h.rig.repo.retainSession('s1'); // the new one opens first
+    h.rig.repo.detachSession('s1'); // the old one closes
+    var before = h.changesRequests;
+    s.hint('s1');
+    await h.until(() => h.changesRequests > before);
+    h.rig.repo.detachSession('s1'); // the last one closes
+    h.rig.phone = h.rig.phone.add(const Duration(minutes: 1));
+    before = h.changesRequests;
+    s.hint('s1');
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(h.changesRequests, before);
+    await h.close();
+  });
+
   test('plain ws only for a local development server', () {
     expect(socketUri('https://api.test', 'T').toString(),
         'wss://api.test/v1/scanner-app/ws?ticket=T');

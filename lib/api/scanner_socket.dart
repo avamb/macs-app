@@ -169,6 +169,12 @@ class ScannerSocketClient with WidgetsBindingObserver {
     _start();
   }
 
+  /// The pass of the organization in use is open again: it may get a socket.
+  void passReopened() {
+    _terminalOrg = null;
+    refresh();
+  }
+
   /// The app went to the background: the socket closes. Back in front it
   /// opens at once and the changes are asked once.
   @override

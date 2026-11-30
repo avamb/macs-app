@@ -227,6 +227,10 @@ class MarkRefusedException implements Exception {
 /// A scan repository that can stop following a session once its scan screen
 /// closed.
 abstract class SessionDetach {
+  /// A scan screen of [sessionId] opened (counted: a quick close and reopen
+  /// keeps the session followed).
+  void retainSession(String sessionId);
+
   void detachSession(String sessionId);
 }
 

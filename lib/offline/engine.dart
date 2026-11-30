@@ -592,7 +592,7 @@ class OfflineEngine {
       String org, String sessionId, String ticketId) async {
     if (!await usable) return false;
     final s = await open(org, sessionId);
-    return s.overlay.any((o) => o.ticketId == ticketId && s.isQueued(o.scanId));
+    return s.hasUnsentOwnTicket(ticketId);
   }
 
   /// Adds something to the state of a session and writes the queue file. A
@@ -625,6 +625,28 @@ class OfflineEngine {
     }
     return false;
   }
+
+  /// The phone refused a manual mark itself and wrote nothing, but the
+  /// question may still be in flight: a late "admitted" is a disagreement to
+  /// tell, and the server's entry must join the phone's.
+  void _keepRefusedManual(
+      String org, String sessionId, String scanId, String ticketId) {
+    final now = _now();
+    _rolledBack.removeWhere((_, r) => now.isAfter(r.until));
+    _rolledBack[scanId] = _RolledBack(
+      org: org,
+      sessionId: sessionId,
+      kind: 'manual',
+      code: '',
+      ticketId: ticketId,
+      until: now.add(rolledBackKeep),
+    );
+  }
+
+  /// An answer to a manual mark changed what the phone holds: the ticket's
+  /// mark was refused (admitted false) or admitted late by the server.
+  void Function(String sessionId, String ticketId, String scanId,
+      bool admitted)? onManualAnswer;
 
   void _keepRolledBack(String org, String sessionId, QueuedScan q,
       {String? undoTarget}) {
@@ -759,9 +781,12 @@ class OfflineEngine {
         st.unreadable ? null : st.copy, ticketId,
         serverNow: serverNow(),
         margin: _margin,
-        ownEntryAt: st.ownEntryAt);
+        ownEntryAt: st.ownEntryAtTicket);
     var d = judge(s);
-    if (!d.admitted) return d;
+    if (!d.admitted) {
+      _keepRefusedManual(org, sessionId, scanId, ticketId);
+      return d;
+    }
     QueuedScan? q;
     var rolledBack = false;
     final saved = await _addDurably(org, sessionId, (st) {
@@ -796,7 +821,10 @@ class OfflineEngine {
       st.overlay.removeWhere((o) => o.scanId == scanId);
       rolledBack = true;
     });
-    if (!d.admitted) return d;
+    if (!d.admitted) {
+      _keepRefusedManual(org, sessionId, scanId, ticketId);
+      return d;
+    }
     if (!saved && q != null && rolledBack) {
       _keepRolledBack(org, sessionId, q!);
       throw const EntryNotRecordedException();
@@ -1214,6 +1242,8 @@ class OfflineEngine {
         // The server did not take the mark: the phone's own entry goes, and
         // the person is told what the phone showed was wrong.
         s.overlay.removeWhere((o) => o.scanId == q.scanId);
+        onManualAnswer?.call(
+            q.sessionId, '${q.record['ticket_id']}', q.scanId, false);
         _notify(
             s,
             SyncNotice(
@@ -1289,6 +1319,9 @@ class OfflineEngine {
       code: r.code.isEmpty ? null : r.code,
       manual: r.kind == 'manual',
     ));
+    if (r.kind == 'manual' && r.ticketId != null) {
+      onManualAnswer?.call(r.sessionId, r.ticketId!, a.scanId, true);
+    }
     _notify(
         s,
         SyncNotice(

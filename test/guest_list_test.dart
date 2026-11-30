@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
-import 'offline_test.dart' show Rig, tk;
+import 'offline_test.dart' show Rig, code, tk;
 
 /// The guest list of the real repository over the offline copy (G.9).
 void main() {
@@ -212,11 +212,15 @@ void main() {
 
       r.server.offline = true;
       await g.markEntered('s1', 't1');
+      expect(r.repo.manualMarkId('s1', 't1'), isNotNull);
       r.server.offline = false;
       await r.engine.uploadOrg('o1');
       final l = await g.listing('s1');
       expect(l.guests.firstWhere((x) => x.ticketId == 't1').entered, isFalse,
           reason: 'the phone\'s own mark is gone once the server said no');
+      expect(r.repo.manualMarkId('s1', 't1'), isNull,
+          reason: 'no undo for a mark the server rejected');
+      expect(l.guests.firstWhere((x) => x.ticketId == 't1').undoable, isFalse);
       await r.close();
     });
 
@@ -283,6 +287,59 @@ void main() {
         await refused(g, r, 't3', 'already_used');
         await r.close();
       });
+    });
+
+    test('an override on a yellow code C and a later sync that makes C '
+        'ticket X: X counts as entered and cannot be marked', () async {
+      final (r, g) = await rig();
+      r.server.offline = true;
+      final yellow = await r.repo.submit('s1', 'CX');
+      expect(yellow.verdict, ScanVerdict.needsDecision);
+      await r.repo.decide('s1', 'CX', admit: true);
+      r.server.offline = false;
+      r.server.changes.add({
+        'tickets': [
+          tk('tx', holder: 'Xavier', codes: [code('CX')])
+        ],
+      });
+      await r.engine.syncSession('o1', 's1');
+      final tx =
+          (await g.listing('s1')).guests.firstWhere((x) => x.ticketId == 'tx');
+      expect(tx.entered, isTrue, reason: 'this phone let code CX in');
+      await expectLater(
+          g.markEntered('s1', 'tx'),
+          throwsA(isA<MarkRefusedException>()
+              .having((e) => e.reason, 'reason', 'already_used')));
+      await r.engine.idle;
+      final kinds = [for (final b in r.server.scanBatches) ...b.map((x) => x['kind'])];
+      expect(kinds, isNot(contains('manual')),
+          reason: 'the server is never asked about the ticket');
+      await r.close();
+    });
+
+    test('a late server answer to a mark the phone refused is not lost',
+        () async {
+      final r = Rig(decisionTimeout: const Duration(milliseconds: 50));
+      r.server.scanDelay = const Duration(milliseconds: 300);
+      await r.ready(tickets: [tk('t4', holder: 'Pavel', state: 'cancelled')]);
+      final g = ApiGuestsRepository(r.client, r.engine, r.repo);
+      await expectLater(
+          g.markEntered('s1', 't4'),
+          throwsA(isA<MarkRefusedException>()
+              .having((e) => e.reason, 'reason', 'cancelled')));
+      for (var i = 0; i < 100; i++) {
+        if ((await r.engine.log('o1')).isNotEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final log = await r.engine.log('o1');
+      expect(log, hasLength(1));
+      expect(log.single.serverAdmitted, isTrue);
+      expect(log.single.phoneAdmitted, isFalse);
+      expect(r.repo.manualMarkId('s1', 't4'), isNotNull);
+      final own = r.store.peek('o1', 's1')!.overlay;
+      expect(own.single.ticketId, 't4');
+      expect(own.single.manual, isTrue);
+      await r.close();
     });
 
     test('M1: the undo of a mark survives the changes sync that drops the '

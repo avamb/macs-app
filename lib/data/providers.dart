@@ -171,7 +171,13 @@ final scannerSocketProvider = Provider<ScannerSocketClient?>((ref) {
     onPassClosed: (org) => engine!.passClosed(org),
   );
   // the organization in use changed: the socket follows it
-  ref.listen(deviceProvider, (_, __) => socket.refresh());
+  ref.listen(deviceProvider, (prev, next) {
+    if (prev?.passClosed == true && next != null && !next.passClosed) {
+      socket.passReopened();
+    } else {
+      socket.refresh();
+    }
+  });
   WidgetsBinding.instance.addObserver(socket);
   ref.onDispose(() {
     WidgetsBinding.instance.removeObserver(socket);

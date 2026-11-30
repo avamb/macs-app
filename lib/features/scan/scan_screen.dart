@@ -135,7 +135,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _syncActive();
     // hints of the server socket; the 30-second poll stays as fallback
     _socket = ref.read(scannerSocketProvider)?..retain();
-    _scans = ref.read(scanRepositoryProvider);
+    final scans = ref.read(scanRepositoryProvider);
+    _scans = scans;
+    if (scans is SessionDetach) {
+      (scans as SessionDetach).retainSession(widget.sessionId);
+    }
   }
 
   ScanRepository? _scans;

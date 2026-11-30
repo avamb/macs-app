@@ -587,6 +587,14 @@ class ApiScanRepository
     if (e != null) {
       e.onLink = (ok) => ok ? _ok() : _failed();
       e.onCounters = (c) => _counters[c.sessionId] = _CountersAt(c, ++_tick);
+      e.onManualAnswer = (sid, tid, scanId, admitted) {
+        final key = '$sid|$tid';
+        if (admitted) {
+          _marks[key] = _ManualMark(scanId, _now());
+        } else if (_marks[key]?.scanId == scanId) {
+          _marks.remove(key); // no "Undo" for a mark the server rejected
+        }
+      };
     }
   }
 
@@ -662,8 +670,20 @@ class ApiScanRepository
   }
 
   /// The scan screen of [sessionId] closed: hints stop syncing it.
+  final Map<String, int> _open = {};
+
+  @override
+  void retainSession(String sessionId) =>
+      _open[sessionId] = (_open[sessionId] ?? 0) + 1;
+
   @override
   void detachSession(String sessionId) {
+    final n = (_open[sessionId] ?? 0) - 1;
+    if (n > 0) {
+      _open[sessionId] = n; // another screen of it is still open
+      return;
+    }
+    _open.remove(sessionId);
     final org = _client.state.selected;
     if (org != null) _offline?.detach(org, sessionId);
   }
