@@ -790,6 +790,16 @@ class AppLocalizationsRu extends AppLocalizations {
       'Телефон не смог записать вход. Отсканируйте ещё раз или проверьте на другом телефоне.';
 
   @override
+  String get scanCopyExpired => 'Офлайн-копия устарела';
+
+  @override
+  String get scanClockUntrusted =>
+      'Часы телефона ненадёжны. Подключитесь к сети, чтобы сверить время.';
+
+  @override
+  String get scanRefreshCopy => 'Обновить копию';
+
+  @override
   String get offlineOffBackup =>
       'Офлайн-режим выключен: телефон не смог исключить сохранённые сканы из резервных копий. Сканирование работает только при связи.';
 

@@ -5,6 +5,7 @@ import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
 import 'package:arenasoldout_macs/features/scan/scan_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_scan_engine.dart';
@@ -17,6 +18,8 @@ class QueuedScan implements ScanRepository, ScanNoticeSource {
   int synced = 0;
   int notAccepted = 0;
   int setAside = 0;
+  bool clockUntrusted = false;
+  bool copyExpired = false;
   ScanResult result = const ScanResult(verdict: ScanVerdict.admitted);
   final notice = StreamController<SyncNotice>.broadcast();
 
@@ -40,11 +43,15 @@ class QueuedScan implements ScanRepository, ScanNoticeSource {
       unsynced: unsynced,
       offlineSince: fixedNow,
       notAccepted: notAccepted,
-      setAside: setAside);
+      setAside: setAside,
+      clockUntrusted: clockUntrusted,
+      copyExpired: copyExpired);
   @override
   Future<void> syncNow() async {
     synced++;
     unsynced = 0;
+    clockUntrusted = false;
+    copyExpired = false;
   }
 
   @override
@@ -108,6 +115,20 @@ void main() {
     expect(find.text('All scans synced'), findsOneWidget);
   });
 
+  testWidgets('expired copy and clock warnings offer recovery', (tester) async {
+    final scan = QueuedScan(0)
+      ..clockUntrusted = true
+      ..copyExpired = true;
+    await openScan(tester, scan);
+    expect(key('scan-copy-expired'), findsOneWidget);
+    expect(key('scan-clock-untrusted'), findsOneWidget);
+    await tester.tap(key('scan-refresh-copy'));
+    await tester.pumpAndSettle();
+    expect(scan.synced, 1);
+    expect(key('scan-copy-expired'), findsNothing);
+    expect(key('scan-clock-untrusted'), findsNothing);
+  });
+
   testWidgets('a result the phone decided says so', (tester) async {
     final scan = QueuedScan(1)
       ..result = const ScanResult(
@@ -121,6 +142,35 @@ void main() {
     expect(find.text('ENTRY OK'), findsOneWidget);
     expect(key('decided-by-phone'), findsOneWidget);
     expect(find.text('Decided by this phone'), findsOneWidget);
+  });
+
+  testWidgets('name erasure hides a visible offline result name',
+      (tester) async {
+    final scan = QueuedScan(0)
+      ..result = const ScanResult(
+        verdict: ScanVerdict.admitted,
+        decidedByPhone: true,
+        guest: Guest(
+            ticketId: 'ticket',
+            code: 'ABC',
+            orderNo: '',
+            name: 'Anna Novak',
+            category: ''),
+      );
+    await openScan(tester, scan);
+    await tester.tap(key('manual-entry'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('manual-field'), 'ABC');
+    await tester.tap(key('manual-submit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Anna Novak'), findsOneWidget);
+
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(ScanScreen)));
+    container.read(guestNamesRevisionProvider('s1').notifier).state++;
+    await tester.pump();
+    expect(find.text('Anna Novak'), findsNothing);
+    expect(find.text('ENTRY OK'), findsOneWidget);
   });
 
   testWidgets('a result from the server has no phone marker', (tester) async {
@@ -236,7 +286,13 @@ void main() {
           verdict: ScanVerdict.needsDecision,
           scanId: 'y1',
           code: 'NOPE',
-          decidedByPhone: true);
+          decidedByPhone: true,
+          guest: Guest(
+              ticketId: 'ticket',
+              code: 'NOPE',
+              orderNo: '',
+              name: 'Anna Novak',
+              category: ''));
     await openScan(tester, scan);
     await tester.tap(key('manual-entry'));
     await tester.pumpAndSettle();
@@ -256,6 +312,12 @@ void main() {
     expect(find.text('Let in'), findsNothing);
     expect(find.text('Refuse'), findsNothing);
     expect(find.text('ENTRY OK'), findsOneWidget);
+    expect(find.text('Anna Novak'), findsOneWidget);
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(ScanScreen)));
+    container.read(guestNamesRevisionProvider('s1').notifier).state++;
+    await tester.pump();
+    expect(find.text('Anna Novak'), findsNothing);
     await tester.pumpAndSettle(const Duration(seconds: 5));
   });
 }

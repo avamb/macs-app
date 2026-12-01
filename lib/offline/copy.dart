@@ -196,6 +196,8 @@ class SessionCopy {
     required this.validUntil,
     this.namesEraseAt,
     this.namesIncluded = false,
+    this.needsRefresh = false,
+    this.bindingGeneration = 0,
     this.session = const CopySessionInfo(),
     this.categories = const {},
     List<String>? samples,
@@ -209,6 +211,10 @@ class SessionCopy {
   }
 
   factory SessionCopy.fromJson(Map<String, dynamic> j) {
+    final generation = j['binding_generation'] ?? 0;
+    if (generation is! int || generation < 0) {
+      throw const FormatException('invalid copy binding generation');
+    }
     final tickets = <String, CopyTicket>{};
     final list = j['tickets'];
     if (list is List) {
@@ -224,6 +230,8 @@ class SessionCopy {
       validUntil: requireTime(j, 'valid_until'),
       namesEraseAt: _time(j['names_erase_at']),
       namesIncluded: j['names_included'] == true,
+      needsRefresh: j['needs_refresh'] == true,
+      bindingGeneration: generation,
       session: CopySessionInfo.fromJson(j['session']),
       categories: parseCategories(j['categories']),
       samples: [
@@ -239,6 +247,8 @@ class SessionCopy {
   DateTime validUntil;
   DateTime? namesEraseAt;
   bool namesIncluded;
+  bool needsRefresh;
+  int bindingGeneration;
   CopySessionInfo session;
 
   /// When this phone last got the server's data into the copy (its own
@@ -260,6 +270,8 @@ class SessionCopy {
         validUntil: validUntil,
         namesEraseAt: namesEraseAt,
         namesIncluded: namesIncluded,
+        needsRefresh: needsRefresh,
+        bindingGeneration: bindingGeneration,
         session: session,
         categories: Map.of(categories),
         samples: List.of(samples),
@@ -327,6 +339,8 @@ class SessionCopy {
         'valid_until': validUntil.toUtc().toIso8601String(),
         'names_erase_at': namesEraseAt?.toUtc().toIso8601String(),
         'names_included': namesIncluded,
+        if (needsRefresh) 'needs_refresh': true,
+        if (bindingGeneration != 0) 'binding_generation': bindingGeneration,
         if (syncedAt != null) 'synced_at': syncedAt!.toUtc().toIso8601String(),
         'session': session.toJson(),
         'categories': [

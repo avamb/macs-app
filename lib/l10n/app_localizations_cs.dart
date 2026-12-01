@@ -788,6 +788,16 @@ class AppLocalizationsCs extends AppLocalizations {
       'Telefon nemohl vstup zaznamenat. Naskenujte znovu nebo ověřte na jiném telefonu.';
 
   @override
+  String get scanCopyExpired => 'Platnost offline kopie vypršela';
+
+  @override
+  String get scanClockUntrusted =>
+      'Čas telefonu není spolehlivý. Připojte se k síti a ověřte čas.';
+
+  @override
+  String get scanRefreshCopy => 'Obnovit kopii';
+
+  @override
   String get offlineOffBackup =>
       'Offline režim je vypnutý: telefon nedokázal vyřadit uložená skenování ze záloh. Skenovat lze jen s připojením.';
 

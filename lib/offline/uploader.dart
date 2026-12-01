@@ -34,6 +34,7 @@ class OfflineUploader with WidgetsBindingObserver {
   bool _lastFailed = false;
   bool _started = false;
   bool _disposed = false;
+  bool _recovering = false;
 
   /// How many uploads this uploader started (for tests).
   int runs = 0;
@@ -45,7 +46,11 @@ class OfflineUploader with WidgetsBindingObserver {
     _removeLink = client.addLinkListener((ok) {
       final was = _lastFailed;
       _lastFailed = !ok;
-      if (ok && was) unawaited(uploadNow());
+      if (ok && was && !_recovering) {
+        _recovering = true;
+        unawaited(uploadNow(refreshCopies: true)
+            .whenComplete(() => _recovering = false));
+      }
     });
     _syncTimer();
     unawaited(() async {
@@ -66,12 +71,18 @@ class OfflineUploader with WidgetsBindingObserver {
   }
 
   /// Every non-empty queue goes up. Never throws.
-  Future<void> uploadNow() async {
+  Future<void> uploadNow({bool refreshCopies = false}) async {
     if (_disposed) return;
     runs++;
     DiagLog.instance.add('sync', 'upload run');
     try {
-      await engine.uploadAll();
+      if (refreshCopies) {
+        for (final org in client.state.orgs.keys.toList()) {
+          await engine.syncOrg(org);
+        }
+      } else {
+        await engine.uploadAll();
+      }
     } catch (_) {
       // the next trigger tries again
     }
@@ -83,7 +94,10 @@ class OfflineUploader with WidgetsBindingObserver {
     final back = fg && !_foreground;
     _foreground = fg;
     _syncTimer();
-    if (back) unawaited(uploadNow());
+    if (back) {
+      engine.recheckClock();
+      unawaited(uploadNow());
+    }
   }
 
   void dispose() {

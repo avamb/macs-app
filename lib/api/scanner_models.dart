@@ -190,7 +190,8 @@ class ScanAnswer {
   /// when there is no entry for that id (never the first one), or when the
   /// verdict is neither `admitted` nor `refused`: such an answer must show
   /// neither green nor red.
-  factory ScanAnswer.fromBody(Map<String, dynamic> body, String scanId) {
+  factory ScanAnswer.fromBody(Map<String, dynamic> body, String scanId,
+      {String? kind}) {
     final list = body['results'];
     if (list is! List || list.isEmpty) {
       throw const FormatException('"results" is missing or empty');
@@ -198,8 +199,8 @@ class ScanAnswer {
     Map<String, dynamic>? pick;
     for (final r in list) {
       if (r is Map && r['scan_id'] == scanId) {
+        if (pick != null) throw const FormatException('duplicate scan result');
         pick = r.cast<String, dynamic>();
-        break;
       }
     }
     // No entry for the sent scan_id: this is not an answer to our question.
@@ -207,6 +208,18 @@ class ScanAnswer {
     final verdict = pick['verdict'];
     if (verdict != 'admitted' && verdict != 'refused') {
       throw const FormatException('unknown verdict');
+    }
+    if (kind != null && (pick['kind'] != kind || pick['marked'] is! bool) ||
+        pick.containsKey('marked') && pick['marked'] is! bool) {
+      throw const FormatException('invalid marked flag');
+    }
+    if (pick['marked'] == true &&
+        const {'entry', 'manual', 'override'}.contains(kind)) {
+      final ticket = pick['ticket'];
+      final id = ticket is Map ? ticket['ticket_id'] : null;
+      if (id is! String || id.trim().isEmpty) {
+        throw const FormatException('marked result has no ticket id');
+      }
     }
     final c = pick['counters'];
     ScanCounters? counters;

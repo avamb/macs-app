@@ -58,8 +58,8 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
   /// Guests whose mark or undo is on its way: a second tap does nothing.
   final Set<String> _busy = {};
 
-  String _who(AppLocalizations l, Guest g) =>
-      g.name.isNotEmpty ? g.name : l.ticketLabel(g.displayNumber);
+  String _who(AppLocalizations l, Guest g, {required bool allowName}) =>
+      allowName && g.name.isNotEmpty ? g.name : l.ticketLabel(g.displayNumber);
 
   void _refresh() {
     ref.invalidate(guestListingProvider(widget.sessionId));
@@ -78,12 +78,16 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
   Future<void> _mark(Guest g) async {
     if (!_busy.add(g.ticketId)) return;
     final l = AppLocalizations.of(context);
+    final namesRevision = guestNamesRevisionProvider(widget.sessionId);
+    final initialRevision = ref.read(namesRevision);
     String msg;
     try {
       await ref
           .read(guestsRepositoryProvider)
           .markEntered(widget.sessionId, g.ticketId);
-      msg = l.markedSnack(_who(l, g));
+      if (!mounted) return;
+      msg = l.markedSnack(
+          _who(l, g, allowName: ref.read(namesRevision) == initialRevision));
     } on MarkRefusedException catch (e) {
       msg = switch (e.reason) {
         'already_used' => l.markRefusedUsed,
@@ -98,6 +102,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
     } finally {
       _busy.remove(g.ticketId);
     }
+    if (!mounted) return;
     _refresh();
     _say(msg);
   }
@@ -105,26 +110,30 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
   Future<void> _undo(Guest g) async {
     if (_busy.contains(g.ticketId)) return;
     final l = AppLocalizations.of(context);
+    final namesRevision = guestNamesRevisionProvider(widget.sessionId);
+    final initialRevision = ref.read(namesRevision);
     _busy.add(g.ticketId);
     try {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          key: const ValueKey('undo-mark-confirm'),
-          title: Text(l.undoConfirmTitle),
-          content: Text(l.undoConfirmBody(_who(l, g))),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l.cancel),
-            ),
-            FilledButton(
-              key: const ValueKey('undo-mark-yes'),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l.undoConfirmYes),
-            ),
-          ],
-        ),
+        builder: (ctx) => Consumer(
+            builder: (context, ref, _) => AlertDialog(
+                  key: const ValueKey('undo-mark-confirm'),
+                  title: Text(l.undoConfirmTitle),
+                  content: Text(l.undoConfirmBody(_who(l, g,
+                      allowName: ref.watch(namesRevision) == initialRevision))),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: Text(l.cancel),
+                    ),
+                    FilledButton(
+                      key: const ValueKey('undo-mark-yes'),
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: Text(l.undoConfirmYes),
+                    ),
+                  ],
+                )),
       );
       if (ok != true || !mounted) return;
       String msg;
@@ -145,6 +154,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
       } catch (_) {
         msg = l.undoOther;
       }
+      if (!mounted) return;
       _refresh();
       _say(msg);
     } finally {
@@ -157,9 +167,14 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
     final l = AppLocalizations.of(context);
     final device = ref.watch(deviceProvider);
     final listing = ref.watch(guestListingProvider(widget.sessionId));
+    ref.listen(guestNamesRevisionProvider(widget.sessionId), (prev, next) {
+      ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
+    });
     return Scaffold(
       appBar: AppBar(title: Text(l.guestsTitle)),
       body: listing.when(
+        // A refresh begun before the names were erased can still have old data.
+        skipLoadingOnRefresh: false,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(error: e, onRetry: _refresh),
         data: (data) {

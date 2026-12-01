@@ -247,21 +247,67 @@ class ApiClient {
 
   /// Stores a fresh `me` body. Throws [BadResponseException] for a body
   /// that is not one, or that names another organization.
-  Future<void> updateMe(String orgId, Map<String, dynamic> me) async {
+  Future<void> updateMe(String orgId, Map<String, dynamic> me,
+      {String? expectedPairing}) async {
     final Map<String, dynamic> parsed;
+    final t = _state.orgs[orgId];
+    if (isErasingOrganization(orgId) ||
+        t == null ||
+        expectedPairing != null && t.pairingId != expectedPairing) {
+      return;
+    }
+    var closeRecorded = t.passCloseRecorded;
+    final oldPass = t.me['pass'];
+    final wasClosed =
+        closeRecorded || oldPass is Map && oldPass['state'] == 'closed';
     try {
       parsed = parseMe(me);
       if (requireString(requireMap(parsed, 'organization'), 'id') != orgId) {
         throw const FormatException('me names another organization');
       }
+      if (wasClosed) {
+        final device = requireString(requireMap(parsed, 'device'), 'id');
+        final current = requireString(requireMap(t.me, 'device'), 'id');
+        final pass = requireString(requireMap(parsed, 'pass'), 'state');
+        if (device != current ||
+            parsed['kind'] != 'pass' ||
+            pass != 'active' && pass != 'closed') {
+          throw const FormatException('me does not confirm the pass state');
+        }
+        closeRecorded = pass == 'closed';
+      }
     } on FormatException catch (e) {
       throw BadResponseException(e.message);
     }
+    await _commit(TokenState(orgs: {
+      ..._state.orgs,
+      orgId: t.copyWith(
+          me: parsed,
+          passCloseRecorded: closeRecorded,
+          offlineCopyGeneration:
+              t.offlineCopyGeneration + (wasClosed && !closeRecorded ? 1 : 0)),
+    }, selected: _state.selected));
+  }
+
+  /// Remembers a closed pass for this pairing even if /me cannot be read.
+  Future<bool> recordPassClosure(String orgId, String pairing) async {
     final t = _state.orgs[orgId];
-    if (t == null) return;
-    await _commit(TokenState(
-        orgs: {..._state.orgs, orgId: t.copyWith(me: parsed)},
-        selected: _state.selected));
+    if (isErasingOrganization(orgId) || t?.pairingId != pairing) return false;
+    if (!t!.passCloseRecorded) {
+      await _commit(TokenState(
+          orgs: {..._state.orgs, orgId: t.copyWith(passCloseRecorded: true)},
+          selected: _state.selected));
+    }
+    try {
+      await _persistStrictly(
+          canPersist: () =>
+              !isErasingOrganization(orgId) &&
+              _state.orgs[orgId]?.pairingId == pairing &&
+              _state.orgs[orgId]?.passCloseRecorded == true);
+      return true;
+    } on LocalErasureException {
+      return false;
+    }
   }
 
   /// Erases one organization's tokens (and only its). Local only. When it
@@ -303,7 +349,7 @@ class ApiClient {
     }
     _pendingErasure = Set.unmodifiable(organizations);
     _phoneWipeRecorded = true;
-    await _persistUnpair();
+    await _persistStrictly();
   }
 
   /// Called after every local eraser completes. A failed final write is still
@@ -316,6 +362,9 @@ class ApiClient {
       // Do not retry a timed-out native delete here: it can still finish
       // later and remove the credentials of a new pairing. Keep pairing
       // blocked until the raw write finishes and the wipe is retried.
+      while (_storeWrites.isNotEmpty) {
+        await _waitForRawWrites();
+      }
       await _writeStore(const TokenState()).timeout(storeTimeout);
     } catch (_) {
       throw const LocalErasureException();
@@ -531,6 +580,10 @@ class ApiClient {
 
   Future<void> _waitForStoreWrites() async {
     await _writing;
+    await _waitForRawWrites();
+  }
+
+  Future<void> _waitForRawWrites() async {
     try {
       await Future.wait([
         for (final write in _storeWrites) write.catchError((_) {}),
@@ -541,8 +594,9 @@ class ApiClient {
     }
   }
 
-  Future<void> _persistUnpair() async {
+  Future<void> _persistStrictly({bool Function()? canPersist}) async {
     await _waitForStoreWrites();
+    if (canPersist?.call() == false) throw const LocalErasureException();
     _dirty = true;
     await _persist();
     if (_dirty) throw const LocalErasureException();
@@ -561,17 +615,22 @@ class ApiClient {
     if (!_dirty) return;
     if (!_loaded && !await _tryLoad()) return;
     for (var attempt = 1; attempt <= writeAttempts; attempt++) {
-      final tokens = _state;
-      final pending = _pendingErasure;
-      final deferred = _deferredErasure;
-      final wiping = _phoneWipeRecorded;
-      final snapshot = wiping
-          ? TokenState(pendingErasure: pending, wipePending: true)
-          : TokenState(
-              orgs: tokens.orgs,
-              selected: tokens.selected,
-              deferredErasure: deferred);
       try {
+        // A Dart timeout does not cancel the underlying secure-store
+        // write. Wait for it before taking a fresh snapshot and retrying.
+        while (_storeWrites.isNotEmpty) {
+          await _waitForRawWrites();
+        }
+        final tokens = _state;
+        final pending = _pendingErasure;
+        final deferred = _deferredErasure;
+        final wiping = _phoneWipeRecorded;
+        final snapshot = wiping
+            ? TokenState(pendingErasure: pending, wipePending: true)
+            : TokenState(
+                orgs: tokens.orgs,
+                selected: tokens.selected,
+                deferredErasure: deferred);
         await _writeStore(snapshot).timeout(storeTimeout);
         if (identical(tokens, _state) &&
             identical(pending, _pendingErasure) &&

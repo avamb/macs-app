@@ -60,20 +60,15 @@ OfflineDecision decideByCopy(
   String code, {
   required DateTime serverNow,
   Duration margin = Duration.zero,
+  bool clockTrusted = true,
   DateTime? Function(String ticketId)? ownEntryAt,
   DateTime? Function(String code)? ownEntryForCode,
 }) {
-  // A cancelled date admits nobody, whatever the code is (and whatever the
-  // age of the copy: red is the safe side of a stale copy).
-  if (copy != null && copy.session.status == 'cancelled') {
-    return const OfflineDecision(
-        verdict: ScanVerdict.refused,
-        reason: RefusalReason.cancelled,
-        wireReason: 'cancelled');
-  }
   final byCode = ownEntryForCode?.call(code);
-  final usable =
-      copy != null && serverNow.add(margin).isBefore(copy.validUntil);
+  final usable = clockTrusted &&
+      copy != null &&
+      !copy.needsRefresh &&
+      serverNow.add(margin).isBefore(copy.validUntil);
   final known = usable ? copy.index.find(code) : null;
   if (byCode != null && known == null) {
     // let in by this phone, the copy cannot say more
@@ -88,6 +83,12 @@ OfflineDecision decideByCopy(
         verdict: ScanVerdict.needsDecision,
         wireReason: 'copy_expired',
         yellow: YellowWhy.copyExpired);
+  }
+  if (copy.session.status == 'cancelled') {
+    return const OfflineDecision(
+        verdict: ScanVerdict.refused,
+        reason: RefusalReason.cancelled,
+        wireReason: 'cancelled');
   }
   final hit = known;
   final stored = hit == null ? null : copy.tickets[hit.ticketId];
@@ -148,19 +149,31 @@ OfflineDecision decideManualByCopy(
   String ticketId, {
   required DateTime serverNow,
   Duration margin = Duration.zero,
+  bool clockTrusted = true,
   DateTime? Function(String ticketId)? ownEntryAt,
 }) {
-  if (copy != null && copy.session.status == 'cancelled') {
-    return const OfflineDecision(
-        verdict: ScanVerdict.refused,
-        reason: RefusalReason.cancelled,
-        wireReason: 'cancelled');
-  }
-  if (copy == null || !serverNow.add(margin).isBefore(copy.validUntil)) {
+  final own = ownEntryAt?.call(ticketId);
+  if (!clockTrusted ||
+      copy == null ||
+      copy.needsRefresh ||
+      !serverNow.add(margin).isBefore(copy.validUntil)) {
+    if (own != null) {
+      return OfflineDecision(
+          verdict: ScanVerdict.refused,
+          reason: RefusalReason.alreadyUsed,
+          wireReason: 'already_used',
+          ownAt: own);
+    }
     return const OfflineDecision(
         verdict: ScanVerdict.needsDecision,
         wireReason: 'copy_expired',
         yellow: YellowWhy.copyExpired);
+  }
+  if (copy.session.status == 'cancelled') {
+    return const OfflineDecision(
+        verdict: ScanVerdict.refused,
+        reason: RefusalReason.cancelled,
+        wireReason: 'cancelled');
   }
   final stored = copy.tickets[ticketId];
   if (stored == null) {
@@ -169,7 +182,6 @@ OfflineDecision decideManualByCopy(
         reason: RefusalReason.unknown,
         wireReason: 'not_found');
   }
-  final own = ownEntryAt?.call(ticketId);
   final ticket = own == null
       ? stored
       : stored.copyWith(

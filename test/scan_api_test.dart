@@ -53,6 +53,7 @@ Map<String, dynamic> _result(
       'replayed': false,
       'conflict': false,
       'time_suspect': false,
+      'ticket': {'ticket_id': 't-1'},
       'counters': {'session_id': 's1', 'tickets_total': 320, 'entered': 115},
       ...?extra,
     };
@@ -109,7 +110,8 @@ class Rig {
   final List<String> more;
   final closedOrgs = <String?>[];
   final calls = <http.Request>[];
-  final serverClock = ServerClock();
+  late final serverClock =
+      ServerClock(now: () => phone, elapsed: () => phone.difference(_t0));
   late final ApiClient client;
   late final ApiScanRepository repo;
   DateTime phone = _t0;
@@ -354,7 +356,8 @@ void main() {
       var fail = true;
       final r = await _ready(Rig((req) {
         if (fail) throw TimeoutException('slow');
-        return answering((rec) => _result(rec['scan_id'] as String))(req);
+        return answering((rec) => _result(rec['scan_id'] as String,
+            kind: rec['kind'] as String))(req);
       }));
       await expectLater(r.repo.submit('s1', 'AAA'),
           throwsA(isA<ScanNotConfirmedException>()));

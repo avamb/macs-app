@@ -773,6 +773,16 @@ class AppLocalizationsEs extends AppLocalizations {
       'Este teléfono no pudo registrar la entrada. Escanea de nuevo o compruébalo en otro teléfono.';
 
   @override
+  String get scanCopyExpired => 'La copia sin conexión ha caducado';
+
+  @override
+  String get scanClockUntrusted =>
+      'La hora del teléfono no es fiable. Conéctate para verificarla.';
+
+  @override
+  String get scanRefreshCopy => 'Actualizar copia';
+
+  @override
   String get offlineOffBackup =>
       'El modo sin conexión está desactivado: este teléfono no pudo excluir los escaneos guardados de las copias de seguridad. Solo se puede escanear con conexión.';
 

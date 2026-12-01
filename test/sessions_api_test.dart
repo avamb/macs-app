@@ -495,6 +495,23 @@ void main() {
   });
 
   group('venue timezone', () {
+    test('session grouping uses trusted server time across midnight', () {
+      var wall = DateTime.utc(2026, 12, 4, 23, 55);
+      final clock = ServerClock(now: () => wall, elapsed: () => Duration.zero);
+      final container = ProviderContainer(overrides: [
+        clockProvider.overrideWithValue(() => wall),
+        serverClockProvider.overrideWithValue(clock),
+      ]);
+      addTearDown(container.dispose);
+      final now = container.read(sessionsClockProvider);
+      expect(now(), wall);
+      clock.observe(DateTime.utc(2026, 12, 5, 0, 5), receivedAt: wall);
+      expect(now(), DateTime.utc(2026, 12, 5, 0, 5));
+
+      wall = DateTime.utc(2026, 12, 4, 23);
+      expect(now(), wall);
+    });
+
     EventSession at(String start, String tz) =>
         parseSession(sessionJson('s', start: start, tz: tz));
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:arenasoldout_macs/api/api_exception.dart';
@@ -46,7 +47,9 @@ void main() {
     test('numbers by category, gate and latest entries, own entry included',
         () async {
       final r = Rig();
-      r.server.namesIncluded = true;
+      r.server
+        ..namesIncluded = true
+        ..namesEraseAt = DateTime.utc(2026, 12, 6);
       await r.ready(tickets: [
         tk('t1',
             enteredAt: DateTime.utc(2026, 12, 5, 17, 30),
@@ -272,6 +275,41 @@ void main() {
       expect(g.initialQuery, 'zzzz-nobody');
     });
 
+    testWidgets('summary hides names before the erased copy is reloaded',
+        (tester) async {
+      SessionSummary withName(String name) => SessionSummary(
+            byCategory: const [],
+            byGate: const [],
+            recent: [
+              RecentScan(
+                at: fixedNow,
+                guestName: name,
+                verdict: ScanVerdict.admitted,
+                gate: '',
+                ticketNumber: 'N-1',
+              ),
+            ],
+            namesIncluded: name.isNotEmpty,
+          );
+      final repo = _SummarySessions(Future.value(withName('Anna Novak')));
+      final container = await pumpApp(tester,
+          device: organizer,
+          size: const Size(360, 1100),
+          go: '/session/s1/summary',
+          overrides: [sessionsRepositoryProvider.overrideWithValue(repo)]);
+      expect(find.text('Anna Novak'), findsOneWidget);
+
+      final cleaned = Completer<SessionSummary>();
+      repo.result = cleaned.future;
+      container.read(guestNamesRevisionProvider('s1').notifier).state++;
+      await tester.pump();
+      expect(find.text('Anna Novak'), findsNothing);
+
+      cleaned.complete(withName(''));
+      await tester.pumpAndSettle();
+      expect(find.text('Ticket N-1'), findsOneWidget);
+    });
+
     testWidgets('sessions list offers the summary to an organizer',
         (tester) async {
       await pumpApp(tester, device: organizer, demo: true);
@@ -291,6 +329,20 @@ void main() {
       expect(find.text('כניסה ראשונה'), findsOneWidget);
     });
   });
+}
+
+class _SummarySessions implements SessionsRepository {
+  _SummarySessions(this.result);
+  Future<SessionSummary> result;
+
+  @override
+  Future<List<EventSession>> list() async => const [];
+
+  @override
+  Future<EventSession?> byId(String id) async => null;
+
+  @override
+  Future<SessionSummary> summary(String sessionId) => result;
 }
 
 class _CountingConflicts implements ConflictsRepository {

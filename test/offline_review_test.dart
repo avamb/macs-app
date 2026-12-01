@@ -438,15 +438,20 @@ void main() {
       await r.close();
     });
 
-    test('a result the app cannot read: not accepted, never deleted', () async {
+    test('a result the app cannot read stays queued under the same id',
+        () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await one(r, 'id-1');
       r.server.scanResult =
           (rec) => {'scan_id': rec['scan_id'], 'verdict': '?'};
       await r.engine.uploadOrg('o1');
       final s = r.store.peek('o1', 's1')!;
+      expect(s.queue.single.scanId, 'id-1');
+      expect(s.rejected, isEmpty);
+      r.server.scanResult = null;
+      await r.engine.uploadOrg('o1');
+      expect(r.server.scanBatches.last.single['scan_id'], 'id-1');
       expect(s.queue, isEmpty);
-      expect(s.rejected.single.reason, 'unreadable_result');
       await r.close();
     });
 
@@ -654,6 +659,8 @@ void main() {
       await r.ready(tickets: [tk('t1', holder: 'Jane Doe')]);
       await offline(r, 'CODE-t1');
       await r.engine.idle;
+      // The old process cannot write back into the restarted one's files.
+      r.engine.dispose();
       r.phone = _t0.add(const Duration(hours: 3));
       final app = restart(r);
       await app.engine.start();

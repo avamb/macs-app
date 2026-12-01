@@ -111,11 +111,16 @@ final Provider<OfflineEngine?> offlineEngineProvider =
     Provider<OfflineEngine?>((ref) {
   if (_demo(ref) || kIsWeb) return null;
   final files = DirOfflineFiles.inSupportDirectory();
+  var active = true;
   final engine = OfflineEngine(
     client: ref.watch(apiClientProvider),
     store: OfflineStore(files: files, keys: SecureOfflineKeyStore()),
     clock: ref.watch(serverClockProvider),
     onPassClosed: (org) => _passClosed(ref, org),
+    onNamesErased: (sessionId) => scheduleMicrotask(() {
+      if (active)
+        ref.read(guestNamesRevisionProvider(sessionId).notifier).state++;
+    }),
     // iOS: no offline copy unless its directory is out of every backup
     storageCheck: files.prepare,
   );
@@ -123,7 +128,10 @@ final Provider<OfflineEngine?> offlineEngineProvider =
     final d = ref.read(deviceRepositoryProvider);
     if (d is ApiDeviceRepository) d.orgWiped(org);
   };
-  ref.onDispose(engine.dispose);
+  ref.onDispose(() {
+    active = false;
+    engine.dispose();
+  });
   return engine;
 });
 
@@ -229,6 +237,17 @@ final passesRepositoryProvider = Provider<PassesRepository>((ref) => _demo(ref)
 /// The current time; screens never reach into the store for it.
 final clockProvider = Provider<DateTime Function()>(
     (ref) => _demo(ref) ? ref.watch(memoryStoreProvider).now : DateTime.now);
+
+/// The server's time for grouping sessions by day when the offset is trusted.
+final sessionsClockProvider = Provider<DateTime Function()>((ref) {
+  final wallClock = ref.watch(clockProvider);
+  if (_demo(ref)) return wallClock;
+  final clock = ref.watch(serverClockProvider);
+  return () {
+    final wall = wallClock();
+    return clock.synced ? clock.estimate(wall) : wall;
+  };
+});
 
 /// Why the phone is on the pairing screen after the server revoked the
 /// organization in use.
@@ -515,9 +534,15 @@ final sessionZoneProvider =
   return '';
 });
 
-final summaryProvider = FutureProvider.autoDispose
-    .family<SessionSummary, String>(
-        (ref, id) => ref.watch(sessionsRepositoryProvider).summary(id));
+/// Changes when an offline copy loses its names, including while disconnected.
+final guestNamesRevisionProvider =
+    StateProvider.autoDispose.family<int, String>((ref, id) => 0);
+
+final summaryProvider =
+    FutureProvider.autoDispose.family<SessionSummary, String>((ref, id) {
+  ref.watch(guestNamesRevisionProvider(id));
+  return ref.watch(sessionsRepositoryProvider).summary(id);
+});
 
 /// The double passes of a session. Only an organizer's device asks: any other
 /// device answers [ConflictsHiddenException] without a request.
@@ -542,13 +567,18 @@ final notAcceptedProvider =
   return (scan as NotAcceptedSource).notAcceptedScans();
 });
 
-final guestsProvider = FutureProvider.autoDispose.family<List<Guest>, String>(
-    (ref, id) => ref.watch(guestsRepositoryProvider).list(id));
+final guestsProvider =
+    FutureProvider.autoDispose.family<List<Guest>, String>((ref, id) {
+  ref.watch(guestNamesRevisionProvider(id));
+  return ref.watch(guestsRepositoryProvider).list(id);
+});
 
 /// The guest list of a session with what decides what the screen shows.
-final guestListingProvider = FutureProvider.autoDispose
-    .family<GuestListing, String>(
-        (ref, id) => ref.watch(guestsRepositoryProvider).listing(id));
+final guestListingProvider =
+    FutureProvider.autoDispose.family<GuestListing, String>((ref, id) {
+  ref.watch(guestNamesRevisionProvider(id));
+  return ref.watch(guestsRepositoryProvider).listing(id);
+});
 
 /// Whether this device may open the guest list: an organizer device always,
 /// a controller pass only when the organizer allowed it (`show_guest_names`).

@@ -1311,6 +1311,24 @@ abstract class AppLocalizations {
   /// **'This phone could not record the entry. Scan again or check on another phone.'**
   String get reasonNotRecorded;
 
+  /// No description provided for @scanCopyExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline copy expired'**
+  String get scanCopyExpired;
+
+  /// No description provided for @scanClockUntrusted.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone clock is unreliable. Connect to verify the time.'**
+  String get scanClockUntrusted;
+
+  /// No description provided for @scanRefreshCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh copy'**
+  String get scanRefreshCopy;
+
   /// No description provided for @offlineOffBackup.
   ///
   /// In en, this message translates to:

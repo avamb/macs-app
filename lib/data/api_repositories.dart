@@ -86,7 +86,7 @@ class ApiDeviceRepository implements DeviceRepository {
     final t = _client.state.current;
     if (t == null) return null;
     final info = ScannerMe.fromJson(t.me).toDeviceInfo();
-    return _closedSeen.contains(t.orgId)
+    return t.passCloseRecorded || _closedSeen.contains(t.orgId)
         ? info.copyWith(passClosed: true)
         : info;
   }
@@ -97,7 +97,9 @@ class ApiDeviceRepository implements DeviceRepository {
   /// (captured before it was sent); the selected one when omitted.
   Future<void> passClosedSeen([String? orgId]) async {
     final org = orgId ?? _client.state.selected;
-    if (org == null || !_closedSeen.add(org)) return;
+    if (org == null) return;
+    _offline?.markPassClosed(org);
+    if (!_closedSeen.add(org)) return;
     if (org == _client.state.selected) {
       _current = _fromState();
       if (!_changes.isClosed) _changes.add(DeviceChange(_current));
@@ -437,12 +439,27 @@ class ApiDeviceRepository implements DeviceRepository {
   }
 
   Future<void> _refreshOrg(String org) async {
+    final binding = _client.state.orgs[org];
+    if (binding == null) return;
+    final pairing = binding.pairingId;
+    final wasClosed = binding.passCloseRecorded ||
+        ScannerMe.fromJson(binding.me).passClosed ||
+        _closedSeen.contains(org);
+    final epoch = _offline?.copyEpoch(org);
+    bool stillCurrent() =>
+        _client.state.orgs[org]?.pairingId == pairing &&
+        _offline?.copyEpoch(org) == epoch;
     try {
       final me = await _client.authed('GET', '/v1/scanner-app/me', orgId: org);
-      await _client.updateMe(org, me);
+      if (!stillCurrent()) return;
+      await _client.updateMe(org, me, expectedPairing: pairing);
+      if (!stillCurrent()) return;
       // The pass is back: the "seen closed" mark of this organization goes.
       final stored = _client.state.orgs[org]?.me;
       if (stored != null && !ScannerMe.fromJson(stored).passClosed) {
+        if (epoch != null && wasClosed) {
+          _offline?.passReopened(org, pairing, epoch);
+        }
         _closedSeen.remove(org);
       }
       if (org == _client.state.selected) {
@@ -629,6 +646,7 @@ class ApiSessionsRepository implements SessionsRepository {
   }
 
   Future<void> _passClosed(String? org) async {
+    if (org != null) _offline?.markPassClosed(org);
     try {
       await onPassClosed?.call(org);
     } catch (_) {
@@ -965,14 +983,19 @@ class ApiScanRepository
   }
 
   Future<void> _closed(String? org, {_ScanBinding? binding}) async {
+    final epoch = org != null && (binding == null || _isCurrentBinding(binding))
+        ? _offline?.markPassClosed(org)
+        : null;
     try {
       await onPassClosed?.call(org);
     } catch (_) {
       // telling the app is best effort
     }
     // The queue goes up first, then the copies go (V.1).
-    if (org != null && (binding == null || _isCurrentBinding(binding))) {
-      unawaited(_offline?.closeOrg(org));
+    if (org != null &&
+        epoch != null &&
+        (binding == null || _isCurrentBinding(binding))) {
+      unawaited(_offline?.closeOrg(org, epoch: epoch));
     }
   }
 
@@ -989,11 +1012,13 @@ class ApiScanRepository
     if (p == null) {
       final id = newUuidV4(_random);
       final at = _now();
+      final clockSynced = clock.synced;
+      final scannedAt = clockSynced ? clock.estimate(at) : at;
       p = _PendingScan(id, at, {
         'scan_id': id,
         ...fields,
-        'scanned_at': clock.estimate(at).toUtc().toIso8601String(),
-        'clock_synced': clock.synced,
+        'scanned_at': scannedAt.toUtc().toIso8601String(),
+        'clock_synced': clockSynced,
       });
       _pending[key] = p;
     }
@@ -1041,14 +1066,14 @@ class ApiScanRepository
     // the answer belongs to the old one and is used for nothing.
     _requireBinding(binding);
     _ok();
-    final serverTime = DateTime.tryParse('${body['server_time']}');
-    if (serverTime != null) clock.observe(serverTime, receivedAt: _now());
     final ScanAnswer a;
     try {
-      a = ScanAnswer.fromBody(body, p.scanId);
+      a = ScanAnswer.fromBody(body, p.scanId, kind: p.record['kind'] as String);
     } on FormatException {
       throw const ScanNotConfirmedException();
     }
+    final serverTime = a.serverTime;
+    if (serverTime != null) clock.observe(serverTime, receivedAt: _now());
     _settle(key, p);
     final c = a.counters;
     if (c != null) _counters[c.sessionId] = _CountersAt(c, ++_tick);
@@ -1480,6 +1505,7 @@ class ApiScanRepository
     var syncing = false;
     var offlineOff = false;
     var unreadable = 0;
+    var copyExpired = false;
     if (e != null && org != null) {
       offlineOff = !await e.usable;
       try {
@@ -1492,6 +1518,7 @@ class ApiScanRepository
       setAside = await e.setAsideQueues(org);
       syncing = e.uploading(org) && unsynced > 0;
       c ??= await e.copyCounters(org, sessionId);
+      copyExpired = await e.hasExpiredCopy(org, sessionId);
     }
     return ScanStatus(
       entered: c?.entered ?? 0,
@@ -1507,6 +1534,8 @@ class ApiScanRepository
       setAside: setAside,
       offlineOff: offlineOff,
       unreadable: unreadable,
+      clockUntrusted: e != null && org != null && !offlineOff && !clock.synced,
+      copyExpired: copyExpired,
     );
   }
 

@@ -154,6 +154,24 @@ class GatedTokenDeletionStore extends FakeStore {
   }
 }
 
+class GatedTokenWriteStore extends FakeStore {
+  GatedTokenWriteStore(super.initial);
+
+  final started = Completer<void>();
+  final release = Completer<void>();
+  final snapshots = <TokenState>[];
+
+  @override
+  Future<void> write(TokenState state) async {
+    snapshots.add(state);
+    if (snapshots.length == 1) {
+      started.complete();
+      await release.future;
+    }
+    await super.write(state);
+  }
+}
+
 http.Response refreshOk(String access, String refresh) => json(200, {
       'access_token': access,
       'access_expires_at': _now.add(const Duration(hours: 1)).toIso8601String(),
@@ -645,6 +663,27 @@ void main() {
 
   // ---- item 1 ------------------------------------------------------------
   group('storage writes', () {
+    test('a timed-out native write cannot overtake the pass-close marker',
+        () async {
+      final store = GatedTokenWriteStore(stateOf([tokens('o1')], 'o1'));
+      final rig = Rig((_) => http.Response('', 204),
+          store: store, storeTimeout: const Duration(milliseconds: 100));
+      await rig.client.init();
+      final oldWrite = rig.client.updateMe('o1', meBody('o1', label: 'Before'));
+      await store.started.future;
+      final closing = rig.client
+          .recordPassClosure('o1', rig.client.state.orgs['o1']!.pairingId);
+      try {
+        await Future<void>.delayed(const Duration(milliseconds: 135));
+        expect(store.snapshots, hasLength(1));
+      } finally {
+        store.release.complete();
+      }
+      await oldWrite;
+      expect(await closing, isTrue);
+      expect(store.saved.orgs['o1']!.passCloseRecorded, isTrue);
+    });
+
     test('a write that fails once is retried and does not poison later writes',
         () async {
       final store = FakeStore()..failWrites = 1;

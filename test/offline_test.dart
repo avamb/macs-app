@@ -130,6 +130,22 @@ class FakeServer {
   /// Answers a request before the routes below when it returns non-null.
   Future<http.Response?> Function(http.Request req)? extra;
 
+  Map<String, dynamic> _defaultScanResult(Map<String, dynamic> rec) {
+    final offline = rec['offline'];
+    final refused = offline is Map && offline['verdict'] == 'refused';
+    return {
+      'scan_id': rec['scan_id'],
+      'kind': rec['kind'],
+      'verdict': refused ? 'refused' : 'admitted',
+      if (refused) 'reason': offline['reason'],
+      'marked': !refused && rec['kind'] != 'check',
+      'replayed': false,
+      'conflict': false,
+      'ticket': {'ticket_id': rec['ticket_id'] ?? 't1'},
+      'counters': {'session_id': 's1', 'tickets_total': 9, 'entered': 3},
+    };
+  }
+
   Future<http.Response> handle(http.Request req) async {
     requests.add(req);
     if (offline) throw http.ClientException('no connection');
@@ -184,20 +200,15 @@ class FakeServer {
         'server_time': now().toUtc().toIso8601String(),
         'results': [
           for (final r in recs)
-            scanResult?.call(r) ??
-                {
-                  'scan_id': r['scan_id'],
-                  'kind': r['kind'],
-                  'verdict': 'admitted',
-                  'marked': true,
-                  'replayed': false,
-                  'conflict': false,
-                  'counters': {
-                    'session_id': 's1',
-                    'tickets_total': 9,
-                    'entered': 3
-                  },
-                },
+            if (scanResult case final custom?)
+              {
+                'kind': r['kind'],
+                'marked': false,
+                'ticket': {'ticket_id': r['ticket_id'] ?? 't1'},
+                ...custom(r),
+              }
+            else
+              _defaultScanResult(r),
         ],
       });
     }
@@ -285,7 +296,12 @@ class Rig {
     this.closedCalls,
     TokenStore? tokenStore,
     Future<bool> Function()? storageCheck,
+    ServerClock? clock,
+    void Function(String sessionId)? onNamesErased,
+    Future<void> Function(String?)? onPassClosed,
   }) {
+    this.clock = clock ??
+        ServerClock(now: () => phone, elapsed: () => phone.difference(_t0));
     server = FakeServer(() => phone);
     client = ApiClient(
       baseUrl: 'https://api.test',
@@ -301,14 +317,18 @@ class Rig {
     engine = OfflineEngine(
       client: client,
       store: store,
-      clock: clock,
+      clock: this.clock,
       now: () => phone,
       downloader: CopyDownloader(client, pageLimit: pageLimit),
       storageCheck: storageCheck,
-      onPassClosed: (org) async => closedCalls?.add(org),
+      onPassClosed: (org) async {
+        closedCalls?.add(org);
+        await onPassClosed?.call(org);
+      },
+      onNamesErased: onNamesErased,
     );
     repo = ApiScanRepository(client,
-        clock: clock,
+        clock: this.clock,
         now: () => phone,
         offline: engine,
         decisionTimeout: decisionTimeout);
@@ -318,7 +338,7 @@ class Rig {
   DateTime phone = _t0;
   final files = FlakyFiles();
   final keys = MemoryOfflineKeyStore();
-  final clock = ServerClock();
+  late final ServerClock clock;
   late final FakeServer server;
   late final ApiClient client;
   late final OfflineStore store;

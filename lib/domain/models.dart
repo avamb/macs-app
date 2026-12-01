@@ -360,6 +360,8 @@ class ScanStatus {
     this.setAside = 0,
     this.offlineOff = false,
     this.unreadable = 0,
+    this.clockUntrusted = false,
+    this.copyExpired = false,
   });
 
   /// Saved records the phone cannot read now (offline mode off with files
@@ -370,6 +372,9 @@ class ScanStatus {
   /// Offline mode is off on this phone: its data could not be kept out of
   /// backups (iOS). Scanning works only with a connection.
   final bool offlineOff;
+
+  final bool clockUntrusted;
+  final bool copyExpired;
 
   final int entered;
   final int total;

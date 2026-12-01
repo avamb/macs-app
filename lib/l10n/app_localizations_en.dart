@@ -767,6 +767,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'This phone could not record the entry. Scan again or check on another phone.';
 
   @override
+  String get scanCopyExpired => 'Offline copy expired';
+
+  @override
+  String get scanClockUntrusted =>
+      'Phone clock is unreliable. Connect to verify the time.';
+
+  @override
+  String get scanRefreshCopy => 'Refresh copy';
+
+  @override
   String get offlineOffBackup =>
       'Offline mode is off: this phone could not keep its saved scans out of backups. Scanning works only with a connection.';
 

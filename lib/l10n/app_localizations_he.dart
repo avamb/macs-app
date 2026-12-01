@@ -749,6 +749,16 @@ class AppLocalizationsHe extends AppLocalizations {
       'הטלפון לא הצליח לרשום את הכניסה. סרקו שוב או בדקו בטלפון אחר.';
 
   @override
+  String get scanCopyExpired => 'תוקף העותק הלא מקוון פג';
+
+  @override
+  String get scanClockUntrusted =>
+      'השעה בטלפון אינה אמינה. התחברו לרשת כדי לאמת את השעה.';
+
+  @override
+  String get scanRefreshCopy => 'רענון העותק';
+
+  @override
   String get offlineOffBackup =>
       'מצב לא מקוון כבוי: הטלפון לא הצליח להוציא את הסריקות השמורות מהגיבויים. אפשר לסרוק רק עם חיבור.';
 

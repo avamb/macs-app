@@ -262,6 +262,9 @@ class SessionState {
 
   /// The leftovers that may carry names were deleted after the names' time.
   bool namesPurged = false;
+  bool deleteNamedCopy = false;
+  int namesRevision = 0;
+  Future<void>? namesPurge;
 
   /// Its files could not be READ (a storage error, not "no file"): nothing
   /// is written over them, the phone decides nothing by it (yellow) and the
@@ -271,6 +274,11 @@ class SessionState {
 
   bool _dirty = false;
   Future<void>? _saving;
+  SessionCopy? _savedCopy;
+
+  bool discardPending = false;
+  Future<void>? discardingCopy;
+  Timer? discardRetry;
 
   /// The queue file: writes are chained, [_qWritten] is what is on disk now
   /// (null = no file).
@@ -286,6 +294,7 @@ class SessionState {
 
   bool get isEmpty =>
       copy == null &&
+      !discardPending &&
       queue.isEmpty &&
       log.isEmpty &&
       overlay.isEmpty &&
@@ -556,6 +565,9 @@ class OfflineStore {
     final copyName = offlineFileName(org, session);
     final queueName = offlineQueueFileName(org, session);
     try {
+      final discard = mem?.discardPending == true ||
+          await files.read('$copyName.discard') != null ||
+          await files.read('$copyName.discard.tmp') != null;
       final key = await _readKey(org);
       final copyBytes = await files.read(copyName);
       final queueBytes = await files.read(queueName);
@@ -598,6 +610,10 @@ class OfflineStore {
             await _keepAside(queueName, throwOnFailure: true);
           }
         }
+      }
+      if (discard) {
+        state.discardPending = true;
+        state.copy = null;
       }
     } on _ErasedMeanwhile {
       state = SessionState(org, session)..gen = -1;
@@ -686,18 +702,80 @@ class OfflineStore {
   /// Leftovers of a session's copy that may still carry names: a half
   /// written `.tmp` and copies set aside as `.bad`. The set-aside queue
   /// files stay (no names in them; they are counted).
-  Future<void> purgeCopyLeftovers(String org, String session) =>
-      _locked(_id(org, session), () async {
-        final copyName = offlineFileName(org, session);
-        try {
-          for (final name in await files.list()) {
-            if (name == '$copyName.tmp' ||
-                (name.startsWith('$copyName.') && name.endsWith('.bad'))) {
-              await files.delete(name);
-            }
-          }
-        } catch (_) {}
+  Future<void> purgeNamedCopy(SessionState state, {required bool deleteCopy}) =>
+      _locked(_id(state.orgId, state.sessionId), () async {
+        if (!_writable(state)) return;
+        await _purgeCopyFiles(offlineFileName(state.orgId, state.sessionId),
+            deleteCopy: deleteCopy);
       });
+
+  /// The marker prevents a rejected copy from being published on restart
+  /// before its canonical, temporary and quarantined files are gone.
+  Future<void> purgeDiscardedCopy(SessionState state) async {
+    final id = _id(state.orgId, state.sessionId);
+    final name = offlineFileName(state.orgId, state.sessionId);
+    final marker = '$name.discard';
+    await _locked(id, () async {
+      if (!_writable(state)) throw const _ErasedMeanwhile();
+      if (await files.read(marker) == null) {
+        try {
+          await files.write(marker, const [1]);
+        } catch (_) {
+          // A failure to create a file may still allow the old files to
+          // be deleted. Keep trying until the entire copy is gone.
+        }
+      }
+    });
+    // Older copies can still be the sole durable source of queued scans.
+    if (!await persistQueue(state)) throw StateError('queue not saved');
+    await _locked(id, () async {
+      if (!_writable(state)) throw const _ErasedMeanwhile();
+      await _purgeCopyFiles(name, deleteCopy: true);
+      await files.delete('$marker.tmp');
+      await files.delete(marker);
+      state._savedCopy = null;
+      state.discardPending = false;
+    });
+  }
+
+  static final _copyArtifact =
+      RegExp(r'^([A-Za-z0-9_-]+)\.sealed\.(?:tmp|\d+\.bad)$');
+
+  /// A copy-only temporary or quarantined file has no deadline to enforce
+  /// once the committed copy is gone. Remove it under the session lock.
+  Future<void> scrubOrphanedCopyArtifacts(String org) async {
+    final gen = generation(org);
+    final prefix = offlineFilePrefix(org);
+    final sessions = <String>{};
+    for (final name in await files.list()) {
+      if (!name.startsWith(prefix)) continue;
+      final match = _copyArtifact.firstMatch(name.substring(prefix.length));
+      if (match != null) sessions.add(match.group(1)!);
+    }
+    for (final sid in sessions) {
+      await _locked(_id(org, sid), () async {
+        if (generation(org) != gen) return;
+        final copyName = offlineFileName(org, sid);
+        if (await files.read(copyName) == null && generation(org) == gen) {
+          await _purgeCopyFiles(copyName, deleteCopy: false);
+        }
+      });
+    }
+  }
+
+  Future<void> _purgeCopyFiles(String copyName,
+      {required bool deleteCopy}) async {
+    if (deleteCopy) {
+      await files.delete(copyName);
+      await files.delete('$copyName.tmp');
+    }
+    for (final name in await files.list()) {
+      if ((!deleteCopy && name == '$copyName.tmp') ||
+          (name.startsWith('$copyName.') && name.endsWith('.bad'))) {
+        await files.delete(name);
+      }
+    }
+  }
 
   /// Loads every session known on disk and throws if the directory could not
   /// be read. Destructive flows use this rather than the best-effort cache
@@ -713,19 +791,19 @@ class OfflineStore {
     return (states: loaded(org).toList(), setAside: setAside);
   }
 
+  static final _sessionFile =
+      RegExp(r'^([A-Za-z0-9_-]+)\.(?:queue|sealed(?:\.discard(?:\.tmp)?)?)$');
+
   Future<void> _loadListedSessions(String org, int gen) async {
     final prefix = offlineFilePrefix(org);
     final names = await files.list();
     if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
     final seen = <String>{};
     for (final name in names) {
-      final ext = name.endsWith('.sealed')
-          ? '.sealed'
-          : name.endsWith('.queue')
-              ? '.queue'
-              : null;
-      if (!name.startsWith(prefix) || ext == null) continue;
-      final session = name.substring(prefix.length, name.length - ext.length);
+      if (!name.startsWith(prefix)) continue;
+      final match = _sessionFile.firstMatch(name.substring(prefix.length));
+      if (match == null) continue;
+      final session = match.group(1)!;
       if (!seen.add(session)) continue;
       await state(org, session);
       if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
@@ -761,6 +839,14 @@ class OfflineStore {
     if (!_writable(s)) return;
     s._dirty = true;
     s._saving ??= _saveLoop(s).whenComplete(() => s._saving = null);
+  }
+
+  Future<bool> copySaved(SessionState state, SessionCopy copy) async {
+    await state._saving;
+    return _writable(state) &&
+        !state.discardPending &&
+        identical(state.copy, copy) &&
+        identical(state._savedCopy, copy);
   }
 
   final Map<String, Future<List<int>>> _keyFlights = {};
@@ -852,19 +938,32 @@ class OfflineStore {
         // the queue first: whatever happens to the copy, it is on disk
         if (!await persistQueue(s)) throw StateError('queue not saved');
         await _locked(_id(s.orgId, s.sessionId), () async {
-          if (!_writable(s)) return;
-          if (s.copy == null) {
+          if (!_writable(s) || s.discardPending) return;
+          final copy = s.copy;
+          if (copy == null) {
             await files.delete(name);
           } else {
             final key = await _ensureKey(s.orgId);
             final bytes =
                 await _sealer.seal(key, s.orgId, s.sessionId, s.encode());
-            if (!_writable(s)) return;
+            if (!_writable(s) || s.discardPending) return;
             await files.write(name, bytes);
           }
+          s._savedCopy = copy;
         });
       } catch (_) {
-        // the next change or flush tries again
+        // A failed quarantine write must not leave the former copy usable
+        // on restart. The protected queue is independent of this file.
+        if (s.copy?.needsRefresh == true) {
+          try {
+            await _locked(_id(s.orgId, s.sessionId), () async {
+              if (_writable(s) && s.copy?.needsRefresh == true) {
+                await files.delete(name);
+              }
+            });
+          } catch (_) {}
+        }
+        // The next change or flush tries again.
         s._dirty = _writable(s);
         if ((_erasures[s.orgId] ?? 0) != gen) s._dirty = false;
         return;
@@ -931,7 +1030,7 @@ class OfflineStore {
   }
 
   static final _scannerFile = RegExp(
-      r'^[A-Za-z0-9_-]+__[A-Za-z0-9_-]+\.(?:queue|sealed)(?:\.tmp|\.\d+\.bad)?$');
+      r'^[A-Za-z0-9_-]+__[A-Za-z0-9_-]+\.(?:queue(?:\.tmp|\.\d+\.bad)?|sealed(?:\.tmp|\.\d+\.bad|\.discard(?:\.tmp)?)?)$');
 
   Future<Set<String>> localOrganizationIds() async => {
         ...await keys.organizationIds(),
@@ -975,6 +1074,7 @@ class OfflineStore {
   /// first, a later one sees [SessionState.dropped] and writes nothing, and a
   /// new state of the session is read only after the delete.
   Future<void> dropSession(SessionState s) {
+    if (s.discardPending) return Future.value();
     final id = _id(s.orgId, s.sessionId);
     s.dropped = true;
     s._dirty = false;

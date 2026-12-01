@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:arenasoldout_macs/data/api_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/data/repositories.dart';
@@ -16,7 +18,9 @@ void main() {
 
     Future<(Rig, ApiGuestsRepository)> rig({bool names = true}) async {
       final r = Rig();
-      r.server.namesIncluded = names;
+      r.server
+        ..namesIncluded = names
+        ..namesEraseAt = DateTime.utc(2026, 12, 6);
       await r.ready(tickets: [
         tk('t1', holder: 'Anna Novak'),
         vipOf(tk('t2', holder: 'Hana Levi')),
@@ -496,6 +500,36 @@ void main() {
       expect(find.text('Ticket N-a'), findsOneWidget);
     });
 
+    testWidgets('erasure hides an open list and dialog while reloading',
+        (tester) async {
+      final repo = _FakeGuests([
+        guest('a', 'Anna Novak', entered: true, undoable: true),
+      ]);
+      final container = await pumpApp(tester,
+          device: organizer,
+          go: '/session/s1/guests',
+          overrides: [guestsRepositoryProvider.overrideWithValue(repo)]);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Undo mark'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Anna Novak'), findsWidgets);
+
+      final cleaned = Completer<GuestListing>();
+      repo.delayedListing = cleaned.future;
+      container.read(guestNamesRevisionProvider('s1').notifier).state++;
+      await tester.pump();
+      expect(
+          find.textContaining('Anna Novak', skipOffstage: false), findsNothing);
+      expect(find.textContaining('Ticket N-a'), findsOneWidget);
+
+      cleaned.complete(GuestListing([
+        guest('a', '', entered: true, undoable: true),
+      ], namesIncluded: false));
+      await tester.tap(find.byKey(const ValueKey('undo-mark-yes')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ticket N-a'), findsOneWidget);
+      expect(repo.unmarked, ['a']);
+    });
+
     testWidgets(
         'a controller pass past the names time keeps the list, '
         'without names', (tester) async {
@@ -567,6 +601,7 @@ void main() {
 class _FakeGuests implements GuestsRepository {
   _FakeGuests(this.guests, {this.names = true});
   List<Guest> guests;
+  Future<GuestListing>? delayedListing;
   final bool names;
   final marked = <String>[];
   final unmarked = <String>[];
@@ -575,8 +610,9 @@ class _FakeGuests implements GuestsRepository {
   Future<List<Guest>> list(String sessionId) async => guests;
 
   @override
-  Future<GuestListing> listing(String sessionId) async =>
-      GuestListing(guests, namesIncluded: names);
+  Future<GuestListing> listing(String sessionId) =>
+      delayedListing ??
+      Future.value(GuestListing(guests, namesIncluded: names));
 
   @override
   Future<void> markEntered(String sessionId, String ticketId) async {

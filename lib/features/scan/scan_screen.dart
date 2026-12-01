@@ -44,6 +44,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   final _filter = ReadFilter();
 
   ScanResult? _result;
+  int _resultNamesRevision = 0;
+  bool _resultFromCopy = false;
   bool _resultCheckOnly = false;
   bool _submitting = false;
   bool _deciding = false;
@@ -175,6 +177,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _resumed = state == AppLifecycleState.resumed;
     _syncActive();
+    if (_resumed && _routeCurrent && !_closed) {
+      ref.invalidate(scanStatusProvider(widget.sessionId));
+    }
     // Back in the foreground with the closed state shown: ask at once.
     if (_resumed && _routeCurrent && _closed) unawaited(_rereadMe());
   }
@@ -318,6 +323,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (_busy) return;
     if (typed) _filter.markHeld(code, at: DateTime.now());
     final checkOnly = ref.read(scanModeProvider) == ScanMode.checkOnly;
+    final namesRevision =
+        ref.read(guestNamesRevisionProvider(widget.sessionId));
     setState(() => _submitting = true);
     final ScanResult r;
     try {
@@ -348,6 +355,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     setState(() {
       _submitting = false;
       _result = r;
+      _resultNamesRevision = namesRevision;
+      _resultFromCopy = r.decidedByPhone;
       _resultCheckOnly = checkOnly;
       _refreshLast();
     });
@@ -522,8 +531,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _syncNow() async {
-    await ref.read(scanRepositoryProvider).syncNow();
-    ref.invalidate(scanStatusProvider(widget.sessionId));
+    try {
+      await ref.read(scanRepositoryProvider).syncNow();
+    } finally {
+      if (mounted) ref.invalidate(scanStatusProvider(widget.sessionId));
+    }
   }
 
   /// The scans the server did not accept; the counts are read again after.
@@ -605,9 +617,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       _deviceClosed = closed;
       _syncActive();
     });
-    // The server decides who may see names: outside the demo a name is shown
-    // whenever one came with the result.
+    // Outside the demo the server controls names. An offline result also
+    // loses its name when the copy that supplied it erases names.
     final demoData = ref.watch(dataSourceProvider) == DataSource.demo;
+    final namesRevision =
+        ref.watch(guestNamesRevisionProvider(widget.sessionId));
     if (_closed) {
       return Scaffold(
         appBar: AppBar(title: Text(session?.name ?? l.scanTitle)),
@@ -815,7 +829,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                   onDismiss: () => setState(() => _result = null),
                   onDecide: _decide,
                   canSeeGuestName:
-                      demoData ? (device?.canSeeGuestNames ?? false) : true,
+                      (!demoData || (device?.canSeeGuestNames ?? false)) &&
+                          (!_resultFromCopy ||
+                              namesRevision == _resultNamesRevision),
                   // Only instant mode closes by itself; check only keeps
                   // every result, green included, until the controller taps.
                   autoClose: mode == ScanMode.instant && !_resultCheckOnly,
@@ -1312,6 +1328,43 @@ class _StatusBar extends StatelessWidget {
                         foregroundColor: Tokens.onResultDark),
                     onPressed: onShowNotAccepted,
                     child: Text(l.notAcceptedShow),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (!status.offlineOff && (status.copyExpired || status.clockUntrusted))
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: Container(
+              color: Tokens.resultYellow,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              margin: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.warning_amber, color: Tokens.onResultDark),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (status.copyExpired)
+                          Text(l.scanCopyExpired,
+                              key: const ValueKey('scan-copy-expired')),
+                        if (status.clockUntrusted)
+                          Text(l.scanClockUntrusted,
+                              key: const ValueKey('scan-clock-untrusted')),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('scan-refresh-copy'),
+                    style: TextButton.styleFrom(
+                        minimumSize: Tokens.minTouch,
+                        foregroundColor: Tokens.onResultDark),
+                    onPressed: onSync,
+                    child: Text(l.scanRefreshCopy),
                   ),
                 ],
               ),

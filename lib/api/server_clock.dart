@@ -15,15 +15,17 @@ import 'token_store.dart';
 
 /// One measured offset.
 class ClockSample {
-  const ClockSample(this.offset, this.measuredAt);
+  const ClockSample(this.offset, this.measuredAt, {this.trusted = true});
   final Duration offset;
 
   /// The phone's time of the measurement.
   final DateTime measuredAt;
+  final bool trusted;
 
   Map<String, dynamic> toJson() => {
         'offset_ms': offset.inMilliseconds,
         'measured_at': measuredAt.toUtc().toIso8601String(),
+        if (!trusted) 'trusted': false,
       };
 
   static ClockSample? fromJson(Object? v) {
@@ -31,7 +33,8 @@ class ClockSample {
     final ms = v['offset_ms'];
     final at = DateTime.tryParse('${v['measured_at']}');
     if (ms is! num || at == null) return null;
-    return ClockSample(Duration(milliseconds: ms.toInt()), at);
+    return ClockSample(Duration(milliseconds: ms.toInt()), at,
+        trusted: v['trusted'] != false);
   }
 }
 
@@ -93,7 +96,7 @@ class ServerClock {
   final Duration saveEvery;
 
   /// A kept offset older than this (the longest term of a copy, G.6) is not
-  /// trusted after a restart: the phone judges with the margin instead.
+  /// trusted for offline decisions.
   final Duration maxSampleAge;
 
   /// The phone's wall clock may drift this much against the time that really
@@ -114,11 +117,17 @@ class ServerClock {
   /// that moment. A wall clock moved by hand (or by the network) shows as a
   /// difference between the two, and the offset is dropped.
   DateTime? _anchorWall;
+  DateTime? _anchorServer;
+  DateTime? _lastServerSample;
   Duration _anchorElapsed = Duration.zero;
+  Duration _ageAtAnchor = Duration.zero;
+  Future<void> _writing = Future.value();
 
-  void _anchor() {
+  void _anchor(DateTime serverNow, {Duration sampleAge = Duration.zero}) {
     _anchorWall = _now();
+    _anchorServer = serverNow;
     _anchorElapsed = _elapsed();
+    _ageAtAnchor = sampleAge.isNegative ? Duration.zero : sampleAge;
   }
 
   final List<void Function()> _listeners = [];
@@ -149,8 +158,12 @@ class ServerClock {
     if (w != null) {
       final wall = _now().difference(w);
       final real = _elapsed() - _anchorElapsed;
-      if ((wall - real).abs() > maxDrift) {
-        _synced = false; // until the next answer of the server
+      if ((wall - real).abs() > maxDrift ||
+          _ageAtAnchor + real >= maxSampleAge) {
+        _synced = false;
+        if (store != null) {
+          _save(ClockSample(Duration.zero, _now(), trusted: false));
+        }
         _changed();
         return false;
       }
@@ -164,7 +177,15 @@ class ServerClock {
   /// G.6) must then be done at once, on the safe side.
   bool get untrusted => _restored.isCompleted && !synced;
 
+  Duration? get freshnessRemaining => synced
+      ? maxSampleAge - _ageAtAnchor - (_elapsed() - _anchorElapsed)
+      : null;
+
   Duration get offset => _offset;
+
+  Duration get elapsed => _elapsed();
+
+  Future<void> get idle => _writing;
 
   /// Completes once the kept offset was read (at once without a store); the
   /// first one to ask starts the read.
@@ -183,10 +204,12 @@ class ServerClock {
         _offset = s.offset;
         _synced = true;
         _saved = s;
-        _anchor();
+        _lastServerSample = s.measuredAt.add(s.offset);
+        _anchor(_now().add(s.offset),
+            sampleAge: _now().difference(s.measuredAt));
       }
     } catch (_) {
-      // nothing kept, or unreadable: the phone judges with a margin
+      // Offline decisions require verified time.
     } finally {
       if (!_restored.isCompleted) {
         _restored.complete();
@@ -199,17 +222,27 @@ class ServerClock {
   /// ago by the wall clock, and not in its future (a clock moved back).
   bool _fresh(ClockSample s) {
     final age = _now().difference(s.measuredAt);
-    return age >= -maxDrift && age <= maxSampleAge;
+    return s.trusted && age >= -maxDrift && age < maxSampleAge;
   }
 
   /// [serverTime] came with an answer the phone received at [receivedAt].
   void observe(DateTime serverTime, {required DateTime receivedAt}) {
+    final lastSample = _lastServerSample;
+    if (lastSample != null && !serverTime.isAfter(lastSample)) return;
+    // Keep progressing across wall-clock rollbacks and delayed replies. A
+    // server timestamp was taken before the response reached this phone,
+    // so it can also fall behind the current monotonic estimate.
+    final existing = _monotonicServerNow;
+    final anchored = existing != null && existing.isAfter(serverTime)
+        ? existing
+        : serverTime;
     final was = _synced;
     final before = _offset;
-    _offset = serverTime.difference(receivedAt);
+    _lastServerSample = serverTime;
+    _offset = anchored.difference(receivedAt);
     _synced = true;
     _observed = true;
-    _anchor();
+    _anchor(anchored);
     if (!was || (before - _offset).abs() >= const Duration(seconds: 1)) {
       _changed();
     }
@@ -217,17 +250,29 @@ class ServerClock {
     if (st == null) return;
     final last = _saved;
     if (last != null &&
+        last.trusted &&
         (last.offset - _offset).abs() < const Duration(seconds: 1) &&
         receivedAt.difference(last.measuredAt).abs() < saveEvery) {
       return;
     }
-    final s = ClockSample(_offset, receivedAt);
-    _saved = s;
-    unawaited(st.write(s).catchError((Object _) {}));
+    _save(ClockSample(_offset, receivedAt));
   }
 
-  /// The server's time for the phone's time [phone].
-  DateTime estimate(DateTime phone) => phone.add(_offset);
+  void _save(ClockSample sample) {
+    _saved = sample;
+    _writing =
+        _writing.then((_) => store!.write(sample)).catchError((Object _) {
+      if (identical(_saved, sample)) _saved = null;
+    });
+  }
+
+  DateTime? get _monotonicServerNow =>
+      _anchorServer?.add(_elapsed() - _anchorElapsed);
+
+  /// The current server time, projected from the last sample without
+  /// using the device's adjustable wall clock to measure elapsed time.
+  DateTime estimate(DateTime phone) =>
+      _monotonicServerNow ?? phone.add(_offset);
 }
 
 extension on Stopwatch {

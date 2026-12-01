@@ -22,7 +22,10 @@ import '../api/api_exception.dart';
 import '../api/scanner_models.dart';
 import '../api/server_clock.dart';
 import '../data/repositories.dart'
-    show EntryNotRecordedException, ScanNotConfirmedException;
+    show
+        EntryNotRecordedException,
+        PassClosedException,
+        ScanNotConfirmedException;
 import '../domain/models.dart';
 import 'copy.dart';
 import 'decider.dart';
@@ -50,6 +53,7 @@ class OfflineEngine {
     DateTime Function()? now,
     CopyDownloader? downloader,
     this.onPassClosed,
+    this.onNamesErased,
     this.batchSize = 100,
     this.attachSyncGap = const Duration(seconds: 10),
     this.defaultRetry = const Duration(seconds: 60),
@@ -63,6 +67,9 @@ class OfflineEngine {
     store.onDropped = (s) {
       s.namesTimer?.cancel();
       s.namesTimer = null;
+      s.discardRetry?.cancel();
+      s.discardRetry = null;
+      if (s.copy?.eraseNames() == true) onNamesErased?.call(s.sessionId);
     };
     // Names and old copies are judged by the server's time: only once the
     // kept clock offset was read.
@@ -95,11 +102,11 @@ class OfflineEngine {
   /// How long a late answer to a taken-back scan is still used.
   static const rolledBackKeep = Duration(minutes: 10);
 
-  Future<void> _afterClock(void Function() f) async {
+  Future<void> _afterClock(Future<void> Function() f) async {
     try {
       await clock.restored;
     } catch (_) {}
-    f();
+    await f();
   }
 
   final ApiClient client;
@@ -110,6 +117,7 @@ class OfflineEngine {
 
   /// The pass is closed (403 on a copy route): the device is told.
   final Future<void> Function(String? orgId)? onPassClosed;
+  final void Function(String sessionId)? onNamesErased;
 
   /// Records per upload request (V.2: at most 100).
   final int batchSize;
@@ -141,7 +149,7 @@ class OfflineEngine {
   final Map<String, Future<void>> _flights = {};
   final Set<Future<bool>> _queueWrites = {};
   int _queueWritePauses = 0;
-  final Map<String, DateTime> _holdUntil = {};
+  final Map<String, Duration> _holdUntil = {};
   final Map<String, DateTime> _lastSync = {};
   final Map<String, Set<String>> _attached = {};
   final Map<String, Future<void>> _erasing = {};
@@ -154,16 +162,13 @@ class OfflineEngine {
   /// The server's time now, by the phone's clock and what it learned.
   DateTime serverNow() => clock.synced ? clock.estimate(_now()) : _now();
 
-  /// How far the copy's term and the doors are moved to the safe side: the
-  /// full margin when the phone never learned the server's clock.
-  Duration get _margin => clock.synced ? Duration.zero : kUnsyncedClockMargin;
-
   void dispose() {
     _closed = true;
     _removeListener();
     _removeClockListener();
     for (final s in store.loadedAll()) {
       s.namesTimer?.cancel();
+      s.discardRetry?.cancel();
     }
     if (!_notices.isClosed) unawaited(_notices.close());
   }
@@ -171,7 +176,12 @@ class OfflineEngine {
   /// Completes when every erase and every started write is done.
   Future<void> get idle async {
     await Future.wait(_erasing.values.toList());
+    await Future.wait(_closingMarkers.values.toList());
+    await Future.wait(_discarding.toList());
+    await Future.wait(
+        store.loadedAll().map((s) => s.namesPurge).whereType<Future<void>>());
     await store.flush();
+    await clock.idle;
   }
 
   Future<void> _clockReady() async {
@@ -179,14 +189,14 @@ class OfflineEngine {
     try {
       await clock.restored.timeout(const Duration(seconds: 2));
     } catch (_) {
-      // judged with the margin
+      // Offline decisions require verified time.
     }
   }
 
   /// At the start of the app: every stored session of every paired
   /// organization is read, names past their time are erased (memory and
-  /// file), the names timers are set, and copies whose term passed long ago
-  /// are deleted.
+  /// file), the names timers are set, and old or closed-pass copies are
+  /// deleted.
   Future<void> start() async {
     if (!await usable) return;
     // The cleanup reads the server's time: the kept offset comes first.
@@ -196,26 +206,24 @@ class OfflineEngine {
     for (final org in client.state.orgs.keys.toList()) {
       try {
         for (final s in await store.allOf(org)) {
-          _housekeep(s);
+          await _housekeep(s);
         }
+        await store.scrubOrphanedCopyArtifacts(org);
       } catch (_) {
         // the next start, or the next open, tries again
       }
     }
   }
 
-  void _housekeep(SessionState s) {
+  Future<void> _housekeep(SessionState s) async {
     if (_closed || s.dropped || s.unreadable) return;
     final c = s.copy;
-    if (c != null && serverNow().isAfter(c.validUntil.add(kExpiredCopyKeep))) {
-      s.namesTimer?.cancel();
-      s.namesTimer = null;
-      s.copy = null;
-      if (s.isEmpty) {
-        unawaited(store.dropSession(s));
-      } else {
-        store.save(s);
-      }
+    if (s.discardPending ||
+        c != null &&
+            (_copyIsObsolete(s) ||
+                _passIsClosed(s.orgId, _sessionIdentity(s.orgId)) ||
+                serverNow().isAfter(c.validUntil.add(kExpiredCopyKeep)))) {
+      await _discardCopy(s);
       return;
     }
     _checkNames(s);
@@ -230,6 +238,8 @@ class OfflineEngine {
     _lastSync.removeWhere((k, _) => k.startsWith('$org|'));
     _attached.remove(org);
     _closeWaiting.remove(org);
+    _closedCopyPairings.remove(org);
+    _copyEpochs.remove(org);
     _rolledBack.removeWhere((_, r) => r.org == org);
     final previous = _erasing[org];
     final f = (() async {
@@ -280,6 +290,14 @@ class OfflineEngine {
     _requireSessionIdentity(org, identity);
     final s = await store.state(org, sessionId);
     _requireSessionIdentity(org, identity);
+    if (!s.unreadable && (s.discardPending || _copyIsObsolete(s))) {
+      unawaited(_discardCopy(s));
+    }
+    if (s.copy?.namesIncluded == true) {
+      await _clockReady();
+      _requireSessionIdentity(org, identity);
+      if (_copyIsObsolete(s)) unawaited(_discardCopy(s));
+    }
     _checkNames(s);
     return s;
   }
@@ -316,10 +334,15 @@ class OfflineEngine {
   /// The socket (or any other path) learned that the pass of [org] is
   /// closed: the same as a 403 `pass_closed` on a copy route.
   Future<void> passClosed(String org) async {
+    final identity = _sessionIdentity(org);
+    if (!_isCurrentSessionIdentity(org, identity)) return;
+    final epoch = markPassClosed(org);
     try {
       await onPassClosed?.call(org);
     } catch (_) {}
-    await closeOrg(org);
+    if (_isCurrentSessionIdentity(org, identity)) {
+      await closeOrg(org, epoch: epoch);
+    }
   }
 
   /// Everything the phone owes or is owed for [org]: the queue, then the
@@ -375,42 +398,161 @@ class OfflineEngine {
 
   bool _held(String key) {
     final until = _holdUntil[key];
-    return until != null && _now().isBefore(until);
+    return until != null && clock.elapsed < until;
   }
 
   void _observe(DateTime serverTime) =>
       clock.observe(serverTime, receivedAt: _now());
 
+  final Map<String, String> _closedCopyPairings = {};
+  final Map<String, int> _copyEpochs = {};
+  final Map<String, Future<void>> _closingMarkers = {};
+
+  int copyEpoch(String org) => _copyEpochs[org] ?? 0;
+
+  /// Stops admissions before a closed-pass notification can await I/O.
+  int markPassClosed(String org) {
+    final identity = _sessionIdentity(org);
+    final pairing = identity.pairingId;
+    if (pairing == null || _closedCopyPairings[org] == pairing) {
+      return copyEpoch(org);
+    }
+    _closedCopyPairings[org] = pairing;
+    final epoch = _copyEpochs[org] = copyEpoch(org) + 1;
+    final marker = _rememberPassClosure(org, identity, epoch);
+    _closingMarkers[org] = marker;
+    unawaited(marker.whenComplete(() {
+      if (identical(_closingMarkers[org], marker)) _closingMarkers.remove(org);
+    }));
+    for (final s in store.loaded(org)) {
+      if (s.copy case final copy? when copy.namesIncluded) {
+        _eraseNames(s, copy);
+      }
+    }
+    return epoch;
+  }
+
+  Future<void> _rememberPassClosure(
+      String org, _SessionIdentity identity, int epoch) async {
+    if (await client.recordPassClosure(org, identity.pairingId!)) return;
+    bool stillClosing() =>
+        _isCurrentSessionIdentity(org, identity) &&
+        client.state.orgs[org]?.passCloseRecorded == true &&
+        copyEpoch(org) == epoch;
+    if (!stillClosing()) return;
+    // If secure storage is unavailable, independently tombstone the copies.
+    // Their queues can still be uploaded when the pass remains closed.
+    try {
+      final (:states, :setAside) = await store.requireCompleteListing(org);
+      for (final s in states) {
+        if (!stillClosing()) return;
+        if (!s.unreadable && (s.copy != null || s.discardPending)) {
+          await _discardCopy(s);
+        }
+      }
+    } catch (_) {
+      // The copy fence remains closed in memory if both stores are down.
+    }
+  }
+
+  /// An authoritative /me response for the still-current pairing can
+  /// reopen it; advancing the epoch keeps pre-close requests fenced.
+  void passReopened(String org, String pairing, int observedEpoch) {
+    if (client.state.orgs[org]?.pairingId != pairing ||
+        copyEpoch(org) != observedEpoch) return;
+    _closedCopyPairings.remove(org);
+    _copyEpochs[org] = observedEpoch + 1;
+    _closeWaiting.remove(org);
+    for (final s in store.loaded(org)) {
+      if (_copyIsObsolete(s)) {
+        unawaited(_discardCopy(s));
+      }
+    }
+    for (final sid in _attached[org] ?? const <String>{}) {
+      unawaited(syncSession(org, sid, again: true));
+    }
+  }
+
+  bool _passIsClosed(String org, _SessionIdentity identity) {
+    final tokens = client.state.orgs[org];
+    final pass = tokens?.me['pass'];
+    return _closedCopyPairings[org] == identity.pairingId ||
+        tokens?.passCloseRecorded == true ||
+        pass is Map && pass['state'] == 'closed';
+  }
+
+  int? _bindingCopyGeneration(String org) =>
+      client.state.orgs[org]?.offlineCopyGeneration;
+
+  bool _copyIsObsolete(SessionState s) =>
+      s.copy != null &&
+      s.copy!.bindingGeneration != _bindingCopyGeneration(s.orgId);
+
+  bool _maySyncCopy(String org, _SessionIdentity identity, int epoch) =>
+      _isCurrentSessionIdentity(org, identity) &&
+      !_passIsClosed(org, identity) &&
+      copyEpoch(org) == epoch;
+
+  void _requireOpenPass(String org, _SessionIdentity identity, int epoch) {
+    _requireSessionIdentity(org, identity);
+    if (_passIsClosed(org, identity) || copyEpoch(org) != epoch) {
+      throw const PassClosedException();
+    }
+  }
+
   Future<void> _syncSession(String org, String sid) async {
     final identity = _sessionIdentity(org);
+    final epoch = copyEpoch(org);
+    final copyGeneration = _bindingCopyGeneration(org);
+    bool currentCopyScope() =>
+        _maySyncCopy(org, identity, epoch) &&
+        _bindingCopyGeneration(org) == copyGeneration;
     if (client.pendingErasure.contains(org)) return;
-    if (_closed || _held('$org|$sid') || !await usable) return;
-    final s = await _open(org, sid, identity);
-    if (s.unreadable) return; // nothing could be kept from it anyway
-    final gen = store.generation(org);
+    if (!currentCopyScope() || _held('$org|$sid') || !await usable) return;
+    var s = await _open(org, sid, identity);
+    if (s.discardPending) {
+      await s.discardingCopy;
+      if (!currentCopyScope()) return;
+    }
+    if (s.dropped) s = await _open(org, sid, identity);
+    if (!currentCopyScope() || s.unreadable || s.discardPending || s.dropped) {
+      return;
+    }
     _lastSync['$org|$sid'] = _now();
     final base = s.copy;
+    final namesRevision = s.namesRevision;
+    DateTime? serverTime;
+    void rememberTime(DateTime time) => serverTime = time;
     try {
       SessionCopy? next;
-      var full = base == null;
-      if (base != null) {
+      var full = base == null || base.needsRefresh;
+      if (base != null && !full) {
         try {
           // applied to a new copy: a failing page leaves [base] untouched
-          next = await _down.fetchChanges(org, base, onServerTime: _observe);
+          next =
+              await _down.fetchChanges(org, base, onServerTime: rememberTime);
         } on ApiException catch (e) {
           if (e.status == 400 && e.code == kInvalidCursor ||
               e.status == 410 && e.code == kCopyStale) {
             full = true;
+            if (e.status == 410 &&
+                currentCopyScope() &&
+                identical(s.copy, base)) {
+              _eraseNames(s, base);
+              await s.namesPurge;
+              if (!currentCopyScope()) return;
+            }
           } else {
             rethrow;
           }
         }
       }
       if (full) {
+        if (!currentCopyScope()) return;
         SessionCopy? fresh;
         for (var attempt = 0; attempt < 2 && fresh == null; attempt++) {
           try {
-            fresh = await _down.download(org, sid, onServerTime: _observe);
+            fresh = await _down.download(org, sid, onServerTime: rememberTime);
           } on ApiException catch (e) {
             final stale = e.status == 400 && e.code == kInvalidCursor ||
                 e.status == 410 && e.code == kCopyStale;
@@ -419,24 +561,44 @@ class OfflineEngine {
         }
         // The new copy takes over only while its own term holds; until then
         // the old one keeps answering.
-        next = fresh != null && serverNow().isBefore(fresh.validUntil)
+        next = fresh != null && serverTime!.isBefore(fresh.validUntil)
             ? fresh
             : null;
       }
-      if (store.generation(org) != gen || s.dropped) return;
+      if (!currentCopyScope() || s.discardPending || s.dropped) return;
       if (next != null && identical(s.copy, base)) {
+        // A delta that overlapped the privacy timer must not restore names
+        // cloned before the timer fired.
+        if (!full && s.namesRevision != namesRevision) next.eraseNames();
+        final lostNames = base?.namesIncluded == true && !next.namesIncluded;
         next.syncedAt = _now();
+        next.bindingGeneration = copyGeneration!;
         s.copy = next;
-        _confirmOwn(s);
+        if (next.namesIncluded) s.namesPurged = false;
+        if (lostNames) _eraseNames(s, next, wasNamed: true);
+        final sample = serverTime;
+        if (sample != null) _observe(sample);
         _afterChange(s);
+        if (s.overlay.isNotEmpty &&
+            await store.copySaved(s, next) &&
+            currentCopyScope()) {
+          _confirmOwn(s);
+          store.save(s);
+        }
       }
       onLink?.call(true);
     } on NetworkException {
       onLink?.call(false);
     } on ApiException catch (e) {
-      await _apiError(org, s, e);
+      if (currentCopyScope()) await _apiError(org, s, e);
     } on BadResponseException {
-      // a broken answer: keep what there is
+      if (base != null &&
+          !s.dropped &&
+          currentCopyScope() &&
+          identical(s.copy, base)) {
+        base.needsRefresh = true;
+        store.save(s);
+      }
     } on DeviceRevokedException {
       // the erase listener has already cleaned up
     } on NotPairedException {
@@ -474,25 +636,51 @@ class OfflineEngine {
     store.save(s);
   }
 
+  final Set<Future<void>> _discarding = {};
+
+  Future<void> _discardCopy(SessionState s) {
+    final active = s.discardingCopy;
+    if (active != null) return active;
+    s.namesTimer?.cancel();
+    s.namesTimer = null;
+    s.discardRetry?.cancel();
+    s.discardRetry = null;
+    if (s.copy?.eraseNames() == true) onNamesErased?.call(s.sessionId);
+    s.copy = null;
+    s.discardPending = true;
+    final discard = (() async {
+      // The guest snapshot is already redacted while disk I/O is pending.
+      try {
+        await store.purgeDiscardedCopy(s);
+      } catch (_) {
+        if (!_closed && !s.dropped && s.gen == store.generation(s.orgId)) {
+          s.discardRetry = Timer(const Duration(minutes: 1), () {
+            s.discardRetry = null;
+            unawaited(_discardCopy(s));
+          });
+        }
+        return;
+      }
+      if (s.copy == null && s.isEmpty) await store.dropSession(s);
+    })();
+    s.discardingCopy = discard;
+    _discarding.add(discard);
+    return discard.whenComplete(() {
+      s.discardingCopy = null;
+      _discarding.remove(discard);
+    });
+  }
+
   Future<void> _apiError(String org, SessionState s, ApiException e) async {
     if (e.status == 403 && e.code == kPassClosed) {
-      try {
-        await onPassClosed?.call(org);
-      } catch (_) {}
-      await closeOrg(org);
+      await passClosed(org);
     } else if (e.status == 404 && e.code == 'scanner_app.session_not_found') {
       // The session is not this device's any more: its copy goes, what was
       // scanned stays in the queue until it is uploaded.
-      s.namesTimer?.cancel();
-      s.copy = null;
-      if (s.isEmpty) {
-        await store.dropSession(s);
-      } else {
-        store.save(s);
-      }
+      await _discardCopy(s);
     } else if (e.status == 429) {
       _holdUntil['$org|${s.sessionId}'] =
-          _now().add(e.retryAfter ?? defaultRetry);
+          clock.elapsed + (e.retryAfter ?? defaultRetry);
     } else if (e.isServerError) {
       onLink?.call(false);
     }
@@ -504,75 +692,82 @@ class OfflineEngine {
   /// server has not taken: no queue, no unreadable file and no record the
   /// server refused — those wait until the person has seen and deleted them
   /// ([clearNotAccepted]).
-  Future<void> closeOrg(String org) => _single('close|$org', () async {
-        final gen = store.generation(org);
-        if (!client.state.orgs.containsKey(org)) return;
-        final canRead = await usable;
-        if (store.generation(org) != gen) return;
-        if (!canRead) {
-          // Offline mode off: nothing new is kept. Queue files of an earlier
-          // run (that cannot be read now) keep the tokens and the key; when
-          // the directory cannot even be listed, so do they.
-          try {
-            if (await store.queueFilesOnDisk(org) > 0) return;
-          } catch (_) {
-            return;
-          }
-          if (store.generation(org) != gen) return;
-          await client.forget(org);
-          try {
-            onWiped?.call(org);
-          } catch (_) {}
-          return;
-        }
-        await uploadOrg(org);
-        if (store.generation(org) != gen) return;
-        for (final s in await store.allOf(org)) {
-          if (store.generation(org) != gen) return;
-          if (s.queue.isNotEmpty || s.unreadable) continue;
-          if (s.copy == null && s.overlay.isEmpty) continue;
-          s.namesTimer?.cancel();
-          s.copy = null;
-          // nothing is decided by this pass any more: the own entries go
-          // with the copy (records the server did not accept stay)
-          s.overlay.clear();
-          if (s.isEmpty) {
-            await store.dropSession(s);
-          } else {
-            store.save(s);
-          }
-        }
-        // V.1: the tokens go once the queue is empty. With them goes
-        // everything kept for the organization (copies, notices): the erase
-        // listener deletes the files and key. Records the server did not
-        // accept are never erased this way: they keep the tokens until the
-        // person deleted them.
-        if (store.generation(org) != gen ||
-            !client.state.orgs.containsKey(org)) {
-          return;
-        }
-        // A best-effort listing can miss a queue when the directory is
-        // unavailable or another caller is still loading sessions.
+  Future<void> closeOrg(String org, {int? epoch}) {
+    final identity = _sessionIdentity(org);
+    if (!_isCurrentSessionIdentity(org, identity)) return Future.value();
+    final closingEpoch = epoch ?? markPassClosed(org);
+    bool stillClosing() =>
+        _isCurrentSessionIdentity(org, identity) &&
+        _closedCopyPairings[org] == identity.pairingId &&
+        copyEpoch(org) == closingEpoch;
+    if (!stillClosing()) return Future.value();
+    return _single('close|$org|${identity.pairingId}|$closingEpoch', () async {
+      await _closingMarkers[org];
+      if (!stillClosing()) return;
+      final canRead = await usable;
+      if (!stillClosing()) return;
+      if (!canRead) {
+        // Offline mode off: nothing new is kept. Queue files of an earlier
+        // run (that cannot be read now) keep the tokens and the key; when
+        // the directory cannot even be listed, so do they.
         try {
-          final (:states, :setAside) = await store.requireCompleteListing(org);
-          if (store.generation(org) != gen) return;
-          if (setAside > 0 ||
-              states.any((s) => s.queue.isNotEmpty || s.unreadable)) {
-            return;
-          }
-          if (states.any((s) => s.rejected.isNotEmpty)) {
-            _closeWaiting.add(org);
-            return;
-          }
+          if (await store.queueFilesOnDisk(org) > 0) return;
         } catch (_) {
           return;
         }
-        _closeWaiting.remove(org);
+        if (!stillClosing()) return;
         await client.forget(org);
         try {
           onWiped?.call(org);
         } catch (_) {}
-      });
+        return;
+      }
+      await uploadOrg(org);
+      if (!stillClosing()) return;
+      for (final s in await store.allOf(org)) {
+        if (!stillClosing()) return;
+        if (s.unreadable) continue;
+        if (s.queue.isNotEmpty) {
+          if (s.copy case final copy?) _eraseNames(s, copy);
+          continue;
+        }
+        if (s.copy == null && s.overlay.isEmpty) continue;
+        // nothing is decided by this pass any more: the own entries go
+        // with the copy (records the server did not accept stay)
+        s.overlay.clear();
+        await _discardCopy(s);
+        if (!stillClosing()) return;
+        if (!s.dropped) store.save(s);
+      }
+      // V.1: the tokens go once the queue is empty. With them goes
+      // everything kept for the organization (copies, notices): the erase
+      // listener deletes the files and key. Records the server did not
+      // accept are never erased this way: they keep the tokens until the
+      // person deleted them.
+      if (!stillClosing()) return;
+      // A best-effort listing can miss a queue when the directory is
+      // unavailable or another caller is still loading sessions.
+      try {
+        final (:states, :setAside) = await store.requireCompleteListing(org);
+        if (!stillClosing()) return;
+        if (setAside > 0 ||
+            states.any((s) => s.queue.isNotEmpty || s.unreadable)) {
+          return;
+        }
+        if (states.any((s) => s.rejected.isNotEmpty)) {
+          _closeWaiting.add(org);
+          return;
+        }
+      } catch (_) {
+        return;
+      }
+      _closeWaiting.remove(org);
+      await client.forget(org);
+      try {
+        onWiped?.call(org);
+      } catch (_) {}
+    });
+  }
 
   // ---- names --------------------------------------------------------------
 
@@ -588,24 +783,27 @@ class OfflineEngine {
     }
   }
 
+  /// On foreground return, check deadlines against the current device time.
+  void recheckClock() => _onClockChanged();
+
   /// Names go at `names_erase_at` by the server's time (G.6). When the phone
   /// does not know the server's time (never learned, too old, or the wall
   /// clock moved), they go at once: the safe side.
   void _checkNames(SessionState s) {
     final c = s.copy;
     if (c == null || s.dropped) return;
-    final at = c.namesEraseAt;
-    if (at == null) return;
-    final left = clock.untrusted ? Duration.zero : at.difference(serverNow());
+    final at = c.namesIncluded ? c.namesEraseAt : null;
+    final remaining = clock.freshnessRemaining;
+    final toDeadline = at?.difference(serverNow());
+    final left = toDeadline == null || remaining == null
+        ? Duration.zero
+        : remaining < toDeadline
+            ? remaining
+            : toDeadline;
     if (left <= Duration.zero) {
       s.namesTimer?.cancel();
       s.namesTimer = null;
-      if (c.eraseNames()) store.save(s);
-      if (!s.namesPurged) {
-        // a half-written or set-aside copy may still carry the names
-        s.namesPurged = true;
-        unawaited(store.purgeCopyLeftovers(s.orgId, s.sessionId));
-      }
+      _eraseNames(s, c);
       return;
     }
     if (s.namesTimer == null && !_closed) {
@@ -616,17 +814,63 @@ class OfflineEngine {
     }
   }
 
+  void _eraseNames(SessionState s, SessionCopy c, {bool wasNamed = false}) {
+    if (s.namesPurged && !c.namesIncluded && !wasNamed) return;
+    final changed = c.eraseNames();
+    if (changed || wasNamed) {
+      s.namesRevision++;
+      s.namesPurged = false;
+      s.deleteNamedCopy = true;
+      onNamesErased?.call(s.sessionId);
+    }
+    if (s.namesPurged || s.namesPurge != null || _closed || s.dropped) return;
+    final revision = s.namesRevision;
+    s.namesPurge = (() async {
+      try {
+        await store.purgeNamedCopy(s, deleteCopy: s.deleteNamedCopy);
+        if (revision == s.namesRevision) {
+          s.namesPurged = true;
+          s.deleteNamedCopy = false;
+        }
+        if (!s.dropped) store.save(s);
+      } catch (_) {
+        if (!_closed && !s.dropped) {
+          s.namesTimer?.cancel();
+          s.namesTimer = Timer(const Duration(minutes: 1), () {
+            s.namesTimer = null;
+            if (s.copy case final copy?) _eraseNames(s, copy);
+          });
+        }
+      } finally {
+        s.namesPurge = null;
+      }
+    })();
+  }
+
   // ---- decisions ----------------------------------------------------------
 
   /// Whether the phone could decide by its copy right now.
   Future<bool> hasUsableCopy(String org, String sessionId) async {
+    final identity = _sessionIdentity(org);
+    final epoch = copyEpoch(org);
+    if (!_maySyncCopy(org, identity, epoch)) return false;
     if (!await usable) return false;
     await _clockReady();
-    final s = await open(org, sessionId);
+    final s = await _open(org, sessionId, identity);
     final c = s.copy;
-    return !s.unreadable &&
+    return _maySyncCopy(org, identity, epoch) &&
+        clock.synced &&
+        !s.unreadable &&
         c != null &&
-        serverNow().add(_margin).isBefore(c.validUntil);
+        !_copyIsObsolete(s) &&
+        !c.needsRefresh &&
+        serverNow().isBefore(c.validUntil);
+  }
+
+  Future<bool> hasExpiredCopy(String org, String sessionId) async {
+    if (!await usable || !clock.synced) return false;
+    final c = (await open(org, sessionId)).copy;
+    return c != null && !serverNow().isBefore(c.validUntil);
   }
 
   /// Whether [code] is a ticket this phone let in by a record the server has
@@ -755,17 +999,20 @@ class OfflineEngine {
     required bool checkOnly,
   }) async {
     final identity = _sessionIdentity(org);
+    final epoch = copyEpoch(org);
+    _requireOpenPass(org, identity, epoch);
     // Offline mode off: the phone decides nothing (the scan screen says so).
     if (!await usable) throw const ScanNotConfirmedException();
     await _clockReady();
     final scanId = '${record['scan_id']}';
     var s = await _open(org, sessionId, identity);
-    OfflineDecision judge(SessionState st) =>
-        decideByCopy(st.unreadable ? null : st.copy, code,
-            serverNow: serverNow(),
-            margin: _margin,
-            ownEntryAt: st.ownEntryAtTicket,
-            ownEntryForCode: st.ownEntryForCode);
+    _requireOpenPass(org, identity, epoch);
+    OfflineDecision judge(SessionState st) => decideByCopy(
+        st.unreadable || _copyIsObsolete(st) ? null : st.copy, code,
+        serverNow: serverNow(),
+        clockTrusted: clock.synced,
+        ownEntryAt: st.ownEntryAtTicket,
+        ownEntryForCode: st.ownEntryForCode);
     var d = judge(s);
     var result = resultOf(d, s.copy, code: code, scanId: scanId);
     if (checkOnly) return result;
@@ -775,6 +1022,7 @@ class OfflineEngine {
         org,
         sessionId,
         (st) {
+          _requireOpenPass(org, identity, epoch);
           if (!identical(st, s)) {
             s = st;
             d = judge(st);
@@ -824,6 +1072,7 @@ class OfflineEngine {
           st.overlay.removeWhere((o) => o.scanId == scanId);
           rolledBack = true;
         });
+    _requireOpenPass(org, identity, epoch);
     // The queue reaches the disk BEFORE the decision is shown: a scan that was
     // let in must never be lost with the app.
     if (!saved && q != null) {
@@ -857,15 +1106,18 @@ class OfflineEngine {
     String ticketId,
   ) async {
     final identity = _sessionIdentity(org);
+    final epoch = copyEpoch(org);
+    _requireOpenPass(org, identity, epoch);
     if (!await usable) throw const ScanNotConfirmedException();
     await _clockReady();
     final scanId = '${record['scan_id']}';
     var s = await _open(org, sessionId, identity);
-    OfflineDecision judge(SessionState st) =>
-        decideManualByCopy(st.unreadable ? null : st.copy, ticketId,
-            serverNow: serverNow(),
-            margin: _margin,
-            ownEntryAt: st.ownEntryAtTicket);
+    _requireOpenPass(org, identity, epoch);
+    OfflineDecision judge(SessionState st) => decideManualByCopy(
+        st.unreadable || _copyIsObsolete(st) ? null : st.copy, ticketId,
+        serverNow: serverNow(),
+        clockTrusted: clock.synced,
+        ownEntryAt: st.ownEntryAtTicket);
     var d = judge(s);
     if (!d.admitted) {
       _keepRefusedManual(org, sessionId, scanId, ticketId);
@@ -877,6 +1129,7 @@ class OfflineEngine {
         org,
         sessionId,
         (st) {
+          _requireOpenPass(org, identity, epoch);
           if (!identical(st, s)) {
             s = st;
             d = judge(st);
@@ -911,6 +1164,7 @@ class OfflineEngine {
           st.overlay.removeWhere((o) => o.scanId == scanId);
           rolledBack = true;
         });
+    _requireOpenPass(org, identity, epoch);
     if (!d.admitted) {
       _keepRefusedManual(org, sessionId, scanId, ticketId);
       return d;
@@ -961,7 +1215,13 @@ class OfflineEngine {
     String? ticketNumber,
   }) async {
     final identity = _sessionIdentity(org);
-    if (!await usable) return;
+    final epoch = copyEpoch(org);
+    final admits = admitsCode != null || admitsTicketId != null;
+    if (admits) _requireOpenPass(org, identity, epoch);
+    if (!await usable) {
+      if (admits) throw const ScanNotConfirmedException();
+      return;
+    }
     QueuedScan? q;
     final scanId = '${record['scan_id']}';
     final undoneBefore = <QueuedScan, bool>{};
@@ -982,6 +1242,7 @@ class OfflineEngine {
         org,
         sessionId,
         (s) {
+          if (admits) _requireOpenPass(org, identity, epoch);
           q = QueuedScan(
             seq: s.nextSeq++,
             record: {
@@ -1027,6 +1288,7 @@ class OfflineEngine {
           takeBack(s);
           rolledBack = true;
         });
+    if (admits) _requireOpenPass(org, identity, epoch);
     if (saved || q == null) return;
     if (rolledBack) {
       _keepRolledBack(org, sessionId, q!, undoTarget: undoes);
@@ -1310,10 +1572,14 @@ class OfflineEngine {
   /// with this phone's own entries on top), for the guest list. Null when
   /// the phone holds no readable copy.
   Future<GuestCopyView?> guestCopy(String org, String sessionId) async {
+    final identity = _sessionIdentity(org);
+    final epoch = copyEpoch(org);
+    if (!_maySyncCopy(org, identity, epoch)) return null;
     if (!await usable) return null;
-    final s = await open(org, sessionId);
+    final s = await _open(org, sessionId, identity);
+    if (!_maySyncCopy(org, identity, epoch)) return null;
     final c = s.copy;
-    if (s.unreadable || c == null) return null;
+    if (s.unreadable || c == null || _copyIsObsolete(s)) return null;
     final exit = c.session.exitEnabled;
     final out = <GuestCopyTicket>[];
     for (final id in c.tickets.keys) {
@@ -1405,9 +1671,9 @@ class OfflineEngine {
       if (q.kind == 'manual' && !a.admitted) {
         // The server did not take the mark: the phone's own entry goes, and
         // the person is told what the phone showed was wrong.
-        s.overlay.removeWhere((o) => o.scanId == q.scanId);
+        if (!a.marked) s.overlay.removeWhere((o) => o.scanId == q.scanId);
         onManualAnswer?.call(
-            q.sessionId, '${q.record['ticket_id']}', q.scanId, false);
+            q.sessionId, '${q.record['ticket_id']}', q.scanId, a.marked);
         _notify(
             s,
             SyncNotice(
@@ -1426,6 +1692,7 @@ class OfflineEngine {
         final yellowLetIn =
             q.phoneVerdict == 'needs_decision' && a.admitted && a.marked;
         final differs = a.conflict ||
+            (!a.admitted && a.marked) ||
             (q.phoneAdmitted && !a.admitted) ||
             (phoneRefused && a.admitted) ||
             yellowLetIn;
@@ -1473,7 +1740,7 @@ class OfflineEngine {
       return;
     }
     final override = r.kind == 'override';
-    if (!a.admitted || (!override && !a.marked)) return;
+    if (!a.marked && (!override || !a.admitted)) return;
     final tid = a.ticket?['ticket_id'];
     s.addOwn(OwnEntry(
       scanId: a.scanId,
@@ -1585,7 +1852,7 @@ class OfflineEngine {
       return null;
     } on ApiException catch (e) {
       if (e.status == 429) {
-        _holdUntil['up|$org'] = _now().add(e.retryAfter ?? defaultRetry);
+        _holdUntil['up|$org'] = clock.elapsed + (e.retryAfter ?? defaultRetry);
       } else if (e.isServerError) {
         onLink?.call(false);
       } else if (e.status == 400 &&
@@ -1618,30 +1885,24 @@ class OfflineEngine {
     }
     if (store.generation(org) != gen) return null;
     onLink?.call(true);
-    final st = DateTime.tryParse('${body['server_time']}');
-    if (st != null) _observe(st);
-    final results = body['results'];
-    var n = 0;
+    final answers = <ScanAnswer>[];
     for (final e in batch) {
       try {
-        final a = ScanAnswer.fromBody(body, e.$2.scanId);
-        resolve(org, a);
-        n++;
+        final a = ScanAnswer.fromBody(body, e.$2.scanId, kind: e.$2.kind);
+        answers.add(a);
       } on FormatException {
-        // A result for this record that cannot be read is set aside; no
-        // result at all leaves it queued (not confirmed, sent again).
-        final present = results is List &&
-            results.any((r) => r is Map && r['scan_id'] == e.$2.scanId);
-        if (present) {
-          _rejected(e, 'unreadable_result');
-          n++;
-        }
+        // Ambiguous 200 answers leave the original record queued for replay.
       }
     }
-    return n;
+    final st = DateTime.tryParse('${body['server_time']}');
+    if (answers.length == batch.length && st != null) _observe(st);
+    for (final answer in answers) {
+      resolve(org, answer);
+    }
+    return answers.length;
   }
 
-  /// The server refused this record (or answered it unreadably): it moves to
+  /// The server explicitly rejected this record: it moves to
   /// the session's not-accepted list, which is kept on disk and shown.
   void _rejected((SessionState, QueuedScan) e, String reason) {
     final s = e.$1;

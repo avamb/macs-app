@@ -97,6 +97,8 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l.summaryTitle)),
       body: summary.when(
+        // Never paint a previous snapshot while reloading after name erasure.
+        skipLoadingOnRefresh: false,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(
             error: e, onRetry: () => ref.invalidate(summaryProvider(id))),

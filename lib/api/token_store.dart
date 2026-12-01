@@ -36,6 +36,8 @@ class OrgTokens {
     required this.me,
     this.pairingId = '',
     this.refreshExpiresAt,
+    this.passCloseRecorded = false,
+    this.offlineCopyGeneration = 0,
   });
 
   /// Strict: a stored entry with a missing or mistyped field is refused
@@ -44,6 +46,10 @@ class OrgTokens {
     final name = j['org_name'];
     final pairing = j['pairing_id'];
     final me = requireMap(j, 'me');
+    final generation = j['offline_copy_generation'] ?? 0;
+    if (generation is! int || generation < 0) {
+      throw const FormatException('invalid offline copy generation');
+    }
     return OrgTokens(
       orgId: requireString(j, 'org_id'),
       orgName: name is String ? name : '',
@@ -51,6 +57,9 @@ class OrgTokens {
       accessExpiresAt: requireTime(j, 'access_expires_at'),
       refreshToken: requireString(j, 'refresh_token'),
       me: me,
+      passCloseRecorded: j.containsKey('pass_close_recorded') &&
+          j['pass_close_recorded'] != false,
+      offlineCopyGeneration: generation,
       refreshExpiresAt: DateTime.tryParse('${j['refresh_expires_at'] ?? ''}'),
       // entries written before pairing ids existed: the server's device id
       pairingId: pairing is String && pairing.isNotEmpty
@@ -70,6 +79,10 @@ class OrgTokens {
 
   /// The last `me` body, so the app opens at once even without a connection.
   final Map<String, dynamic> me;
+  final bool passCloseRecorded;
+
+  /// Older sealed copies become invalid when this pairing reopens.
+  final int offlineCopyGeneration;
 
   /// Local id of the pairing these tokens came from. A new pairing of the
   /// same organization gets a new one, so a renewal started for the old
@@ -82,6 +95,8 @@ class OrgTokens {
     String? refreshToken,
     DateTime? refreshExpiresAt,
     Map<String, dynamic>? me,
+    bool? passCloseRecorded,
+    int? offlineCopyGeneration,
   }) =>
       OrgTokens(
         orgId: orgId,
@@ -90,6 +105,9 @@ class OrgTokens {
         accessExpiresAt: accessExpiresAt ?? this.accessExpiresAt,
         refreshToken: refreshToken ?? this.refreshToken,
         me: me ?? this.me,
+        passCloseRecorded: passCloseRecorded ?? this.passCloseRecorded,
+        offlineCopyGeneration:
+            offlineCopyGeneration ?? this.offlineCopyGeneration,
         pairingId: pairingId,
         refreshExpiresAt: refreshExpiresAt ?? this.refreshExpiresAt,
       );
@@ -101,6 +119,9 @@ class OrgTokens {
         'access_expires_at': accessExpiresAt.toUtc().toIso8601String(),
         'refresh_token': refreshToken,
         'me': me,
+        if (passCloseRecorded) 'pass_close_recorded': true,
+        if (offlineCopyGeneration != 0)
+          'offline_copy_generation': offlineCopyGeneration,
         'pairing_id': pairingId,
         'refresh_expires_at': refreshExpiresAt?.toUtc().toIso8601String(),
       };

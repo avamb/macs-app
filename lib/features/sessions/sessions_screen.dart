@@ -83,7 +83,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final snapshot = ref.watch(sessionsSnapshotProvider);
-    final now = ref.watch(clockProvider)();
+    final now = ref.watch(sessionsClockProvider)();
     final passClosed = ref.watch(deviceProvider)?.passClosed ?? false;
     final isOrganizer = ref.watch(deviceProvider)?.canSeeSummary ?? false;
     // Nothing of the previous organization stays: not even its search text.
