@@ -35,8 +35,8 @@ void main() {
           ReadClass.validEan13);
     });
     test('UPC-A 12 digits of a valid EAN-13 with leading zero is valid', () {
-      expect(classifyRead('036000291452', ScanFormat.upcA),
-          ReadClass.validEan13);
+      expect(
+          classifyRead('036000291452', ScanFormat.upcA), ReadClass.validEan13);
     });
     test('wrong check digit', () {
       expect(classifyRead('4006381333932', ScanFormat.ean13),

@@ -15,8 +15,8 @@ const _locales = [
   Locale('cs'),
 ];
 
-const _guest = Guest(
-    ticketId: 'T1', code: '1', orderNo: '1', name: 'Anna', category: 'A');
+const _guest =
+    Guest(ticketId: 'T1', code: '1', orderNo: '1', name: 'Anna', category: 'A');
 
 Widget _host(ScanResult r, Locale locale,
         {bool accessible = false,

@@ -65,7 +65,8 @@ final Provider<DeviceRepository> deviceRepositoryProvider =
   final repo = ApiDeviceRepository(ref.watch(apiClientProvider),
       platform: _platformName,
       deviceLabel: _deviceLabel,
-      offline: ref.watch(offlineEngineProvider));
+      offline: ref.watch(offlineEngineProvider),
+      sessionsCache: ref.watch(sessionsCacheStoreProvider));
   ref.onDispose(repo.dispose);
   return repo;
 });
@@ -322,6 +323,11 @@ class DeviceController extends Notifier<DeviceInfo?> {
   /// failure.
   String? lastPairedCode;
 
+  bool get needsUnpairRecovery {
+    final repo = ref.read(deviceRepositoryProvider);
+    return repo is ApiDeviceRepository && repo.hasPendingUnpair;
+  }
+
   /// Returns null on success, else why it failed. Never throws.
   /// [confirmUnsent] is asked when pairing an organization this phone already
   /// holds would lose scans that could not be sent (the count).
@@ -331,6 +337,7 @@ class DeviceController extends Notifier<DeviceInfo?> {
       Future<bool> Function(KeptScans kept)? confirmKept}) async {
     try {
       final repo = ref.read(deviceRepositoryProvider);
+      if (repo is ApiDeviceRepository) ref.read(sessionsRepositoryProvider);
       final info = repo is ApiDeviceRepository
           ? await repo.pairConfirming(linkOrCode,
               controllerName: controllerName,
@@ -365,30 +372,23 @@ class DeviceController extends Notifier<DeviceInfo?> {
     if (d != null && !d.passClosed) state = d.copyWith(passClosed: true);
   }
 
-  /// First step of "Disconnect": the queue goes up (bounded); the answer is
-  /// how many scans are still not sent.
-  Future<int> uploadBeforeUnpair() =>
-      ref.read(deviceRepositoryProvider).uploadBeforeUnpair();
-
-  /// Before "Disconnect": what it would delete besides the unsent scans
-  /// (records the server did not accept, records that cannot be read). When
-  /// that cannot be checked the answer says so ([KeptScans.unknown]): the
-  /// person is warned, never left to lose them silently.
-  Future<KeptScans> keptBeforeUnpair() async {
+  /// Attempts the upload and checks what "Disconnect" would delete.
+  Future<UnpairScans> uploadBeforeUnpair() async {
     try {
-      final repo = ref.read(deviceRepositoryProvider);
-      if (repo is! KeptScansSource) return const KeptScans();
-      return await (repo as KeptScansSource).keptBeforeUnpair();
+      return await ref.read(deviceRepositoryProvider).uploadBeforeUnpair();
     } catch (_) {
-      return const KeptScans(unknown: true);
+      return (unsent: 0, kept: const KeptScans(unknown: true));
     }
   }
 
   /// The person disconnects the phone: no "revoked" sentence afterwards.
   Future<void> unpair() async {
     final repo = ref.read(deviceRepositoryProvider);
+    if (repo is ApiDeviceRepository) ref.read(sessionsRepositoryProvider);
     try {
       await repo.unpair();
+      lastPairedCode = null;
+      ref.read(pendingPairCodeProvider.notifier).set(null);
     } finally {
       ref.read(revokedNoticeProvider.notifier).set(null);
       state = repo.current;

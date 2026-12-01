@@ -20,8 +20,16 @@ class HomeShell extends ConsumerWidget {
     final tabs = <({String path, Widget icon, String label})>[
       (path: '/sessions', icon: const Icon(Icons.event), label: l.navSessions),
       if (device?.canSeeControllers ?? false)
-        (path: '/controllers', icon: const Icon(Icons.badge), label: l.navControllers),
-      (path: '/settings', icon: const Icon(Icons.settings), label: l.navSettings),
+        (
+          path: '/controllers',
+          icon: const Icon(Icons.badge),
+          label: l.navControllers
+        ),
+      (
+        path: '/settings',
+        icon: const Icon(Icons.settings),
+        label: l.navSettings
+      ),
     ];
     final index = tabs.indexWhere((t) => location.startsWith(t.path));
     return Scaffold(

@@ -47,13 +47,14 @@ class MovableDevice implements DeviceRepository {
   Future<void> unpair() => throw UnimplementedError();
 
   @override
-  Future<int> uploadBeforeUnpair() async => 0;
+  Future<UnpairScans> uploadBeforeUnpair() async =>
+      (unsent: 0, kept: const KeptScans());
   @override
   Future<DeviceInfo?> selectOrganization(String id) async => current;
 }
 
-const _closed = DeviceInfo(
-    name: 'Door 1', role: DeviceRole.controller, passClosed: true);
+const _closed =
+    DeviceInfo(name: 'Door 1', role: DeviceRole.controller, passClosed: true);
 
 Finder key(String k) => find.byKey(ValueKey(k));
 
@@ -73,8 +74,8 @@ Future<({FakeScanEngine engine, ProviderContainer container})> open(
         scanRepositoryProvider.overrideWithValue(scan),
         if (device != null) deviceRepositoryProvider.overrideWithValue(device),
         if (source == DataSource.api)
-          sessionsRepositoryProvider.overrideWith(
-              (ref) => MemorySessionsRepository(ref.watch(memoryStoreProvider))),
+          sessionsRepositoryProvider.overrideWith((ref) =>
+              MemorySessionsRepository(ref.watch(memoryStoreProvider))),
       ]);
   return (engine: engine, container: container);
 }
@@ -220,7 +221,9 @@ void main() {
         (tester) async {
       final scan = ScriptedScan()
         ..result = ScanResult(
-            verdict: ScanVerdict.admitted, code: 'ZZ', guest: guest('Anna Novak'));
+            verdict: ScanVerdict.admitted,
+            code: 'ZZ',
+            guest: guest('Anna Novak'));
       await open(tester, scan,
           device: MovableDevice(controller), source: DataSource.api);
       await manual(tester, 'ZZ');
@@ -243,7 +246,9 @@ void main() {
         (tester) async {
       final scan = ScriptedScan()
         ..result = ScanResult(
-            verdict: ScanVerdict.admitted, code: 'ZZ', guest: guest('Anna Novak'));
+            verdict: ScanVerdict.admitted,
+            code: 'ZZ',
+            guest: guest('Anna Novak'));
       await open(tester, scan, device: MovableDevice(controller));
       await manual(tester, 'ZZ');
       expect(find.byType(ScanResultView), findsOneWidget);

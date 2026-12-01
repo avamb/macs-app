@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../data/providers.dart';
+import '../../data/repositories.dart';
 import '../../diagnostics/diag_log.dart';
+import '../../diagnostics/diagnostic_cache.dart';
 import '../../diagnostics/support_actions.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
@@ -44,27 +46,36 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (ok != true || !context.mounted) return;
     final notifier = ref.read(deviceProvider.notifier);
-    // The scans still waiting on this phone go up first (bounded); only what
-    // could not be sent is a loss, and the person confirms it with its count.
-    unawaited(showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: Center(
-          key: ValueKey('unpair-uploading'),
-          child: CircularProgressIndicator(),
-        ),
-      ),
-    ));
-    int left;
-    try {
-      left = await notifier.uploadBeforeUnpair();
-    } finally {
-      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
-    }
-    if (left > 0) {
+    // Try uploading first, then check what would be lost on disconnect.
+    var scans = await _withProgress(
+        context, 'unpair-uploading', notifier.uploadBeforeUnpair);
+    while (context.mounted && await _confirmScans(context, scans)) {
       if (!context.mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final clearShareCache = ref.read(diagnosticCacheCleanupProvider);
+      try {
+        await _withProgress(context, 'unpair-erasing', () async {
+          await clearShareCache();
+          await notifier.unpair();
+          DiagLog.instance.clear();
+        });
+        return;
+      } on UnpairScansChanged catch (change) {
+        scans = change.scans;
+      } catch (error) {
+        DiagLog.instance.error('unpair', error);
+        if (messenger?.mounted ?? false) {
+          messenger!.showSnackBar(SnackBar(content: Text(l.unpairEraseFailed)));
+        }
+        return;
+      }
+    }
+  }
+
+  Future<bool> _confirmScans(BuildContext context, UnpairScans scans) async {
+    final l = AppLocalizations.of(context);
+    final (unsent: left, :kept) = scans;
+    if (left > 0) {
       final really = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -82,20 +93,34 @@ class SettingsScreen extends ConsumerWidget {
           ],
         ),
       );
-      if (really != true) return;
+      if (really != true || !context.mounted) return false;
     }
     // Records the server did not accept, records that cannot be read (or
     // that could not be counted) are deleted with the organization: said
     // with their count, and only "continue" goes on.
-    final kept = await notifier.keptBeforeUnpair();
-    if (kept.any) {
-      if (!context.mounted) return;
-      if (!await confirmKeptScans(context, kept)) return;
+    return !kept.any || await confirmKeptScans(context, kept);
+  }
+
+  Future<T> _withProgress<T>(
+      BuildContext context, String key, Future<T> Function() operation) async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: Center(
+          key: ValueKey(key),
+          child: const CircularProgressIndicator(),
+        ),
+      ),
+    );
+    unawaited(navigator.push(route));
+    try {
+      return await operation();
+    } finally {
+      if (route.isActive) navigator.removeRoute(route);
     }
-    DiagLog.instance.add('flow', 'unpair: every organization');
-    await notifier.unpair();
-    // the phone keeps nothing, the log included
-    DiagLog.instance.clear();
   }
 
   @override

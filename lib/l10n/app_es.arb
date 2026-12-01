@@ -81,6 +81,7 @@
   "settingsMyDevices": "Mis dispositivos",
   "settingsUnpair": "Borrar datos y desvincular este teléfono",
   "unpairConfirmTitle": "¿Borrar datos y desvincular este teléfono?",
+  "unpairEraseFailed": "El teléfono no pudo borrar todos los datos locales. Intenta borrarlos de nuevo.",
   "unpairConfirmBody": "Todas las organizaciones vinculadas a este teléfono se desconectan y sus datos se borran del teléfono: escaneos guardados, la copia de las sesiones y el acceso. Necesitarás un nuevo enlace o código para volver a vincularlo.",
   "cancel": "Cancelar",
   "confirm": "Desvincular",

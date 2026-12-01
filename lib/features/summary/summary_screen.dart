@@ -51,7 +51,8 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
     final repo = ref.read(sessionsRepositoryProvider);
     if (repo is! ApiSessionsRepository) return;
     await repo.followSession(widget.sessionId);
-    if (!_disposed && mounted) ref.invalidate(summaryProvider(widget.sessionId));
+    if (!_disposed && mounted)
+      ref.invalidate(summaryProvider(widget.sessionId));
   }
 
   @override
@@ -105,7 +106,8 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
-              if (session != null) Text(session.name, style: text.headlineSmall),
+              if (session != null)
+                Text(session.name, style: text.headlineSmall),
               if (!s.hasCopy) ...[
                 const SizedBox(height: 24),
                 Center(

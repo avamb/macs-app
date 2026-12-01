@@ -271,6 +271,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get unpairConfirmTitle => '¿Borrar datos y desvincular este teléfono?';
 
   @override
+  String get unpairEraseFailed =>
+      'El teléfono no pudo borrar todos los datos locales. Intenta borrarlos de nuevo.';
+
+  @override
   String get unpairConfirmBody =>
       'Todas las organizaciones vinculadas a este teléfono se desconectan y sus datos se borran del teléfono: escaneos guardados, la copia de las sesiones y el acceso. Necesitarás un nuevo enlace o código para volver a vincularlo.';
 

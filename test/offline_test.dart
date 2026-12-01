@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:arenasoldout_macs/api/api_client.dart';
 import 'package:arenasoldout_macs/api/token_store.dart';
 import 'package:arenasoldout_macs/data/api_repositories.dart';
+import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
 import 'package:arenasoldout_macs/offline/copy.dart';
 import 'package:arenasoldout_macs/offline/crypto.dart';
@@ -231,20 +232,45 @@ OrgTokens _tokens() => OrgTokens(
       pairingId: 'p',
     );
 
-/// Memory files whose writes can be made to fail, by kind.
+/// Memory files with controllable reads and write failures.
 class FlakyFiles extends MemoryOfflineFiles {
   bool failCopyWrites = false;
   bool failQueueWrites = false;
+  bool failQueueRenames = false;
   bool failList = false;
+  bool failDelete = false;
+  Future<void> Function()? beforeList;
+  Future<void> Function()? beforeDelete;
+  Future<void> Function(String name)? beforeWrite;
 
   @override
-  Future<List<String>> list() {
+  Future<List<String>> list() async {
+    final before = beforeList;
+    if (before != null) await before();
     if (failList) throw const FileSystemException('directory unavailable');
     return super.list();
   }
 
   @override
+  Future<void> rename(String from, String to) async {
+    if (failQueueRenames && from.endsWith('.queue')) {
+      throw const FileSystemException('queue cannot be moved aside');
+    }
+    return super.rename(from, to);
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    final before = beforeDelete;
+    if (before != null) await before();
+    if (failDelete) throw const FileSystemException('file cannot be deleted');
+    return super.delete(name);
+  }
+
+  @override
   Future<void> write(String name, List<int> bytes) async {
+    final before = beforeWrite;
+    if (before != null) await before(name);
     if (name.endsWith('.queue') ? failQueueWrites : failCopyWrites) {
       throw const FileSystemException('disk full');
     }
@@ -257,13 +283,15 @@ class Rig {
     Duration decisionTimeout = const Duration(milliseconds: 800),
     int pageLimit = 2,
     this.closedCalls,
+    TokenStore? tokenStore,
+    Future<bool> Function()? storageCheck,
   }) {
     server = FakeServer(() => phone);
     client = ApiClient(
       baseUrl: 'https://api.test',
       http: MockClient((req) => server.handle(req)),
-      store: MemoryTokenStore(
-          TokenState(orgs: {'o1': _tokens()}, selected: 'o1')),
+      store: tokenStore ??
+          MemoryTokenStore(TokenState(orgs: {'o1': _tokens()}, selected: 'o1')),
       now: () => phone,
       writeRetryDelay: Duration.zero,
       refreshBackoffBase: Duration.zero,
@@ -276,6 +304,7 @@ class Rig {
       clock: clock,
       now: () => phone,
       downloader: CopyDownloader(client, pageLimit: pageLimit),
+      storageCheck: storageCheck,
       onPassClosed: (org) async => closedCalls?.add(org),
     );
     repo = ApiScanRepository(client,
@@ -337,8 +366,7 @@ void main() {
       expect(i.find('456')?.ticketId, 'b');
     });
 
-    test('EAN-13: the read string and its second form, never stored forms',
-        () {
+    test('EAN-13: the read string and its second form, never stored forms', () {
       final i = build([
         ('a', '123456789012', CodeSource.barcode, false), // 12 digits
         ('b', '0987654321098', CodeSource.barcode, false), // 13, leading 0
@@ -354,7 +382,8 @@ void main() {
       expect(i.find('999999999999'), isNull);
     });
 
-    test('human code: spaces, hyphens, case, I and L as 1, O as 0, exactly '
+    test(
+        'human code: spaces, hyphens, case, I and L as 1, O as 0, exactly '
         '8 Crockford characters', () {
       final i = build([('a', 'A0B1C2D3', CodeSource.human, false)]);
       expect(i.find('aob lc2d3')?.ticketId, 'a');
@@ -409,7 +438,8 @@ void main() {
       r.server
         ..tickets = [
           for (var i = 1; i <= 5; i++)
-            tk('t$i', codes: [code('2000000000$i'), code('H$i', source: 'human')])
+            tk('t$i',
+                codes: [code('2000000000$i'), code('H$i', source: 'human')])
         ]
         ..samples = ['SAMPLE-1']
         ..changes.addAll([
@@ -428,7 +458,8 @@ void main() {
 
       final copyReqs = r.server.where('/copy');
       expect(copyReqs, hasLength(3), reason: '5 tickets, 2 per page');
-      expect(copyReqs[0].url.queryParameters.containsKey('page_token'), isFalse);
+      expect(
+          copyReqs[0].url.queryParameters.containsKey('page_token'), isFalse);
       expect(copyReqs[1].url.queryParameters['page_token'], '2');
       expect(copyReqs[2].url.queryParameters['page_token'], '4');
       final ch = r.server.where('/changes');
@@ -461,7 +492,9 @@ void main() {
       final copies = r.server.where('/copy').length;
       r.server.changes.add({
         'cursor': 'c-9',
-        'tickets': [tk('t7', codes: [code('SEVEN')])],
+        'tickets': [
+          tk('t7', codes: [code('SEVEN')])
+        ],
       });
       await r.engine.syncSession('o1', 's1');
       expect(r.server.where('/copy'), hasLength(copies));
@@ -470,7 +503,8 @@ void main() {
       await r.close();
     });
 
-    test('400 invalid_cursor: downloads again; the old copy answers until the '
+    test(
+        '400 invalid_cursor: downloads again; the old copy answers until the '
         'new one is ready, and the phone\'s own entry survives', () async {
       final r = await Rig().ready(tickets: [tk('t1'), tk('t2')]);
       r.server
@@ -516,9 +550,9 @@ void main() {
 
     test('429 waits Retry-After, then asks again', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
-      r.server.changesErrors.add(
-          r.server.error(429, 'scanner_app.too_many_downloads',
-              h: {'retry-after': '30'}));
+      r.server.changesErrors.add(r.server.error(
+          429, 'scanner_app.too_many_downloads',
+          h: {'retry-after': '30'}));
       await r.engine.syncSession('o1', 's1');
       final n = r.server.requests.length;
       await r.engine.syncSession('o1', 's1');
@@ -557,7 +591,8 @@ void main() {
       return r;
     }
 
-    test('green: marks the copy at once and queues the SAME scan_id with the '
+    test(
+        'green: marks the copy at once and queues the SAME scan_id with the '
         'offline block', () async {
       final r = await rig([
         tk('t1', codes: [code('2000000000011')], holder: null),
@@ -593,14 +628,18 @@ void main() {
       await r.close();
     });
 
-    test('red reasons: already used (first entry), refunded, cancelled, '
+    test(
+        'red reasons: already used (first entry), refunded, cancelled, '
         'revoked code, sample', () async {
       final r = await rig([
-        tk('used', firstEntry: {
-          'at': '2026-12-05T18:42:00Z',
-          'gate': 'Gate B',
-          'controller_name': 'Anna'
-        }, enteredAt: DateTime.utc(2026, 12, 5, 18, 42), inside: true),
+        tk('used',
+            firstEntry: {
+              'at': '2026-12-05T18:42:00Z',
+              'gate': 'Gate B',
+              'controller_name': 'Anna'
+            },
+            enteredAt: DateTime.utc(2026, 12, 5, 18, 42),
+            inside: true),
         tk('ref', state: 'refunded'),
         tk('can', state: 'cancelled'),
         tk('re', codes: [
@@ -619,8 +658,8 @@ void main() {
           RefusalReason.refunded);
       expect((await r.repo.submit('s1', 'CODE-can')).reason,
           RefusalReason.cancelled);
-      expect((await r.repo.submit('s1', 'OLD')).reason,
-          RefusalReason.cancelled);
+      expect(
+          (await r.repo.submit('s1', 'OLD')).reason, RefusalReason.cancelled);
       expect((await r.repo.submit('s1', 'NEW')).verdict, ScanVerdict.admitted);
       final sample = await r.repo.submit('s1', 'SAMPLE-9');
       expect(sample.verdict, ScanVerdict.refused);
@@ -633,7 +672,9 @@ void main() {
     });
 
     test('doors not open yet: refused with the opening time', () async {
-      final r = await rig([tk('t1')], session: {
+      final r = await rig([
+        tk('t1')
+      ], session: {
         'start_at': '2026-12-05T19:00:00Z',
         'end_at': '2026-12-05T22:00:00Z',
         'doors_open_at': '2026-12-05T18:00:00Z',
@@ -645,8 +686,8 @@ void main() {
       expect(res.opensAt, DateTime.utc(2026, 12, 5, 18));
       expect(r.copy.tickets['t1']!.inside, isFalse);
       r.phone = DateTime.utc(2026, 12, 5, 18, 1);
-      expect((await r.repo.submit('s1', 'CODE-t1')).verdict,
-          ScanVerdict.admitted);
+      expect(
+          (await r.repo.submit('s1', 'CODE-t1')).verdict, ScanVerdict.admitted);
       await r.close();
     });
 
@@ -695,7 +736,8 @@ void main() {
       await r.close();
     });
 
-    test('undo made offline is queued behind its entry and takes the mark '
+    test(
+        'undo made offline is queued behind its entry and takes the mark '
         'out of the copy', () async {
       final r = await rig([tk('t1')]);
       final res = await r.repo.submit('s1', 'CODE-t1');
@@ -711,8 +753,8 @@ void main() {
       r.server.offline = false;
       await r.engine.uploadOrg('o1');
       r.server.offline = true;
-      expect((await r.repo.submit('s1', 'CODE-t1')).verdict,
-          ScanVerdict.admitted);
+      expect(
+          (await r.repo.submit('s1', 'CODE-t1')).verdict, ScanVerdict.admitted);
       await r.close();
     });
 
@@ -725,7 +767,8 @@ void main() {
       await r.close();
     });
 
-    test('a server that is slow: the phone decides after the timeout and the '
+    test(
+        'a server that is slow: the phone decides after the timeout and the '
         'late, different answer becomes a notice', () async {
       final r = Rig(decisionTimeout: const Duration(milliseconds: 40));
       await r.ready(tickets: [tk('t1')]);
@@ -801,13 +844,15 @@ void main() {
       expect(b[0], hasLength(100));
       expect(b[1], hasLength(50));
       final ids = [for (final x in b) ...x.map((e) => e['scan_id'])];
-      expect(ids, [for (var i = 0; i < 150; i++) 'id-${i.toString().padLeft(3, '0')}']);
+      expect(ids,
+          [for (var i = 0; i < 150; i++) 'id-${i.toString().padLeft(3, '0')}']);
       expect(b[0].first['offline'], {'verdict': 'admitted'});
       expect(await r.engine.unsynced('o1'), 0);
       await r.close();
     });
 
-    test('a batch with no answer is sent again whole; nothing leaves the '
+    test(
+        'a batch with no answer is sent again whole; nothing leaves the '
         'queue before its result', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await fill(r, 150);
@@ -824,9 +869,11 @@ void main() {
       await r.engine.uploadOrg('o1');
       final b = r.server.scanBatches;
       expect(b, hasLength(3));
-      expect([for (final x in b[1]) x['scan_id']],
-          [for (final x in b[0]) x['scan_id']],
-          reason: 'the same 100, in the same order');
+      expect([
+        for (final x in b[1]) x['scan_id']
+      ], [
+        for (final x in b[0]) x['scan_id']
+      ], reason: 'the same 100, in the same order');
       expect(b[2], hasLength(50));
       expect(await r.engine.unsynced('o1'), 0);
       await r.close();
@@ -848,7 +895,8 @@ void main() {
       await r.close();
     });
 
-    test('the server disagrees: refused after the phone admitted, or a '
+    test(
+        'the server disagrees: refused after the phone admitted, or a '
         'conflict, becomes a notice and a log line', () async {
       final r = await Rig().ready(tickets: [tk('t1'), tk('t2'), tk('t3')]);
       r.server.offline = true;
@@ -893,19 +941,219 @@ void main() {
   });
 
   group('erase and pass closed', () {
+    for (final storageCheck in [1, 2]) {
+      test('a scan waiting on storage check $storageCheck cannot cross re-pair',
+          () async {
+        var checksBeforeGate = 0;
+        final arrived = Completer<void>();
+        final release = Completer<void>();
+        final r = await Rig(storageCheck: () async {
+          if (checksBeforeGate > 0 && --checksBeforeGate == 0) {
+            arrived.complete();
+            await release.future;
+          }
+          return true;
+        }).ready(tickets: [tk('t1')]);
+        checksBeforeGate = storageCheck;
+        final scan = expectLater(r.repo.submit('s1', 'CODE-t1'),
+            throwsA(isA<ScanNotConfirmedException>()));
+        await arrived.future;
+        await r.client.addDevice({
+          'access_token': 'a2',
+          'access_expires_at':
+              _t0.add(const Duration(days: 1)).toIso8601String(),
+          'refresh_token': 'r2',
+          'me': {
+            'device': {'id': 'd2'},
+            'organization': {'id': 'o1', 'name': 'Org'},
+          },
+        });
+        release.complete();
+        await scan;
+        expect(r.server.where('/scans'), isEmpty);
+        expect(r.files.files, isEmpty);
+        expect(r.keys.keys, isEmpty);
+        await r.close();
+      });
+    }
+
+    test('a queue write in flight changes the confirmed unpair warning',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      r.server.offline = true;
+      final device =
+          ApiDeviceRepository(r.client, platform: 'android', offline: r.engine);
+      expect((await device.uploadBeforeUnpair()).unsent, 0);
+      final writing = Completer<void>();
+      final allowWrite = Completer<void>();
+      r.files.beforeWrite = (name) async {
+        if (!name.endsWith('.queue')) return;
+        if (!writing.isCompleted) writing.complete();
+        await allowWrite.future;
+      };
+      Future<void> scan(String id) => r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': id,
+            'scanned_at': r.phone.toIso8601String(),
+            'code': 'CODE-t1',
+          },
+          verdict: 'admitted',
+          admitsCode: 'CODE-t1');
+
+      final alreadyWriting = scan('late-scan');
+      await writing.future;
+      final wipe = expectLater(
+          device.unpair(),
+          throwsA(isA<UnpairScansChanged>()
+              .having((error) => error.scans.unsent, 'updated scan count', 1)));
+      await expectLater(
+          scan('blocked-scan'), throwsA(isA<ScanNotConfirmedException>()));
+      allowWrite.complete();
+      await alreadyWriting;
+      await wipe;
+      expect(await r.engine.unsynced('o1'), 1);
+      expect(r.client.phoneWipePending, isFalse);
+
+      await device.unpair(); // the updated warning was confirmed
+      expect(r.files.files, isEmpty);
+      device.dispose();
+      await r.close();
+    });
+
+    test('a file-only wipe is resumed after restart with an empty org list',
+        () async {
+      final tokens = MemoryTokenStore();
+      final before = Rig(tokenStore: tokens);
+      await before.client.init();
+      before.files.files['unknown__s1.sealed'] = [1, 2, 3];
+      before.files.failDelete = true;
+      final device = ApiDeviceRepository(before.client,
+          platform: 'android', offline: before.engine);
+      final warning = await device.uploadBeforeUnpair();
+      expect(warning.kept.unknown, isTrue);
+      await expectLater(device.unpair(), throwsA(isA<LocalErasureException>()));
+      final marker = TokenState.fromJson((await tokens.read()).toJson());
+      expect(marker.pendingErasure, isEmpty);
+      expect(marker.hasPendingWipe, isTrue);
+
+      final after = Rig(tokenStore: tokens);
+      after.files.files.addAll(before.files.files);
+      await after.client.init();
+      final restarted = ApiDeviceRepository(after.client,
+          platform: 'android', offline: after.engine);
+      expect(restarted.hasPendingUnpair, isTrue);
+      await restarted.unpair();
+      expect(after.files.files, isEmpty);
+      expect((await tokens.read()).hasPendingWipe, isFalse);
+
+      restarted.dispose();
+      device.dispose();
+      await before.close();
+      await after.close();
+    });
+
+    test('full unpair warns about orphan queues and removes scanner files only',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final orphan = await r.store.state('orphan-org', 's1');
+      orphan.rejected.add(RejectedScan(
+          record: {'scan_id': 'old', 'scanned_at': r.phone.toIso8601String()},
+          reason: 'scanner_app.invalid_batch',
+          at: r.phone));
+      expect(await r.store.persistQueue(orphan), isTrue);
+      r.files.files['no-key__s1.queue.123.bad'] = [1, 2, 3];
+      r.files.files['unrelated.txt'] = [4, 5, 6];
+      final cache = MemorySessionsCacheStore()
+        ..data['stale-cache-org'] = 'old sessions';
+      final sessions = ApiSessionsRepository(r.client, cache);
+      final device = ApiDeviceRepository(r.client,
+          platform: 'android', offline: r.engine, sessionsCache: cache);
+
+      final warning = await device.uploadBeforeUnpair();
+      expect(warning.kept.notAccepted, 1);
+      expect(warning.kept.unknown, isTrue);
+      expect(r.files.files.keys, contains('no-key__s1.queue.123.bad'));
+      await device.unpair();
+
+      expect(r.files.files, {
+        'unrelated.txt': [4, 5, 6]
+      });
+      expect(r.keys.keys, isEmpty);
+      expect(cache.data, isEmpty);
+      sessions.dispose();
+      device.dispose();
+      await r.close();
+    });
+
+    test('a scan during a blocked wipe cannot recreate the queue or key',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final enteredDelete = Completer<void>();
+      final allowDelete = Completer<void>();
+      r.files.beforeDelete = () async {
+        if (!enteredDelete.isCompleted) enteredDelete.complete();
+        await allowDelete.future;
+      };
+      final device = ApiDeviceRepository(r.client, platform: 'android');
+
+      final wiping = device.unpair();
+      await enteredDelete.future;
+      final scan = expectLater(
+          r.engine.enqueue(
+              'o1',
+              's1',
+              {
+                'scan_id': 'during-wipe',
+                'scanned_at': r.phone.toIso8601String(),
+                'code': 'CODE-t1',
+              },
+              verdict: 'admitted',
+              admitsCode: 'CODE-t1'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      await Future<void>.delayed(Duration.zero);
+      allowDelete.complete();
+      await wiping;
+      await scan;
+      await r.engine.idle;
+
+      expect(r.files.files, isEmpty);
+      expect(r.keys.keys, isEmpty);
+      device.dispose();
+      await r.close();
+    });
+
     test('unpair: the files and the key of the organization are gone',
         () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       expect(r.files.files, isNotEmpty);
       expect(r.keys.keys.containsKey('o1'), isTrue);
       await r.client.unpair('o1');
-      await r.engine.idle;
       expect(r.files.files, isEmpty);
       expect(r.keys.keys, isEmpty);
       await r.close();
     });
 
-    test('revocation (401): the files and the key are gone, nothing is '
+    test('an unpair with an undeletable copy reports a retryable failure',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      r.files.failDelete = true;
+      await expectLater(
+          r.client.unpair('o1'), throwsA(isA<LocalErasureException>()));
+      expect(r.files.files, isNotEmpty);
+      expect(r.client.state.orgs, contains('o1'));
+
+      r.files.failDelete = false;
+      await r.client.unpair('o1');
+      expect(r.files.files, isEmpty);
+      expect(r.keys.keys, isEmpty);
+      expect(r.client.state.orgs, isEmpty);
+      await r.close();
+    });
+
+    test(
+        'revocation (401): the files and the key are gone, nothing is '
         'written back', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.unauthorized = true;
@@ -963,8 +1211,7 @@ void main() {
       await r.close();
     });
 
-    test('403 pass_closed with an upload that fails: the copy stays',
-        () async {
+    test('403 pass_closed with an upload that fails: the copy stays', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.offline = true;
       await r.repo.submit('s1', 'CODE-t1');
@@ -981,7 +1228,8 @@ void main() {
   });
 
   group('names (G.6)', () {
-    test('erased at names_erase_at on the next open, offline, in memory and '
+    test(
+        'erased at names_erase_at on the next open, offline, in memory and '
         'in the file', () async {
       final r = Rig();
       r.server
@@ -1053,7 +1301,8 @@ void main() {
         now: () => r.phone,
         downloader: CopyDownloader(r.client));
 
-    test('a queued scan survives a crash before the copy was written, and '
+    test(
+        'a queued scan survives a crash before the copy was written, and '
         'goes up later', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.offline = true;
@@ -1117,7 +1366,8 @@ void main() {
 
     // An ADMITTING scan is never green without the disk (offline_review3,
     // P1-1); a yellow or red one keeps this behaviour.
-    test('a queue write that fails still shows a non-admitting result, with '
+    test(
+        'a queue write that fails still shows a non-admitting result, with '
         'a notice', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.offline = true;
@@ -1170,7 +1420,7 @@ void main() {
       await r.repo.submit('s1', 'CODE-t1');
       r.server.offline = false;
       final d = device(r);
-      expect(await d.uploadBeforeUnpair(), 0);
+      expect((await d.uploadBeforeUnpair()).unsent, 0);
       expect(r.server.scanBatches, hasLength(greaterThan(0)));
       expect(r.files.files, isNotEmpty, reason: 'nothing erased yet');
       await r.close();
@@ -1183,7 +1433,7 @@ void main() {
       await r.repo.submit('s1', 'CODE-t1');
       await r.repo.submit('s1', 'CODE-t2');
       final d = device(r);
-      expect(await d.uploadBeforeUnpair(), 2);
+      expect((await d.uploadBeforeUnpair()).unsent, 2);
       await r.engine.idle;
       expect(r.files.files, isNotEmpty);
       expect(r.keys.keys, isNotEmpty);
@@ -1194,6 +1444,43 @@ void main() {
       await r.close();
     });
 
+    test('a concurrent startup listing cannot hide an unsent scan', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      r.server.offline = true;
+      await r.repo.submit('s1', 'CODE-t1');
+      await r.engine.idle;
+      final restarted = OfflineEngine(
+        client: r.client,
+        store: OfflineStore(files: r.files, keys: r.keys),
+        clock: r.clock,
+        now: () => r.phone,
+      );
+      addTearDown(restarted.dispose);
+      final device =
+          ApiDeviceRepository(r.client, platform: 'other', offline: restarted);
+      addTearDown(device.dispose);
+      final started = Completer<void>();
+      final release = Completer<void>();
+      r.files.beforeList = () async {
+        r.files.beforeList = null;
+        started.complete();
+        await release.future;
+      };
+      final startup = restarted.start();
+      try {
+        await started.future;
+        final scans = await device.uploadBeforeUnpair();
+        expect(scans.unsent, 1);
+        expect(scans.kept.any, isFalse);
+        expect(r.client.state.orgs, contains('o1'));
+        expect(r.files.files, contains(offlineQueueFileName('o1', 's1')));
+      } finally {
+        release.complete();
+        await startup;
+      }
+    });
+
     test('a revocation erases at once and asks nothing', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.offline = true;
@@ -1202,7 +1489,7 @@ void main() {
         ..offline = false
         ..unauthorized = true;
       final d = device(r);
-      expect(await d.uploadBeforeUnpair(), 0);
+      expect((await d.uploadBeforeUnpair()).unsent, 0);
       await r.engine.idle;
       expect(r.files.files, isEmpty);
       expect(r.keys.keys, isEmpty);
@@ -1220,15 +1507,40 @@ void main() {
       await r.store.allOf('o1');
       r.files.failList = true;
 
-      await expectLater(r.engine.requireCompleteListing('o1'), throwsA(anything));
-      final device = ApiDeviceRepository(r.client,
-          platform: 'other', offline: r.engine);
-      expect((await device.keptBeforeUnpair()).unknown, isTrue,
-          reason: 'the confirmation must not mistake an unreadable disk for empty');
+      await expectLater(r.engine.scansBeforeErasing('o1'),
+          throwsA(isA<FileSystemException>()));
+      final device =
+          ApiDeviceRepository(r.client, platform: 'other', offline: r.engine);
+      expect((await device.uploadBeforeUnpair()).kept.unknown, isTrue,
+          reason:
+              'the confirmation must not mistake an unreadable disk for empty');
+      expect(r.client.state.orgs, contains('o1'));
+      expect(r.files.files, contains(offlineQueueFileName('o1', 's1')));
+      r.files.failList = false;
+      expect((await device.uploadBeforeUnpair()).unsent, 1);
       device.dispose();
-      expect(await r.engine.unsynced('o1'), 1,
-          reason: 'the in-memory queue is retained while unpair is blocked');
       await r.close();
+    });
+
+    test('destructive counts include each quarantined queue once', () async {
+      final r = Rig();
+      addTearDown(r.close);
+      await r.client.init();
+      await r.keys.write('o1', Sealer().newKey());
+      final active = offlineQueueFileName('o1', 's1');
+      final quarantined = '$active.old.bad';
+      r.files.files
+        ..[active] = [1, 2, 3]
+        ..[quarantined] = [4, 5, 6]
+        ..['${offlineFileName('o1', 's1')}.old.bad'] = [7]
+        ..['${offlineQueueFileName('o2', 's1')}.old.bad'] = [8];
+
+      final scans = await r.engine.scansBeforeErasing('o1');
+      expect(scans.unsent, 0);
+      expect(scans.kept.unreadable, 2);
+      expect(r.files.files, isNot(contains(active)));
+      expect(r.files.files, contains(quarantined));
+      expect((await r.engine.scansBeforeErasing('o1')).kept.unreadable, 2);
     });
 
     test('the file is encrypted: not JSON, no ticket data in it', () async {
@@ -1245,7 +1557,8 @@ void main() {
       await r.close();
     });
 
-    test('opens again with the key; a changed byte, a wrong key or another '
+    test(
+        'opens again with the key; a changed byte, a wrong key or another '
         'name are refused: no copy', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       final name = r.files.files.keys.single;
@@ -1285,8 +1598,8 @@ void main() {
       r.server.offline = true;
       final res = await r.repo.submit('s1', 'CODE-t1');
       await r.engine.idle;
-      final s = await OfflineStore(files: r.files, keys: r.keys)
-          .state('o1', 's1');
+      final s =
+          await OfflineStore(files: r.files, keys: r.keys).state('o1', 's1');
       expect(s.queue.single.scanId, res.scanId);
       expect(s.effectiveTicket('t1')!.inside, isTrue);
       await r.close();

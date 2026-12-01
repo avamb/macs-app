@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -19,13 +21,19 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   final _name = TextEditingController();
   PairError? _error;
   bool _busy = false;
+  bool _wipeFailed = false;
 
   @override
   void initState() {
     super.initState();
     // A link opened at a cold start may have arrived before this screen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _takePending(ref.read(pendingPairCodeProvider));
+      if (!mounted) return;
+      if (ref.read(deviceProvider.notifier).needsUnpairRecovery) {
+        unawaited(_finishUnpair());
+      } else {
+        _takePending(ref.read(pendingPairCodeProvider));
+      }
     });
   }
 
@@ -40,8 +48,30 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   void _takePending(String? code) {
     if (code == null) return;
     ref.read(pendingPairCodeProvider.notifier).set(null);
+    if (ref.read(deviceProvider.notifier).needsUnpairRecovery) return;
     _controller.text = code;
     if (!_busy) _submit();
+  }
+
+  Future<void> _finishUnpair() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _wipeFailed = false;
+    });
+    var failed = false;
+    try {
+      await ref.read(deviceProvider.notifier).unpair();
+    } catch (_) {
+      failed = true;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _wipeFailed = failed;
+        });
+      }
+    }
   }
 
   Future<void> _submit() async {
@@ -84,6 +114,34 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    if (ref.read(deviceProvider.notifier).needsUnpairRecovery) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l.settingsUnpair)),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: _busy
+                  ? const CircularProgressIndicator()
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_wipeFailed) ...[
+                          Text(l.unpairEraseFailed,
+                              textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                        ],
+                        FilledButton(
+                          onPressed: _finishUnpair,
+                          child: Text(l.retry),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      );
+    }
     final scheme = Theme.of(context).colorScheme;
     ref.listen(pendingPairCodeProvider, (_, code) => _takePending(code));
     final revoked = ref.watch(revokedNoticeProvider);

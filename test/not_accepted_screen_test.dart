@@ -55,6 +55,7 @@ class _Scan implements ScanRepository, NotAcceptedSource {
     final e = decideError;
     if (e != null) throw e;
   }
+
   @override
   Future<void> syncNow() async {}
   @override
@@ -65,25 +66,23 @@ class _Scan implements ScanRepository, NotAcceptedSource {
   Future<void> refreshCounters(String sessionId) async {}
 }
 
-class _Device implements DeviceRepository, KeptScansSource {
+class _Device implements DeviceRepository {
   _Device(this.current, {this.kept = const KeptScans(), this.keptError});
   final KeptScans kept;
   final Object? keptError;
   int unpairs = 0;
 
   @override
-  Future<KeptScans> keptBeforeUnpair() async {
+  Future<UnpairScans> uploadBeforeUnpair() async {
     final e = keptError;
     if (e != null) throw e;
-    return kept;
+    return (unsent: 0, kept: kept);
   }
 
   @override
   DeviceInfo? current;
   final _changes = StreamController<DeviceChange>.broadcast();
 
-  @override
-  Future<int> uploadBeforeUnpair() async => 0;
   @override
   Future<void> unpair() async {
     unpairs++;
@@ -131,7 +130,8 @@ Future<void> _openScan(WidgetTester tester, _Scan scan,
 }
 
 void main() {
-  testWidgets('from the status bar: the list says what each record was, and '
+  testWidgets(
+      'from the status bar: the list says what each record was, and '
       'the person deletes them', (tester) async {
     final scan = _Scan(List.of(_records));
     await _openScan(tester, scan);
@@ -147,14 +147,19 @@ void main() {
 
     await tester.tap(key('not-accepted-delete'));
     await tester.pumpAndSettle();
-    expect(find.text('Delete 1 scan? It is not sent to the server and cannot '
-        'be restored.'), findsOneWidget);
+    expect(
+        find.text('Delete 1 scan? It is not sent to the server and cannot '
+            'be restored.'),
+        findsOneWidget);
     await tester.tap(key('not-accepted-delete-yes'));
     await tester.pumpAndSettle();
     expect(scan.cleared, [false], reason: 'an open pass is not closed');
-    expect(scan.clearedIds, [
-      ['a']
-    ], reason: 'exactly the records shown');
+    expect(
+        scan.clearedIds,
+        [
+          ['a']
+        ],
+        reason: 'exactly the records shown');
     expect(find.byType(ScanScreen), findsOneWidget);
     expect(key('not-accepted'), findsNothing);
   });
@@ -176,7 +181,8 @@ void main() {
     expect(scan.cleared, [true]);
   });
 
-  testWidgets('an admit on a yellow that could not be recorded turns red, '
+  testWidgets(
+      'an admit on a yellow that could not be recorded turns red, '
       'never cleared as if done', (tester) async {
     final scan = _Scan(const [])
       ..result = const ScanResult(
@@ -224,16 +230,18 @@ void main() {
     return d;
   }
 
-  testWidgets('"Disconnect" warns with the count of records the server did '
+  testWidgets(
+      '"Disconnect" warns with the count of records the server did '
       'not accept and of records that cannot be read', (tester) async {
-    final d = await startUnpair(tester,
-        _Device(organizer, kept: const KeptScans(notAccepted: 2, unreadable: 1)));
+    final d = await startUnpair(
+        tester,
+        _Device(organizer,
+            kept: const KeptScans(notAccepted: 2, unreadable: 1)));
     expect(key('kept-scans'), findsOneWidget);
     expect(find.textContaining('2 scans were not accepted by the server.'),
         findsOneWidget);
     expect(
-        find.textContaining(
-            '1 saved scan file cannot be read on this phone.'),
+        find.textContaining('1 saved scan file cannot be read on this phone.'),
         findsOneWidget);
     expect(d.unpairs, 0, reason: 'not before the confirmation');
     await tester.tap(key('kept-scans-anyway'));
@@ -241,13 +249,14 @@ void main() {
     expect(d.unpairs, 1);
   });
 
-  testWidgets('"Disconnect": counting fails -> the person is warned, "no" '
+  testWidgets(
+      '"Disconnect": counting fails -> the person is warned, "no" '
       'keeps everything', (tester) async {
     final d = await startUnpair(
         tester, _Device(organizer, keptError: StateError('storage')));
     expect(key('kept-scans'), findsOneWidget);
-    expect(find.textContaining('could not check its saved scans'),
-        findsOneWidget);
+    expect(
+        find.textContaining('could not check its saved scans'), findsOneWidget);
     await tester.tap(key('kept-scans-keep'));
     await tester.pumpAndSettle();
     expect(d.unpairs, 0);

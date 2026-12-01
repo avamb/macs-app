@@ -11,7 +11,7 @@ import 'diagnostics/diag_log.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // What went wrong goes to the local log (type and a redacted first line).
+  // Only the exception type goes to the local diagnostic log.
   final previous = FlutterError.onError;
   FlutterError.onError = (details) {
     DiagLog.instance.error('flutter', details.exception);

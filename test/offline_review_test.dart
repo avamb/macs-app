@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:arenasoldout_macs/api/scanner_models.dart';
 import 'package:arenasoldout_macs/data/api_repositories.dart';
 import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
@@ -70,8 +71,8 @@ void statefulScans(Rig r, {Set<String>? inside}) {
       clock: c,
       now: () => r.phone,
       downloader: CopyDownloader(r.client, pageLimit: 2));
-  final repo = ApiScanRepository(r.client,
-      clock: c, now: () => r.phone, offline: e);
+  final repo =
+      ApiScanRepository(r.client, clock: c, now: () => r.phone, offline: e);
   return (engine: e, repo: repo);
 }
 
@@ -121,7 +122,8 @@ Future<ScanResult> offline(Rig r, String c, {ApiScanRepository? repo}) async {
 
 void main() {
   group('1-4: own entries are never forgotten (overlay)', () {
-    test('1. offline entry T, connection back, T again: the queue goes up '
+    test(
+        '1. offline entry T, connection back, T again: the queue goes up '
         'first, and the server is asked only after it', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       statefulScans(r);
@@ -137,7 +139,8 @@ void main() {
       await r.close();
     });
 
-    test('1b. connection back but the upload does not go through: the phone '
+    test(
+        '1b. connection back but the upload does not go through: the phone '
         'decides red, no question is asked', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       statefulScans(r);
@@ -169,7 +172,8 @@ void main() {
       await r.close();
     });
 
-    test('3. page 2 of the changes fails: nothing of page 1 is applied and '
+    test(
+        '3. page 2 of the changes fails: nothing of page 1 is applied and '
         'the own entry still counts', () async {
       final r = await Rig().ready(tickets: [tk('t1'), tk('t2')]);
       await offline(r, 'CODE-t1');
@@ -194,7 +198,8 @@ void main() {
       await r.close();
     });
 
-    test('4. the upload is answered, then older changes without the entry: '
+    test(
+        '4. the upload is answered, then older changes without the entry: '
         'T is still red offline', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await offline(r, 'CODE-t1');
@@ -211,7 +216,8 @@ void main() {
       await r.close();
     });
 
-    test('4b. changes that show the entry confirm it; two hours after the '
+    test(
+        '4b. changes that show the entry confirm it; two hours after the '
         'upload an unconfirmed one ends', () async {
       final r = await Rig().ready(tickets: [tk('t1'), tk('t2')]);
       await offline(r, 'CODE-t1');
@@ -268,7 +274,8 @@ void main() {
       );
     }
 
-    test('the queue goes up with the OLD tokens first; nothing left, no '
+    test(
+        'the queue goes up with the OLD tokens first; nothing left, no '
         'question', () async {
       final (r, d) = await setup();
       var asked = 0;
@@ -283,7 +290,8 @@ void main() {
       await r.close();
     });
 
-    test('scans left: asked with the count; "no" keeps the old device and '
+    test(
+        'scans left: asked with the count; "no" keeps the old device and '
         'its scans', () async {
       final (r, d) = await setup();
       r.server.scansFailTimes = 100;
@@ -293,13 +301,38 @@ void main() {
             count = n;
             return false;
           }),
-          throwsA(isA<PairException>().having(
-              (e) => e.failure, 'failure', PairFailure.unsentKept)));
+          throwsA(isA<PairException>()
+              .having((e) => e.failure, 'failure', PairFailure.unsentKept)));
       expect(count, 2);
       expect(r.client.state.orgs['o1']!.accessToken, 'a');
+      expect(
+          r.server.where('/device').map((req) => req.headers['Authorization']),
+          ['Bearer a2']);
+      expect(r.server.where('/device').single.method, 'DELETE');
       await r.engine.idle;
       expect(await r.engine.unsynced('o1'), 2);
       expect(r.keys.keys, contains('o1'));
+      await r.close();
+    });
+
+    test('a failed local erase revokes only the provisional server device',
+        () async {
+      final (r, d) = await setup();
+      r.server.scansFailTimes = 100;
+      r.files.failDelete = true;
+      final oldBinding = r.client.state.current!.pairingId;
+
+      await expectLater(
+          d.pairConfirming('ABCDEFGH', confirmUnsent: (_) async => true),
+          throwsA(isA<PairException>().having(
+              (error) => error.failure, 'failure', PairFailure.network)));
+
+      final revocation = r.server.where('/device').single;
+      expect(revocation.method, 'DELETE');
+      expect(revocation.headers['Authorization'], 'Bearer a2');
+      expect(r.client.state.current!.accessToken, 'a');
+      expect(r.client.state.current!.pairingId, oldBinding);
+      r.files.failDelete = false;
       await r.close();
     });
 
@@ -315,6 +348,56 @@ void main() {
       await r.engine.idle;
       expect(r.client.state.orgs['o1']!.accessToken, 'a2');
       expect(r.files.files, isEmpty);
+      await r.close();
+    });
+
+    test('the old scan queue is frozen throughout re-pair confirmation',
+        () async {
+      final (r, d) = await setup();
+      r.server.scansFailTimes = 100;
+      await d.pairConfirming('ABCDEFGH', confirmUnsent: (n) async {
+        expect(n, 2);
+        await expectLater(
+            r.engine.enqueue(
+                'o1',
+                's1',
+                {
+                  'scan_id': 'late-scan',
+                  'scanned_at': r.phone.toIso8601String(),
+                  'code': 'CODE-t1',
+                },
+                verdict: 'admitted',
+                admitsCode: 'CODE-t1'),
+            throwsA(isA<ScanNotConfirmedException>()));
+        expect(await r.engine.unsynced('o1'), 2);
+        expect(r.client.state.orgs['o1']!.accessToken, 'a');
+        return true;
+      });
+      expect(r.client.state.orgs['o1']!.accessToken, 'a2');
+      expect(r.files.files, isEmpty);
+      await r.close();
+    });
+
+    test('a late acknowledgment changes the re-pair warning', () async {
+      final (r, d) = await setup();
+      r.server.scansFailTimes = 100;
+      final confirmedCounts = <int>[];
+
+      await expectLater(
+          d.pairConfirming('ABCDEFGH', confirmUnsent: (n) async {
+            confirmedCounts.add(n);
+            if (confirmedCounts.length > 1) return false;
+            final acknowledged = r.store.peek('o1', 's1')!.queue.first;
+            r.engine.resolve(
+                'o1', ScanAnswer(scanId: acknowledged.scanId, admitted: false));
+            return true;
+          }),
+          throwsA(isA<PairException>().having(
+              (error) => error.failure, 'failure', PairFailure.unsentKept)));
+
+      expect(confirmedCounts, [2, 1]);
+      expect(await r.engine.unsynced('o1'), 1);
+      expect(r.client.state.orgs['o1']!.accessToken, 'a');
       await r.close();
     });
   });
@@ -333,7 +416,8 @@ void main() {
         },
         verdict: 'admitted');
 
-    test('a single record answered 400: kept in the not-accepted list, '
+    test(
+        'a single record answered 400: kept in the not-accepted list, '
         'counted, on disk', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await one(r, 'id-1');
@@ -354,11 +438,11 @@ void main() {
       await r.close();
     });
 
-    test('a result the app cannot read: not accepted, never deleted',
-        () async {
+    test('a result the app cannot read: not accepted, never deleted', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await one(r, 'id-1');
-      r.server.scanResult = (rec) => {'scan_id': rec['scan_id'], 'verdict': '?'};
+      r.server.scanResult =
+          (rec) => {'scan_id': rec['scan_id'], 'verdict': '?'};
       await r.engine.uploadOrg('o1');
       final s = r.store.peek('o1', 's1')!;
       expect(s.queue, isEmpty);
@@ -384,7 +468,8 @@ void main() {
   });
 
   group('4: a read that fails is never an empty state', () {
-    test('a key read error: yellow, nothing written over the files; the '
+    test(
+        'a key read error: yellow, nothing written over the files; the '
         'next access reads them and keeps both scans', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       final first = await offline(r, 'CODE-t1');
@@ -421,13 +506,17 @@ void main() {
       r.files.files[qn] = bad;
       final app = restart(r);
       await app.engine.open('o1', 's1');
-      await app.engine.enqueue('o1', 's1', {
-        'scan_id': 'x',
-        'kind': 'entry',
-        'session_ids': ['s1'],
-        'code': 'X',
-        'scanned_at': _t0.toIso8601String(),
-      }, verdict: 'refused');
+      await app.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': 'x',
+            'kind': 'entry',
+            'session_ids': ['s1'],
+            'code': 'X',
+            'scanned_at': _t0.toIso8601String(),
+          },
+          verdict: 'refused');
       await app.engine.idle;
       final aside = r.files.files.keys
           .where((n) => n.startsWith('$qn.') && n.endsWith('.bad'))
@@ -440,7 +529,8 @@ void main() {
   });
 
   group('5: the clock after a restart', () {
-    test('with a kept offset: decides as before; without one: the copy '
+    test(
+        'with a kept offset: decides as before; without one: the copy '
         'counts as expired (12 h margin)', () async {
       final kept = MemoryClockOffsetStore();
       final r = Rig();
@@ -466,8 +556,9 @@ void main() {
       await withOffset.engine.idle;
       withOffset.engine.dispose();
 
-      final none =
-          restart(r, clock: ServerClock(store: MemoryClockOffsetStore(), now: () => r.phone));
+      final none = restart(r,
+          clock:
+              ServerClock(store: MemoryClockOffsetStore(), now: () => r.phone));
       final res = await offline(r, 'CODE-t2', repo: none.repo);
       expect(res.verdict, ScanVerdict.needsDecision);
       expect(none.engine.findQueued('o1', res.scanId!)!.record['offline'],
@@ -521,7 +612,8 @@ void main() {
           reason: 'a dropped state is never written');
     });
 
-    test('a key read that began before an erase is discarded: the write of '
+    test(
+        'a key read that began before an erase is discarded: the write of '
         'the new pairing gets its own key and is saved', () async {
       final keys = FlakyKeys();
       final files = MemoryOfflineFiles();
@@ -545,14 +637,15 @@ void main() {
       expect(await oldWrite, isFalse, reason: 'erased: not on disk');
       expect(await newWrite, isTrue);
       expect(files.files.keys, [offlineQueueFileName('o1', 's2')]);
-      final again = await OfflineStore(files: files, keys: keys)
-          .state('o1', 's2');
+      final again =
+          await OfflineStore(files: files, keys: keys).state('o1', 's2');
       expect(again.queue.single.scanId, 'new');
     });
   });
 
   group('7: names and old copies at the start', () {
-    test('names are erased for a session that was never opened, and a copy '
+    test(
+        'names are erased for a session that was never opened, and a copy '
         'long past its term goes (the queue stays)', () async {
       final r = Rig();
       r.server
@@ -565,8 +658,8 @@ void main() {
       final app = restart(r);
       await app.engine.start();
       await app.engine.idle;
-      final s = await OfflineStore(files: r.files, keys: r.keys)
-          .state('o1', 's1');
+      final s =
+          await OfflineStore(files: r.files, keys: r.keys).state('o1', 's1');
       expect(s.copy!.tickets['t1']!.holderName, isNull);
       expect(s.copy!.namesIncluded, isFalse);
       app.engine.dispose();
@@ -586,8 +679,8 @@ void main() {
     test('00123456789012 and 123456789012: the ticket the server would pick',
         () {
       final i = CopyIndex()
-        ..addCode(const CodeHit(
-            'long', '00123456789012', CodeSource.barcode, false))
+        ..addCode(
+            const CodeHit('long', '00123456789012', CodeSource.barcode, false))
         ..addCode(
             const CodeHit('short', '123456789012', CodeSource.barcode, false));
       // read 0123456789012: candidates 0123456789012 and 123456789012
@@ -598,7 +691,8 @@ void main() {
       expect(i.find('123456789012')?.ticketId, 'short');
     });
 
-    test('a revoked barcode wins over a later source (red cancelled); qr is '
+    test(
+        'a revoked barcode wins over a later source (red cancelled); qr is '
         'exact, human only for 8 Crockford characters', () {
       final i = CopyIndex()
         ..addCode(const CodeHit('old', 'X1', CodeSource.barcode, true))
@@ -680,5 +774,4 @@ void main() {
       await r.close();
     });
   });
-
 }

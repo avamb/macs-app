@@ -41,6 +41,11 @@ class NotPairedException implements Exception {
   String toString() => 'NotPairedException($orgId)';
 }
 
+/// Local data could not be fully erased. The person can retry the operation.
+class LocalErasureException implements Exception {
+  const LocalErasureException();
+}
+
 /// The server revoked this device for one organization (its tokens are
 /// already erased).
 class RevokedEvent {
@@ -127,12 +132,18 @@ class ApiClient {
   /// Forgotten while the storage was unreadable: dropped from it on merge.
   final Set<String> _forgottenUnloaded = {};
   Future<void> _writing = Future.value();
+  final Set<Future<void>> _storeWrites = {};
+  Set<String> _pendingErasure = const {};
+  Set<String> _deferredErasure = const {};
+  final Map<String, Future<void>> _automaticErasures = {};
+  bool _phoneWipeRecorded = false;
 
-  final Map<String, Future<OrgTokens>> _refreshing = {};
+  final Map<(String, String), Future<OrgTokens>> _refreshing = {};
   final Map<String, _Backoff> _backoff = {};
 
   /// Organizations being disconnected by the person: no "revoked" notice.
   final Set<String> _leaving = {};
+  final Set<String> _replacing = {};
   bool _closed = false;
   int _pairingSeq = 0;
   final _random = Random();
@@ -153,6 +164,11 @@ class ApiClient {
   }
 
   TokenState get state => _state;
+  Set<String> get pendingErasure => _pendingErasure;
+  Set<String> get deferredErasure => _deferredErasure;
+  bool get phoneWipePending => _phoneWipeRecorded;
+  bool isErasingOrganization(String org) =>
+      _leaving.contains(org) || _replacing.contains(org) || _phoneWipeRecorded;
   bool get storageReadable => _loaded;
 
   /// Memory is ahead of the storage (a write failed and waits for a retry).
@@ -166,7 +182,8 @@ class ApiClient {
   /// Stores the answer of the code exchange and selects its organization.
   /// Throws [BadResponseException] (and stores nothing) when the answer is
   /// not what the contract promises.
-  Future<void> addDevice(Map<String, dynamic> pairResponse) async {
+  Future<void> addDevice(Map<String, dynamic> pairResponse,
+      {bool eraseUnboundData = false, bool Function()? canPublish}) async {
     final OrgTokens tokens;
     try {
       final me = parseMe(pairResponse['me']);
@@ -187,16 +204,44 @@ class ApiClient {
     }
     // Do not write over a storage that was never read: try once more first.
     if (!_loaded) await _tryLoad();
-    // A new device identity for an organization already held: nothing
-    // remembered for the old one may serve the new one.
-    if (_state.orgs.containsKey(tokens.orgId)) _notifyErased(tokens.orgId);
-    _backoff.remove(tokens.orgId);
-    await _commit(TokenState(
-        orgs: {..._state.orgs, tokens.orgId: tokens}, selected: tokens.orgId));
+    final org = tokens.orgId;
+    void requireActive() {
+      if (_phoneWipeRecorded || (canPublish != null && !canPublish())) {
+        throw const LocalErasureException();
+      }
+    }
+
+    requireActive();
+    if (!_replacing.add(org)) throw const LocalErasureException();
+    try {
+      if (eraseUnboundData ||
+          _state.orgs.containsKey(org) ||
+          _deferredErasure.contains(org)) {
+        final previous = _automaticErasures[org];
+        if (previous != null) await previous.catchError((_) {});
+        requireActive();
+        _deferredErasure = Set.unmodifiable({..._deferredErasure, org});
+        _dirty = true;
+        await _persist();
+        requireActive();
+        try {
+          await _notifyErased(org, strict: true);
+        } catch (_) {
+          throw const LocalErasureException();
+        }
+        requireActive();
+        _deferredErasure = Set.unmodifiable(_deferredErasure.difference({org}));
+      }
+      _backoff.remove(org);
+      await _commit(
+          TokenState(orgs: {..._state.orgs, org: tokens}, selected: org));
+    } finally {
+      _replacing.remove(org);
+    }
   }
 
   Future<void> selectOrganization(String orgId) async {
-    if (!_state.orgs.containsKey(orgId)) return;
+    if (_phoneWipeRecorded || !_state.orgs.containsKey(orgId)) return;
     await _commit(TokenState(orgs: _state.orgs, selected: orgId));
   }
 
@@ -223,30 +268,103 @@ class ApiClient {
   /// was the one in use, none is selected afterwards: the app never moves to
   /// another organization by itself.
   Future<void> forget(String orgId) async {
-    if (!_state.orgs.containsKey(orgId)) return;
-    _notifyErased(orgId);
+    if (_phoneWipeRecorded || !_state.orgs.containsKey(orgId)) {
+      return;
+    }
+    _eraseAutomatically(orgId);
+    await _forgetTokens(orgId);
+  }
+
+  /// Persists the confirmed operation before any eraser runs. The same secure
+  /// write replaces the disk tokens with the list of organizations to erase.
+  /// Current memory tokens are available only for bounded server revocation.
+  Future<void> beginPhoneUnpair(Iterable<String> localOrganizations) async {
+    await init();
+    if (!_loaded) throw const LocalErasureException();
+    final organizations = {
+      ..._pendingErasure,
+      ..._state.orgs.keys,
+      ..._deferredErasure,
+      ...localOrganizations,
+    };
+    if (!_phoneWipeRecorded) {
+      if (_dirty) {
+        // A prior failed write may have left another binding on disk.
+        await _waitForStoreWrites();
+        try {
+          final stored = await _store.read().timeout(storeTimeout);
+          organizations.addAll(stored.orgs.keys);
+          organizations.addAll(stored.pendingErasure);
+          organizations.addAll(stored.deferredErasure);
+        } catch (_) {
+          throw const LocalErasureException();
+        }
+      }
+    }
+    _pendingErasure = Set.unmodifiable(organizations);
+    _phoneWipeRecorded = true;
+    await _persistUnpair();
+  }
+
+  /// Called after every local eraser completes. A failed final write is still
+  /// retryable, and a process restart can safely repeat the local erasures.
+  Future<void> finishPhoneUnpair() async {
+    if (!_phoneWipeRecorded) return;
+    if (_state.orgs.isNotEmpty) throw const LocalErasureException();
+    await _waitForStoreWrites();
+    try {
+      // Do not retry a timed-out native delete here: it can still finish
+      // later and remove the credentials of a new pairing. Keep pairing
+      // blocked until the raw write finishes and the wipe is retried.
+      await _writeStore(const TokenState()).timeout(storeTimeout);
+    } catch (_) {
+      throw const LocalErasureException();
+    }
+    _pendingErasure = const {};
+    _deferredErasure = const {};
+    _phoneWipeRecorded = false;
+    _dirty = false;
+  }
+
+  Future<void> _forgetTokens(String orgId) async {
+    await _commit(_withoutOrgTokens(orgId));
+  }
+
+  TokenState _withoutOrgTokens(String orgId) {
     final orgs = {..._state.orgs}..remove(orgId);
     if (!_loaded) _forgottenUnloaded.add(orgId);
     _backoff.remove(orgId);
-    await _commit(TokenState(
+    return TokenState(
         orgs: orgs,
-        selected: _state.selected == orgId ? null : _state.selected));
+        selected: _state.selected == orgId ? null : _state.selected);
   }
 
   /// "Disconnect this phone": tells the server (bounded by [unpairTimeout])
-  /// and erases the local tokens whatever the answer. Never reported as a
-  /// revocation, never throws.
+  /// and waits for local erasure whatever the answer. A storage failure can
+  /// be retried, and the server response never becomes a revocation notice.
   Future<void> unpair(String orgId) async {
+    final oldPairingId = _state.orgs[orgId]?.pairingId;
     _leaving.add(orgId);
     try {
-      await authed('DELETE', devicePath, orgId: orgId).timeout(unpairTimeout);
+      try {
+        if (oldPairingId != null) {
+          await _authedResponse('DELETE', devicePath,
+                  orgId: orgId, requiredPairingId: oldPairingId)
+              .timeout(unpairTimeout);
+        }
+      } catch (_) {
+        // The phone erases its data even when the request did not get through.
+      }
+      await _notifyErased(orgId, strict: true);
+      if (_phoneWipeRecorded) {
+        _state =
+            _withoutOrgTokens(orgId); // disk already contains only the marker
+      } else {
+        await _forgetTokens(orgId);
+        if (_dirty) throw const LocalErasureException();
+      }
     } catch (_) {
-      // The phone erases its data even when the request did not get through.
-    }
-    try {
-      await forget(orgId);
-    } catch (_) {
-      // forget never throws; a write that failed is retried later
+      throw const LocalErasureException();
     } finally {
       _leaving.remove(orgId);
     }
@@ -257,22 +375,39 @@ class ApiClient {
   Future<void> deviceRevoked(String orgId) => _revoke(orgId);
 
   Future<void> _revoke(String orgId) async {
+    if (isErasingOrganization(orgId)) return;
     final t = _state.orgs[orgId];
     if (t == null) return;
     final wasSelected = _state.selected == orgId;
-    _notifyErased(orgId);
-    final orgs = {..._state.orgs}..remove(orgId);
-    if (!_loaded) _forgottenUnloaded.add(orgId);
-    _backoff.remove(orgId);
-    final written = _commit(
-        TokenState(orgs: orgs, selected: wasSelected ? null : _state.selected));
-    if (!_leaving.contains(orgId) && !_revoked.isClosed) {
+    _eraseAutomatically(orgId);
+    final written = _forgetTokens(orgId);
+    if (!_revoked.isClosed) {
       _revoked.add(RevokedEvent(orgId, t.orgName, wasSelected: wasSelected));
     }
     await written;
   }
 
   final List<void Function(String orgId)> _erasedListeners = [];
+  final List<Future<void> Function(String orgId, {required bool strict})>
+      _localErasers = [];
+
+  void _eraseAutomatically(String org) {
+    _deferredErasure = Set.unmodifiable({..._deferredErasure, org});
+    final cleanup = _notifyErased(org, strict: true);
+    _automaticErasures[org] = cleanup;
+    unawaited(cleanup.then((_) {
+      if (!identical(_automaticErasures[org], cleanup)) return;
+      _automaticErasures.remove(org);
+      if (_phoneWipeRecorded) return;
+      _deferredErasure = Set.unmodifiable(_deferredErasure.difference({org}));
+      _dirty = true;
+      unawaited(_persist());
+    }, onError: (Object _, StackTrace __) {
+      if (identical(_automaticErasures[org], cleanup)) {
+        _automaticErasures.remove(org);
+      }
+    }));
+  }
 
   /// [listener] is told whenever an organization's tokens are erased
   /// (disconnect, forget, revocation), so data kept next to them goes too.
@@ -282,13 +417,29 @@ class ApiClient {
     return () => _erasedListeners.remove(listener);
   }
 
-  void _notifyErased(String orgId) {
+  /// Registers persistent local data that must be removed with an organization.
+  void Function() addLocalEraser(
+      Future<void> Function(String orgId, {required bool strict}) eraser) {
+    _localErasers.add(eraser);
+    return () => _localErasers.remove(eraser);
+  }
+
+  Future<void> _notifyErased(String orgId, {bool strict = false}) async {
     for (final l in List.of(_erasedListeners)) {
       try {
         l(orgId);
       } catch (_) {
         // a listener must never block the erasure
       }
+    }
+    try {
+      await Future.wait([
+        for (final eraser in List.of(_localErasers))
+          Future.sync(() => eraser(orgId, strict: strict)),
+      ]);
+    } catch (_) {
+      if (strict) rethrow;
+      // Automatic revocation and replacement keep erasure best effort.
     }
   }
 
@@ -333,6 +484,18 @@ class ApiClient {
       return false;
     }
     if (_loaded) return true;
+    if (stored.hasPendingWipe) {
+      _pendingErasure = Set.unmodifiable(stored.pendingErasure);
+      _phoneWipeRecorded = true;
+      _state = const TokenState();
+      _forgottenUnloaded.clear();
+      _loaded = true;
+      return true;
+    }
+    _deferredErasure = Set.unmodifiable({
+      ...stored.deferredErasure,
+      ..._deferredErasure,
+    });
     // What is in memory (pairings made while the storage was unreadable) wins
     // over what was stored; what was forgotten meanwhile stays forgotten.
     final orgs = <String, OrgTokens>{
@@ -366,15 +529,56 @@ class ApiClient {
     return _writing;
   }
 
+  Future<void> _waitForStoreWrites() async {
+    await _writing;
+    try {
+      await Future.wait([
+        for (final write in _storeWrites) write.catchError((_) {}),
+      ]).timeout(storeTimeout);
+    } on TimeoutException {
+      // An earlier native write might otherwise restore old tokens later.
+      throw const LocalErasureException();
+    }
+  }
+
+  Future<void> _persistUnpair() async {
+    await _waitForStoreWrites();
+    _dirty = true;
+    await _persist();
+    if (_dirty) throw const LocalErasureException();
+  }
+
+  Future<void> _writeStore(TokenState snapshot) {
+    final write = Future.sync(() => _store.write(snapshot));
+    _storeWrites.add(write);
+    return write.whenComplete(() {
+      _storeWrites.remove(write);
+    });
+  }
+
   Future<void> _flush() async {
     _flushQueued = false;
     if (!_dirty) return;
     if (!_loaded && !await _tryLoad()) return;
     for (var attempt = 1; attempt <= writeAttempts; attempt++) {
-      final snapshot = _state;
+      final tokens = _state;
+      final pending = _pendingErasure;
+      final deferred = _deferredErasure;
+      final wiping = _phoneWipeRecorded;
+      final snapshot = wiping
+          ? TokenState(pendingErasure: pending, wipePending: true)
+          : TokenState(
+              orgs: tokens.orgs,
+              selected: tokens.selected,
+              deferredErasure: deferred);
       try {
-        await _store.write(snapshot).timeout(storeTimeout);
-        if (identical(snapshot, _state)) _dirty = false;
+        await _writeStore(snapshot).timeout(storeTimeout);
+        if (identical(tokens, _state) &&
+            identical(pending, _pendingErasure) &&
+            identical(deferred, _deferredErasure) &&
+            wiping == _phoneWipeRecorded) {
+          _dirty = false;
+        }
         return;
       } catch (_) {
         if (attempt < writeAttempts) {
@@ -385,7 +589,9 @@ class ApiClient {
   }
 
   void _flushIfDirty() {
-    if (_dirty && !_flushQueued && !_closed) unawaited(_persist());
+    if (_dirty && !_flushQueued && !_closed && !_phoneWipeRecorded) {
+      unawaited(_persist());
+    }
   }
 
   // ---- requests -----------------------------------------------------------
@@ -396,6 +602,38 @@ class ApiClient {
       String path, Map<String, dynamic> body) async {
     final r = await _send('POST', path, body: body);
     return _decodeObject(r);
+  }
+
+  /// Releases the server slot of a pairing that was never published locally.
+  /// Uses only the provisional bearer, without refreshing or changing local
+  /// bindings. The original pairing error still reaches the caller.
+  Future<void> revokeProvisionalPair(Map<String, dynamic> response,
+      Iterable<OrgTokens> originalBindings) async {
+    final access = response['access_token'];
+    if (access is! String || access.trim().isEmpty) return;
+    final refresh = response['refresh_token'];
+    final me = response['me'];
+    final org = me is Map ? me['organization'] : null;
+    final device = me is Map ? me['device'] : null;
+    final orgId = org is Map ? org['id'] : null;
+    final deviceId = device is Map ? device['id'] : null;
+    for (final binding in [...originalBindings, ..._state.orgs.values]) {
+      final boundDevice = binding.me['device'];
+      if (binding.accessToken == access ||
+          binding.refreshToken == refresh ||
+          (binding.orgId == orgId &&
+              deviceId is String &&
+              deviceId.isNotEmpty &&
+              boundDevice is Map &&
+              boundDevice['id'] == deviceId)) {
+        return;
+      }
+    }
+    try {
+      await _send('DELETE', devicePath, bearer: access).timeout(unpairTimeout);
+    } catch (_) {
+      // The service may already have revoked it or may be unreachable.
+    }
   }
 
   /// A call with the bearer token of [orgId] (default: the selected one).
@@ -417,16 +655,49 @@ class ApiClient {
     Map<String, dynamic>? body,
     String? orgId,
     Map<String, String>? headers,
+  }) =>
+      _authedResponse(method, path, body: body, orgId: orgId, headers: headers);
+
+  Future<http.Response> _authedResponse(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    String? orgId,
+    Map<String, String>? headers,
+    String? requiredPairingId,
   }) async {
     _flushIfDirty();
     final org = orgId ?? _state.selected;
-    if (org == null || !_state.orgs.containsKey(org)) {
+    final initial = _state.orgs[org];
+    if (org == null || initial == null) {
       throw NotPairedException(org ?? '');
     }
-    var tokens = _state.orgs[org]!;
+    final pairingId = requiredPairingId ?? initial.pairingId;
+    final deviceDelete = method == 'DELETE' && path == devicePath;
+    OrgTokens forRequest(OrgTokens? tokens) {
+      if (tokens == null ||
+          tokens.pairingId != pairingId ||
+          _state.orgs[org]?.pairingId != pairingId ||
+          (!deviceDelete && isErasingOrganization(org))) {
+        throw NotPairedException(org);
+      }
+      return tokens;
+    }
+
+    Future<http.Response> sendOnBinding(OrgTokens tokens) async {
+      forRequest(tokens);
+      try {
+        return await _send(method, path,
+            body: body, bearer: tokens.accessToken, headers: headers);
+      } finally {
+        forRequest(tokens);
+      }
+    }
+
+    var tokens = forRequest(initial);
     if (tokens.accessExpiresAt.difference(_now()) <= refreshLeeway) {
       try {
-        tokens = await _refresh(org);
+        tokens = await _refresh(org, tokens);
       } on DeviceRevokedException {
         rethrow;
       } on NotPairedException {
@@ -434,26 +705,23 @@ class ApiClient {
       } catch (_) {
         // Network, 5xx, 429, a broken answer: the old token still works
         // until it ends, so the request goes with it.
-        final still = _state.orgs[org];
-        if (still == null) throw NotPairedException(org);
+        final still = forRequest(_state.orgs[org]);
         if (!still.accessExpiresAt.isAfter(_now())) rethrow;
         tokens = still;
       }
     }
     try {
-      return await _send(method, path,
-          body: body, bearer: tokens.accessToken, headers: headers);
+      return await sendOnBinding(tokens);
     } on ApiException catch (e) {
       if (e.status != 401) rethrow;
     }
     // 401: take the token somebody else may already have renewed, else renew.
-    final latest = _state.orgs[org];
-    if (latest == null) throw NotPairedException(org);
-    final retryWith =
-        latest.accessToken != tokens.accessToken ? latest : await _refresh(org);
+    final latest = forRequest(_state.orgs[org]);
+    final retryWith = forRequest(latest.accessToken != tokens.accessToken
+        ? latest
+        : await _refresh(org, latest));
     try {
-      return await _send(method, path,
-          body: body, bearer: retryWith.accessToken, headers: headers);
+      return await sendOnBinding(retryWith);
     } on ApiException catch (e) {
       if (e.status == 401) {
         // A second 401 right after renewing means the device is gone, unless
@@ -468,21 +736,29 @@ class ApiClient {
     }
   }
 
-  /// One refresh per organization at a time; callers share its result.
-  Future<OrgTokens> _refresh(String org) {
-    final running = _refreshing[org];
+  /// One refresh per pairing at a time; callers share its result.
+  Future<OrgTokens> _refresh(String org, OrgTokens current) {
+    final key = (org, current.pairingId);
+    final running = _refreshing[key];
     if (running != null) return running;
-    final f = _doRefresh(org);
-    _refreshing[org] = f;
+    final f = _doRefresh(org, current);
+    _refreshing[key] = f;
     f.then((_) {}, onError: (Object _) {}).whenComplete(() {
-      if (identical(_refreshing[org], f)) _refreshing.remove(org);
+      if (identical(_refreshing[key], f)) _refreshing.remove(key);
     });
     return f;
   }
 
-  Future<OrgTokens> _doRefresh(String org) async {
-    final current = _state.orgs[org];
-    if (current == null) throw NotPairedException(org);
+  Future<OrgTokens> _doRefresh(String org, OrgTokens current) async {
+    OrgTokens currentBinding() {
+      final latest = _state.orgs[org];
+      if (latest == null || latest.pairingId != current.pairingId) {
+        throw NotPairedException(org);
+      }
+      return latest;
+    }
+
+    currentBinding();
     final wait = _backoff[org];
     if (wait != null && _now().isBefore(wait.until)) {
       // the last renewal failed a moment ago: not again at once
@@ -500,31 +776,27 @@ class ApiClient {
       refresh = requireString(json, 'refresh_token');
       refreshEnds = _optionalTime(json['refresh_expires_at']);
     } on ApiException catch (e) {
+      currentBinding();
       // Any 401 on renewal is a revocation; 5xx, 429 and the network leave
       // the tokens alone (A.3).
       if (e.status == 401) {
-        final latest = _state.orgs[org];
-        if (latest == null) throw NotPairedException(org);
-        if (latest.pairingId != current.pairingId) return latest;
         await _revoke(org);
         throw DeviceRevokedException(org);
       }
       _noteFailure(org, e, e.retryAfter);
       rethrow;
     } on FormatException catch (e) {
+      currentBinding();
       final err = BadResponseException(e.message);
       _noteFailure(org, err, null);
       throw err;
     } catch (e) {
+      currentBinding();
       _noteFailure(org, e, null);
       rethrow;
     }
+    final latest = currentBinding();
     _backoff.remove(org);
-    final latest = _state.orgs[org];
-    if (latest == null) throw NotPairedException(org);
-    // Paired again while the call was in flight: the new pairing's tokens
-    // win, this answer belongs to the old device.
-    if (latest.pairingId != current.pairingId) return latest;
     // copy onto the LATEST set, so a `me` stored meanwhile is kept
     final next = latest.copyWith(
         accessToken: access,

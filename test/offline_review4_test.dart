@@ -1,5 +1,6 @@
 // Fourth review of the offline engine (round 4 of C13: P1-A, P2-A..D,
 // P3-1, P3-4, P3-5). Each test fails without the fix it names.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -58,7 +59,8 @@ Map<String, dynamic> _pairAnswer() => {
 
 void main() {
   group('P1-A: an admit or an undo that is not on disk is not done', () {
-    test('admit on a yellow: throws, nothing is kept, the same code is '
+    test(
+        'admit on a yellow: throws, nothing is kept, the same code is '
         'yellow again (also after a restart)', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       final y = await offline(r, 'NOPE');
@@ -81,7 +83,8 @@ void main() {
       await r.close();
     });
 
-    test('undo of a queued entry: throws, the entry is not marked undone and '
+    test(
+        'undo of a queued entry: throws, the entry is not marked undone and '
         'still counts', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       final entry = await offline(r, 'CODE-t1');
@@ -106,7 +109,8 @@ void main() {
   });
 
   group('P2-A: a late server answer to a rolled-back scan still counts', () {
-    test('the server let the person in after the phone said "not recorded": '
+    test(
+        'the server let the person in after the phone said "not recorded": '
         'a notice, and the ticket is inside offline', () async {
       final r = Rig(decisionTimeout: const Duration(milliseconds: 40));
       await r.ready(tickets: [tk('t1')]);
@@ -139,15 +143,61 @@ void main() {
   });
 
   group('P2-B: pairing the same organization again', () {
-    test('records the server did not accept are counted and asked about; '
+    test('a concurrent listing cannot bypass the pending-scan confirmation',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      await offline(r, 'CODE-t1');
+      await r.engine.idle;
+      final app = restart(r);
+      addTearDown(app.engine.dispose);
+      addTearDown(app.repo.dispose);
+      final d =
+          ApiDeviceRepository(r.client, platform: 'other', offline: app.engine);
+      addTearDown(d.dispose);
+      r.server.extra = (req) async => req.url.path == '/v1/scanner-app/pair'
+          ? http.Response(jsonEncode(_pairAnswer()), 200,
+              headers: {'content-type': 'application/json'})
+          : null;
+
+      final started = Completer<void>();
+      final release = Completer<void>();
+      r.files.beforeList = () async {
+        r.files.beforeList = null;
+        started.complete();
+        await release.future;
+      };
+      final startup = app.engine.start();
+      try {
+        await started.future;
+        final asked = <int>[];
+        await expectLater(
+          d.pairConfirming('ABCDEFGH', confirmUnsent: (n) async {
+            asked.add(n);
+            return false;
+          }),
+          throwsA(isA<PairException>()
+              .having((e) => e.failure, 'failure', PairFailure.unsentKept)),
+        );
+        expect(asked, [1]);
+        expect(r.client.state.orgs['o1']!.accessToken, 'a');
+        expect(r.files.files, contains(offlineQueueFileName('o1', 's1')));
+      } finally {
+        release.complete();
+        await startup;
+      }
+    });
+
+    test(
+        'records the server did not accept are counted and asked about; '
         '"no" keeps them', () async {
       final r = await _withRefused(['a']);
       r.server.extra = (req) async => req.url.path == '/v1/scanner-app/pair'
           ? http.Response(jsonEncode(_pairAnswer()), 200,
               headers: {'content-type': 'application/json'})
           : null;
-      final d = ApiDeviceRepository(r.client,
-          platform: 'other', offline: r.engine);
+      final d =
+          ApiDeviceRepository(r.client, platform: 'other', offline: r.engine);
       final asked = <KeptScans>[];
       await expectLater(
           d.pairConfirming('ABCDEFGH', confirmKept: (k) async {
@@ -169,8 +219,101 @@ void main() {
     });
   });
 
+  group('a closed pass requires a complete queue check', () {
+    test('a listing error keeps the pass until a retry can upload the queue',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      await offline(r, 'CODE-t1');
+      await r.engine.idle;
+      final app = restart(r);
+      addTearDown(app.engine.dispose);
+      addTearDown(app.repo.dispose);
+      final wiped = <String>[];
+      app.engine.onWiped = wiped.add;
+
+      r.files.failList = true;
+      await app.engine.closeOrg('o1');
+      await app.engine.idle;
+      expect(wiped, isEmpty);
+      expect(r.client.state.orgs, contains('o1'));
+      expect(r.keys.keys, contains('o1'));
+      expect(r.files.files, contains(offlineQueueFileName('o1', 's1')));
+
+      r.files.failList = false;
+      await app.engine.closeOrg('o1');
+      await app.engine.idle;
+      expect(r.server.scanBatches.single, hasLength(1));
+      expect(wiped, ['o1']);
+      expect(r.client.state.orgs, isNot(contains('o1')));
+      expect(r.keys.keys, isEmpty);
+      expect(r.files.files, isEmpty);
+    });
+
+    test('a concurrent startup still leaves the pending queue and pass intact',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      await offline(r, 'CODE-t1');
+      await r.engine.idle;
+      final app = restart(r);
+      addTearDown(app.engine.dispose);
+      addTearDown(app.repo.dispose);
+      final wiped = <String>[];
+      app.engine.onWiped = wiped.add;
+      r.server.offline = true;
+      final started = Completer<void>();
+      final release = Completer<void>();
+      r.files.beforeList = () async {
+        r.files.beforeList = null;
+        started.complete();
+        await release.future;
+      };
+      final startup = app.engine.start();
+      try {
+        await started.future;
+        await app.engine.closeOrg('o1');
+        await app.engine.idle;
+        expect(wiped, isEmpty);
+        expect(r.client.state.orgs, contains('o1'));
+        expect(r.keys.keys, contains('o1'));
+        expect(r.files.files, contains(offlineQueueFileName('o1', 's1')));
+      } finally {
+        release.complete();
+        await startup;
+      }
+    });
+
+    test('a corrupt queue keeps the pass before and after quarantine',
+        () async {
+      final r = Rig();
+      addTearDown(r.close);
+      await r.client.init();
+      await r.keys.write('o1', Sealer().newKey());
+      final queueName = offlineQueueFileName('o1', 's1');
+      r.files.files[queueName] = [1, 2, 3];
+
+      r.files.failQueueRenames = true;
+      await r.engine.closeOrg('o1');
+      await r.engine.idle;
+      expect(r.client.state.orgs, contains('o1'));
+      expect(r.keys.keys, contains('o1'));
+      expect(r.files.files.keys.single, queueName);
+
+      r.files.failQueueRenames = false;
+      await r.engine.closeOrg('o1');
+      await r.engine.idle;
+      expect(r.client.state.orgs, contains('o1'));
+      expect(r.keys.keys, contains('o1'));
+      expect(r.files.files.keys.single, startsWith('$queueName.'));
+      expect(r.files.files.keys.single, endsWith('.bad'));
+      expect(await r.engine.setAsideQueues('o1'), 1);
+    });
+  });
+
   group('P2-C: only the records shown are deleted', () {
-    test('one refused after the screen was read stays, and keeps a closed '
+    test(
+        'one refused after the screen was read stays, and keeps a closed '
         'pass connected', () async {
       final r = await _withRefused(['a', 'b']);
       await r.engine.clearNotAccepted('o1', scanIds: ['a'], closePass: true);
@@ -198,8 +341,8 @@ void main() {
       );
     }
 
-    ({OfflineEngine e, ApiScanRepository repo, ApiDeviceRepository dev})
-        build(Rig r, DirOfflineFiles files) {
+    ({OfflineEngine e, ApiScanRepository repo, ApiDeviceRepository dev}) build(
+        Rig r, DirOfflineFiles files) {
       final clock = ServerClock();
       final e = OfflineEngine(
         client: r.client,
@@ -217,7 +360,8 @@ void main() {
       );
     }
 
-    test('the closed pass keeps its tokens; status, disconnect and re-pair '
+    test(
+        'the closed pass keeps its tokens; status, disconnect and re-pair '
         'count the files as not readable', () async {
       final (:dir, :files) = await offFiles();
       final r = Rig();
@@ -228,7 +372,7 @@ void main() {
       expect(r.client.state.orgs.containsKey('o1'), isTrue);
       expect(dir.listSync(), hasLength(1), reason: 'the file stays');
       expect((await x.repo.status('s1')).unreadable, 1);
-      final kept = await x.dev.keptBeforeUnpair();
+      final kept = (await x.dev.uploadBeforeUnpair()).kept;
       expect(kept.unreadable, 1);
       expect(kept.any, isTrue);
       x.e.dispose();

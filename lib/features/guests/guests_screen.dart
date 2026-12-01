@@ -299,9 +299,8 @@ class _GuestTile extends StatelessWidget {
     } else {
       statusText = l.guestNotEntered;
     }
-    final title = guest.name.isNotEmpty
-        ? guest.name
-        : l.ticketLabel(guest.displayNumber);
+    final title =
+        guest.name.isNotEmpty ? guest.name : l.ticketLabel(guest.displayNumber);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),

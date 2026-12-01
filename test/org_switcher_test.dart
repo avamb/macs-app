@@ -28,10 +28,14 @@ FutureOr<http.Response> _byToken(http.Request req) {
     return jsonRes(200, tokensOf(org).me);
   }
   final alpha = auth == 'Bearer a-o1';
-  return jsonRes(200, listJson([
-    {...sessionJson('s-${alpha ? 'a' : 'b'}'),
-      'title': alpha ? 'Alpha show' : 'Beta show'},
-  ]));
+  return jsonRes(
+      200,
+      listJson([
+        {
+          ...sessionJson('s-${alpha ? 'a' : 'b'}'),
+          'title': alpha ? 'Alpha show' : 'Beta show'
+        },
+      ]));
 }
 
 Future<(Rig, ProviderContainer)> _open(
@@ -50,8 +54,8 @@ Future<(Rig, ProviderContainer)> _open(
       go: go,
       overrides: [
         apiClientProvider.overrideWithValue(r.client),
-        deviceRepositoryProvider.overrideWith((ref) =>
-            ApiDeviceRepository(r.client, platform: 'other')),
+        deviceRepositoryProvider.overrideWith(
+            (ref) => ApiDeviceRepository(r.client, platform: 'other')),
         clockProvider.overrideWithValue(() => fixedNow),
       ]);
   await flushAsync(tester);
@@ -230,8 +234,8 @@ void main() {
 
     await tester.tap(find.text('Enter again'));
     await tester.pumpAndSettle();
-    final field = tester.widget<TextField>(
-        find.byKey(const ValueKey('manual-field')));
+    final field =
+        tester.widget<TextField>(find.byKey(const ValueKey('manual-field')));
     expect(field.controller!.text, '777');
     await tester.tap(find.byKey(const ValueKey('manual-submit')));
     await tester.pumpAndSettle();

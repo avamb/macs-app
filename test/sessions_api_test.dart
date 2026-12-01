@@ -68,9 +68,23 @@ OrgTokens tokensOf(String org) => OrgTokens(
 /// A cache whose write can be held back, to end an erase while a list is
 /// being written.
 class GatedCacheStore extends MemorySessionsCacheStore {
+  bool holdNextRead = false;
   bool holdNextWrite = false;
+  final readStarted = Completer<void>();
+  final releaseRead = Completer<void>();
   final writeStarted = Completer<void>();
   final release = Completer<void>();
+
+  @override
+  Future<String?> read(String orgId) async {
+    final old = await super.read(orgId);
+    if (holdNextRead) {
+      holdNextRead = false;
+      readStarted.complete();
+      await releaseRead.future;
+    }
+    return old;
+  }
 
   @override
   Future<void> write(String orgId, String value) async {
@@ -80,6 +94,20 @@ class GatedCacheStore extends MemorySessionsCacheStore {
       await release.future;
     }
     return super.write(orgId, value);
+  }
+}
+
+class GatedCacheDeletionStore extends MemorySessionsCacheStore {
+  final deletionStarted = Completer<void>();
+  final releaseDeletion = Completer<void>();
+  bool failDeletion = true;
+
+  @override
+  Future<void> delete(String orgId) async {
+    if (!deletionStarted.isCompleted) deletionStarted.complete();
+    await releaseDeletion.future;
+    if (failDeletion) throw StateError('protected cache');
+    await super.delete(orgId);
   }
 }
 
@@ -177,10 +205,10 @@ void main() {
     await expectLater(r.repo.snapshot(), throwsA(isA<BadResponseException>()));
     expect(r.cache.data, isEmpty);
 
-    final r2 = Rig((_) => jsonRes(200, {'server_time': '2026-11-28T18:00:00Z'}));
+    final r2 =
+        Rig((_) => jsonRes(200, {'server_time': '2026-11-28T18:00:00Z'}));
     await r2.client.init();
-    await expectLater(
-        r2.repo.snapshot(), throwsA(isA<BadResponseException>()));
+    await expectLater(r2.repo.snapshot(), throwsA(isA<BadResponseException>()));
   });
 
   test('304 keeps the list and sends If-None-Match', () async {
@@ -188,8 +216,7 @@ void main() {
     final r = Rig((req) {
       n++;
       if (n == 1) {
-        return jsonRes(200, listJson([sessionJson('s1')]),
-            h: {'etag': '"v1"'});
+        return jsonRes(200, listJson([sessionJson('s1')]), h: {'etag': '"v1"'});
       }
       return http.Response('', 304);
     });
@@ -207,7 +234,10 @@ void main() {
     var mode = 'ok';
     final r = Rig((req) {
       if (mode == 'net') throw http.ClientException('offline');
-      if (mode == '5xx') return jsonRes(503, {'error': {'code': 'x'}});
+      if (mode == '5xx')
+        return jsonRes(503, {
+          'error': {'code': 'x'}
+        });
       return jsonRes(200, listJson([sessionJson('s1')]), h: {'etag': '"v1"'});
     });
     await r.client.init();
@@ -251,8 +281,53 @@ void main() {
     await r.repo.snapshot();
     expect(r.cache.data.containsKey('o1'), isTrue);
     await r.client.unpair('o1');
-    await settle();
     expect(r.cache.data, isEmpty);
+  });
+
+  test('a delayed cache read cannot send a GET or fall back after re-pair',
+      () async {
+    final store = GatedCacheStore();
+    var networkOffline = false;
+    final r = Rig((_) {
+      if (networkOffline) throw http.ClientException('offline');
+      return jsonRes(200, listJson([sessionJson('private-old-session')]));
+    }, store: store);
+    await r.client.init();
+    await r.repo.snapshot();
+    store.holdNextRead = true;
+    networkOffline = true;
+    final reading =
+        expectLater(r.repo.snapshot(), throwsA(isA<NotPairedException>()));
+    await store.readStarted.future;
+
+    await r.client.addDevice(pairResponseOf('o1'));
+    store.releaseRead.complete();
+    await reading;
+    expect(r.calls, hasLength(1));
+    expect(store.data, isEmpty);
+  });
+
+  test('unpair waits for a cache write that was already in progress', () async {
+    final store = GatedCacheStore()..holdNextWrite = true;
+    final r = Rig(
+        (req) => req.method == 'DELETE'
+            ? http.Response('', 204)
+            : jsonRes(200, listJson([sessionJson('s1')])),
+        store: store);
+    await r.client.init();
+    final pending =
+        expectLater(r.repo.snapshot(), throwsA(isA<NotPairedException>()));
+    await store.writeStarted.future;
+
+    var done = false;
+    final wiping = r.client.unpair('o1').then((_) => done = true);
+    await settle();
+    expect(done, isFalse);
+
+    store.release.complete();
+    await pending;
+    await wiping;
+    expect(store.data, isEmpty);
   });
 
   test('the cache is erased on revocation', () async {
@@ -278,17 +353,50 @@ void main() {
   test('an erase and re-pair during a write leaves no copy of the old list',
       () async {
     final store = GatedCacheStore()..holdNextWrite = true;
-    final r = Rig((_) => jsonRes(200, listJson([sessionJson('s1')])),
-        store: store);
+    final r =
+        Rig((_) => jsonRes(200, listJson([sessionJson('s1')])), store: store);
     await r.client.init();
-    final pending = r.repo.snapshot();
+    final pending =
+        expectLater(r.repo.snapshot(), throwsA(isA<NotPairedException>()));
     await store.writeStarted.future; // the old answer is being written
     await r.client.forget('o1'); // erased while the write is in flight
-    await r.client.addDevice(pairResponseOf('o1')); // paired again, same org
+    final repairing = r.client.addDevice(pairResponseOf('o1'));
+    await settle();
+    expect(r.client.state.current, isNull);
     store.release.complete();
     await pending;
+    await repairing;
     await settle();
     expect(store.data.containsKey('o1'), isFalse);
+  });
+
+  test('a replacement cannot see an older pairing cache before erasure',
+      () async {
+    final store = GatedCacheDeletionStore();
+    var networkOffline = false;
+    final r = Rig((_) {
+      if (networkOffline) throw http.ClientException('offline');
+      return jsonRes(200, listJson([sessionJson('private-old-session')]));
+    }, store: store);
+    await r.client.init();
+    await r.repo.snapshot();
+    final previous = r.client.state.current!.pairingId;
+    networkOffline = true;
+    final repairing = expectLater(r.client.addDevice(pairResponseOf('o1')),
+        throwsA(isA<LocalErasureException>()));
+    await store.deletionStarted.future;
+
+    expect(r.client.state.current!.pairingId, previous);
+    await expectLater(r.repo.snapshot(), throwsA(isA<NotPairedException>()));
+    store.releaseDeletion.complete();
+    await repairing;
+    expect(r.client.state.current!.pairingId, previous);
+
+    store.failDeletion = false;
+    await r.client.addDevice(pairResponseOf('o1'));
+    expect(r.client.state.current!.pairingId, isNot(previous));
+    await expectLater(r.repo.snapshot(), throwsA(isA<NetworkException>()));
+    expect(store.data, isEmpty);
   });
 
   test('a list read after an erase is kept again', () async {
@@ -387,8 +495,8 @@ void main() {
   });
 
   group('venue timezone', () {
-    EventSession at(String start, String tz) => parseSession(
-        sessionJson('s', start: start, tz: tz));
+    EventSession at(String start, String tz) =>
+        parseSession(sessionJson('s', start: start, tz: tz));
 
     test('23:30 Prague is that evening whatever the phone clock says', () {
       // 2026-12-05 23:30 in Prague (UTC+1) = 22:30Z
@@ -459,8 +567,8 @@ void main() {
       test('starts tomorrow is upcoming', () {
         final s = parseSession(sessionJson('t',
             start: '2026-12-06T21:00:00Z', tz: 'Europe/Prague'));
-        expect(bucketOf(s, DateTime.utc(2026, 12, 5, 12)),
-            SessionBucket.upcoming);
+        expect(
+            bucketOf(s, DateTime.utc(2026, 12, 5, 12)), SessionBucket.upcoming);
       });
     });
 

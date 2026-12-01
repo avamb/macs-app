@@ -22,7 +22,6 @@ class _FakeSupport implements SupportActions {
   @override
   Future<bool> shareLog({
     required String text,
-    required String fileName,
     required String subject,
     Rect? origin,
   }) async {
@@ -70,7 +69,7 @@ void main() {
       final lines = [
         'Authorization: Bearer ${secrets[0]}',
         'refresh_token=${secrets[1]}',
-        'GET https://api.arenasoldout.com/v1/scanner-app/lookup?code=${secrets[2]}&t=${secrets[1]} 200',
+        'GET https://api.arenasoldout.com/v1/scanner-app/sessions?code=${secrets[2]}&t=${secrets[1]} 200',
         'code: ${secrets[3]}',
         'typed ${secrets[4]}',
         'mail ${secrets[5]}',
@@ -105,19 +104,19 @@ void main() {
         expect(out.contains(s), isFalse, reason: 'leaked: $s\n$out');
       }
       // the useful parts stay
-      expect(
-          out, contains('https://api.arenasoldout.com/v1/scanner-app/lookup'));
+      expect(out,
+          contains('https://api.arenasoldout.com/v1/scanner-app/sessions'));
       expect(out, contains('app: $kAppVersion'));
     });
 
     test('a route keeps its shape and loses its ids and query', () {
       expect(
-          safePath(
-              '/v1/scanner-app/sessions/3f2b8c1e-9d4a-4e0b-8a6f-0c1d2e3f4a5b/scans?cursor=abc123'),
-          '/v1/scanner-app/sessions/:id/scans');
-      expect(safePath('/v1/scanner-app/tickets/4006381333931'),
-          '/v1/scanner-app/tickets/:id');
+          safePath('/v1/scanner-app/sessions/anna-smith/changes?cursor=abc123'),
+          '/v1/scanner-app/sessions/:id/changes');
+      expect(safePath('/v1/scanner-app/sessions/4006381333931'),
+          '/v1/scanner-app/sessions/:id');
       expect(safePath('/v1/scanner-app/device'), '/v1/scanner-app/device');
+      expect(safePath('/v1/scanner-app/private/anna-smith'), '/[unknown]');
     });
 
     test('an http line carries route, status, time and the error code only',
@@ -132,6 +131,16 @@ void main() {
           endsWith(
               '[http] POST /v1/scanner-app/scans 403 87ms err=scanner_app.pass_closed'));
       expect(log.lines[1], endsWith('GET /v1/scanner-app/me no-answer 1000ms'));
+    });
+
+    test('an unrecognised error code from the API is omitted', () {
+      final log = DiagLog();
+      log.http('GET', '/v1/scanner-app/sessions/anna-smith', 400,
+          const Duration(milliseconds: 87),
+          errorCode: 'scanner_app.anna.smith');
+
+      expect(log.lines.single,
+          endsWith('[http] GET /v1/scanner-app/sessions/:id 400 87ms'));
     });
 
     test('the buffer keeps the last 500 lines', () {
@@ -151,6 +160,27 @@ void main() {
       expect(log.lines.single, isNot(contains('Anna Smith')));
       expect(log.lines.single, isNot(contains('ticket')));
     });
+  });
+
+  testWidgets('navigation logs route templates and hides unknown paths',
+      (tester) async {
+    final log = DiagLog.instance;
+    log.clear();
+    addTearDown(log.clear);
+    final c = await pumpApp(tester);
+    final router = routerOf(c);
+
+    router.go('/session/anna-smith/scan?code=ticket-code');
+    await tester.pumpAndSettle();
+    router.go('/private/jane-smith');
+    await tester.pumpAndSettle();
+
+    final exported = log.export();
+    expect(exported, contains('[nav] /session/:id/scan'));
+    expect(exported, contains('[nav] /[unknown]'));
+    expect(exported, isNot(contains('anna-smith')));
+    expect(exported, isNot(contains('jane-smith')));
+    expect(exported, isNot(contains('ticket-code')));
   });
 
   group('contrast (AA)', () {
@@ -399,7 +429,8 @@ void main() {
       if (dark) c.read(themeModeProvider.notifier).set(ThemeMode.dark);
       await tester.pumpAndSettle();
 
-      final preview = tester.getRect(find.byKey(const ValueKey('fake-preview')));
+      final preview =
+          tester.getRect(find.byKey(const ValueKey('fake-preview')));
       final panel =
           tester.getRect(find.byKey(const ValueKey('scan-side-panel')));
       expect(preview.right, lessThanOrEqualTo(panel.left));

@@ -548,6 +548,12 @@ abstract class AppLocalizations {
   /// **'Delete data and unpair this phone?'**
   String get unpairConfirmTitle;
 
+  /// No description provided for @unpairEraseFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone could not delete all local data. Try deleting it again.'**
+  String get unpairEraseFailed;
+
   /// No description provided for @unpairConfirmBody.
   ///
   /// In en, this message translates to:

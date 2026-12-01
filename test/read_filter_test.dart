@@ -39,7 +39,8 @@ void main() {
     expect(f.accept(read(a, 5250)), a);
   });
 
-  test('the same code is not a new scan inside the window, and the window slides',
+  test(
+      'the same code is not a new scan inside the window, and the window slides',
       () {
     final f = ReadFilter();
     f.accept(read(a, 0));
@@ -89,7 +90,8 @@ void main() {
     expect(f.accept(read(qr, 250, f: ScanFormat.qr)), qr);
   });
 
-  test('a bad-checksum read of another code resets the streak: X, bad Y, X '
+  test(
+      'a bad-checksum read of another code resets the streak: X, bad Y, X '
       'is not two in a row', () {
     final f = ReadFilter();
     final bad = '${b.substring(0, 12)}${(int.parse(b[12]) + 1) % 10}';
@@ -111,11 +113,13 @@ void main() {
     final f = ReadFilter();
     f.markHeld(a, at: t0);
     expect(f.isRecentlyHeld(a, at: t0.add(const Duration(seconds: 1))), isTrue);
-    expect(f.isRecentlyHeld(b, at: t0.add(const Duration(seconds: 1))), isFalse);
+    expect(
+        f.isRecentlyHeld(b, at: t0.add(const Duration(seconds: 1))), isFalse);
     expect(f.accept(read(a, 250)), isNull);
     expect(f.accept(read(a, 500)), isNull);
     // Past the window the camera may count it again.
-    expect(f.isRecentlyHeld(a, at: t0.add(const Duration(seconds: 10))), isFalse);
+    expect(
+        f.isRecentlyHeld(a, at: t0.add(const Duration(seconds: 10))), isFalse);
     expect(f.accept(read(a, 10000)), isNull);
     expect(f.accept(read(a, 10250)), a);
   });

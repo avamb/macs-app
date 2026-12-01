@@ -4,6 +4,12 @@ library;
 
 import '../domain/models.dart';
 
+/// Saved scans changed while the person was confirming their deletion.
+class UnpairScansChanged implements Exception {
+  const UnpairScansChanged(this.scans);
+  final UnpairScans scans;
+}
+
 /// Why a pairing attempt did not succeed. Each one has its own sentence.
 enum PairFailure {
   invalid,
@@ -119,11 +125,10 @@ abstract class DeviceRepository {
   /// server could not be reached.
   Future<void> unpair();
 
-  /// Before "Disconnect": uploads the scans still waiting on this phone
-  /// (bounded in time) and returns how many are STILL not sent, which the
-  /// person must confirm to lose. 0 when nothing is left (or the device was
-  /// revoked meanwhile: the server refuses the upload anyway).
-  Future<int> uploadBeforeUnpair();
+  /// Before "Disconnect": attempts to upload pending scans, then checks
+  /// what would be lost across every organization. [KeptScans.unknown]
+  /// reports that some saved scans could not be counted.
+  Future<UnpairScans> uploadBeforeUnpair();
 
   /// Asks the server who this device is; keeps the cached answer on a
   /// network error.
@@ -203,14 +208,6 @@ abstract class NotAcceptedSource {
   /// organization's tokens and files go (V.1).
   Future<void> clearNotAccepted(Iterable<String> scanIds,
       {required bool passClosed});
-}
-
-/// A device repository that can tell what disconnecting (or pairing the
-/// same organization again) would delete besides the unsent scans.
-abstract class KeptScansSource {
-  /// For EVERY organization on the phone, added up. Never throws: what cannot
-  /// be checked is [KeptScans.unknown].
-  Future<KeptScans> keptBeforeUnpair();
 }
 
 /// A manual mark the server (or the phone's own check) did not take: the

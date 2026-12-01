@@ -132,7 +132,8 @@ void main() {
     store.setOffline(true);
     final r = await repo.submit('s1', g.code, checkOnly: true);
     expect(r.verdict, ScanVerdict.admitted);
-    expect(store.guests('s1').firstWhere((x) => x.ticketId == g.ticketId).entered,
+    expect(
+        store.guests('s1').firstWhere((x) => x.ticketId == g.ticketId).entered,
         isFalse);
     expect(store.queue, isEmpty);
     final used = store.guests('s1').firstWhere((g) => g.entered).code;

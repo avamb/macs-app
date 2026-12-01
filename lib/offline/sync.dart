@@ -79,8 +79,8 @@ class CopyDownloader {
         'limit': '$pageLimit',
         if (token != null) 'page_token': token,
       };
-      final j = await _get(org,
-          '${basePath(sessionId)}/copy?${Uri(queryParameters: q).query}');
+      final j = await _get(
+          org, '${basePath(sessionId)}/copy?${Uri(queryParameters: q).query}');
       final terms = CopyTerms.from(j);
       if (terms.serverTime != null) onServerTime?.call(terms.serverTime!);
       if (copy == null) {

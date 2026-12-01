@@ -71,8 +71,8 @@ void main() {
       expect(ids(filterGuests(all, onlyNotEntered: true)),
           unorderedEquals(['t1', 't2', 't4']));
       expect(ids(filterGuests(all, onlyVip: true)), ['t2']);
-      expect(ids(filterGuests(all, onlyVip: true, onlyNotEntered: true)),
-          ['t2']);
+      expect(
+          ids(filterGuests(all, onlyVip: true, onlyNotEntered: true)), ['t2']);
       await r.close();
     });
 
@@ -107,7 +107,8 @@ void main() {
       await r.close();
     });
 
-    test('a manual mark offline is a queued `manual` scan, shown at once, '
+    test(
+        'a manual mark offline is a queued `manual` scan, shown at once, '
         'uploaded later', () async {
       final (r, g) = await rig();
       r.server.offline = true;
@@ -128,8 +129,8 @@ void main() {
       expect(await r.engine.unsynced('o1'), 1);
 
       // the same ticket cannot be marked twice on this phone
-      await expectLater(g.markEntered('s1', 't1'),
-          throwsA(isA<MarkRefusedException>()));
+      await expectLater(
+          g.markEntered('s1', 't1'), throwsA(isA<MarkRefusedException>()));
 
       r.server.offline = false;
       await r.engine.uploadOrg('o1');
@@ -143,7 +144,8 @@ void main() {
       await r.close();
     });
 
-    test('undo of an offline manual mark rides behind it; the guest stays '
+    test(
+        'undo of an offline manual mark rides behind it; the guest stays '
         'entered until the server accepts the undo, and cannot be marked '
         'again meanwhile', () async {
       final (r, g) = await rig();
@@ -178,9 +180,8 @@ void main() {
       expect(sent.single['kind'], 'manual');
       expect(sent.single['ticket_id'], 't1');
       expect(sent.single.containsKey('offline'), isFalse);
-      var t1 = (await g.listing('s1'))
-          .guests
-          .firstWhere((x) => x.ticketId == 't1');
+      var t1 =
+          (await g.listing('s1')).guests.firstWhere((x) => x.ticketId == 't1');
       expect(t1.entered, isTrue);
       expect(t1.undoable, isTrue);
 
@@ -193,7 +194,8 @@ void main() {
       await r.close();
     });
 
-    test('the server refusing a manual mark: refused online, taken back when '
+    test(
+        'the server refusing a manual mark: refused online, taken back when '
         'it was queued', () async {
       final (r, g) = await rig();
       r.server.scanResult = (rec) => {
@@ -225,8 +227,8 @@ void main() {
     });
 
     group('offline manual mark is decided like a scan', () {
-      Future<void> refused(ApiGuestsRepository g, Rig r, String id,
-          String reason) async {
+      Future<void> refused(
+          ApiGuestsRepository g, Rig r, String id, String reason) async {
         r.server.offline = true;
         await expectLater(
             g.markEntered('s1', id),
@@ -241,8 +243,8 @@ void main() {
         r.server.offline = true;
         await g.markEntered('s1', 't1');
         await g.undoMark('s1', 't1');
-        await expectLater(g.markEntered('s1', 't1'),
-            throwsA(isA<MarkRefusedException>()));
+        await expectLater(
+            g.markEntered('s1', 't1'), throwsA(isA<MarkRefusedException>()));
         expect(r.store.peek('o1', 's1')!.queue, hasLength(2));
         await r.close();
       });
@@ -289,7 +291,8 @@ void main() {
       });
     });
 
-    test('an override on a yellow code C and a later sync that makes C '
+    test(
+        'an override on a yellow code C and a later sync that makes C '
         'ticket X: X counts as entered and cannot be marked', () async {
       final (r, g) = await rig();
       r.server.offline = true;
@@ -311,13 +314,16 @@ void main() {
           throwsA(isA<MarkRefusedException>()
               .having((e) => e.reason, 'reason', 'already_used')));
       await r.engine.idle;
-      final kinds = [for (final b in r.server.scanBatches) ...b.map((x) => x['kind'])];
+      final kinds = [
+        for (final b in r.server.scanBatches) ...b.map((x) => x['kind'])
+      ];
       expect(kinds, isNot(contains('manual')),
           reason: 'the server is never asked about the ticket');
       await r.close();
     });
 
-    test('a typed human code admitted offline, later a ticket of that code: '
+    test(
+        'a typed human code admitted offline, later a ticket of that code: '
         'barcode scan, manual mark and list all see it entered', () async {
       final (r, g) = await rig();
       r.server.offline = true;
@@ -326,10 +332,9 @@ void main() {
       await r.repo.decide('s1', 'k7m2-pq8x', admit: true);
       r.server.changes.add({
         'tickets': [
-          tk('tx', holder: 'Xavier', codes: [
-            code('2000000000001'),
-            code('K7M2PQ8X', source: 'human')
-          ])
+          tk('tx',
+              holder: 'Xavier',
+              codes: [code('2000000000001'), code('K7M2PQ8X', source: 'human')])
         ],
       });
       r.server.offline = false;
@@ -373,7 +378,8 @@ void main() {
       await r.close();
     });
 
-    test('M1: the undo of a mark survives the changes sync that drops the '
+    test(
+        'M1: the undo of a mark survives the changes sync that drops the '
         'overlay entry', () async {
       final (r, g) = await rig();
       await g.markEntered('s1', 't1');
@@ -390,7 +396,8 @@ void main() {
       });
       await r.engine.syncSession('o1', 's1');
       expect(r.store.peek('o1', 's1')!.overlay, isEmpty);
-      var t1 = (await g.listing('s1')).guests.firstWhere((x) => x.ticketId == 't1');
+      var t1 =
+          (await g.listing('s1')).guests.firstWhere((x) => x.ticketId == 't1');
       expect(t1.entered, isTrue);
       expect(t1.undoable, isTrue);
 
@@ -489,7 +496,8 @@ void main() {
       expect(find.text('Ticket N-a'), findsOneWidget);
     });
 
-    testWidgets('a controller pass past the names time keeps the list, '
+    testWidgets(
+        'a controller pass past the names time keeps the list, '
         'without names', (tester) async {
       final repo = _FakeGuests([guest('a', '')], names: false);
       await pumpApp(tester,

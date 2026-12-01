@@ -268,6 +268,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get unpairConfirmTitle => 'למחוק את הנתונים ולנתק את הטלפון?';
 
   @override
+  String get unpairEraseFailed =>
+      'הטלפון לא הצליח למחוק את כל הנתונים המקומיים. נסו למחוק אותם שוב.';
+
+  @override
   String get unpairConfirmBody =>
       'כל הארגונים המחוברים לטלפון זה ינותקו והנתונים שלהם יימחקו מהטלפון: סריקות שמורות, עותק המופעים וההתחברות. תצטרכו קישור או קוד חדשים כדי להתחבר שוב.';
 

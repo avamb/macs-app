@@ -56,7 +56,8 @@ Future<void> _queueOne(OfflineEngine e, String id) => e.enqueue(
 
 void main() {
   group('A: an undo waits for the server', () {
-    test('offline undo, then the server refuses it: the ticket stays red '
+    test(
+        'offline undo, then the server refuses it: the ticket stays red '
         'offline the whole time, and a notice says so', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.scanResult = (rec) => rec['kind'] == 'undo'
@@ -105,7 +106,8 @@ void main() {
   });
 
   group('B: a yellow the controller let in', () {
-    test('the same code again offline is red; online the queue goes up '
+    test(
+        'the same code again offline is red; online the queue goes up '
         'before the question', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       final y = await offline(r, 'NOPE');
@@ -119,10 +121,10 @@ void main() {
       statefulScans(r);
       await r.repo.submit('s1', 'NOPE');
       final batches = r.server.scanBatches;
-      final question = batches.indexWhere(
-          (b) => b.any((x) => !x.containsKey('offline')));
-      final override = batches.indexWhere(
-          (b) => b.any((x) => x['kind'] == 'override'));
+      final question =
+          batches.indexWhere((b) => b.any((x) => !x.containsKey('offline')));
+      final override =
+          batches.indexWhere((b) => b.any((x) => x['kind'] == 'override'));
       expect(override, greaterThanOrEqualTo(0));
       expect(question == -1 || override < question, isTrue,
           reason: 'never a question before the admit went up');
@@ -202,16 +204,17 @@ void main() {
       await r.engine.idle;
       r.phone = _t0.add(const Duration(hours: 1));
       // the server is 2 h ahead of this phone: names are due on its clock
-      final kept = GatedClockStore(ClockSample(const Duration(hours: 2), r.phone));
-      final app = restart(r,
-          clock: ServerClock(store: kept, now: () => r.phone));
+      final kept =
+          GatedClockStore(ClockSample(const Duration(hours: 2), r.phone));
+      final app =
+          restart(r, clock: ServerClock(store: kept, now: () => r.phone));
       final started = app.engine.start();
       await Future<void>.delayed(const Duration(milliseconds: 20));
       kept.gate.complete();
       await started;
       await app.engine.idle;
-      final s = await OfflineStore(files: r.files, keys: r.keys)
-          .state('o1', 's1');
+      final s =
+          await OfflineStore(files: r.files, keys: r.keys).state('o1', 's1');
       expect(s.copy!.tickets['t1']!.holderName, isNull);
       app.engine.dispose();
       await r.close();
@@ -219,7 +222,8 @@ void main() {
   });
 
   group('E: never a new key over sealed files', () {
-    test('the keystore answers "no key" while files exist: yellow, the files '
+    test(
+        'the keystore answers "no key" while files exist: yellow, the files '
         'stay where they are, no key is made', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await offline(r, 'CODE-t1');
@@ -255,7 +259,8 @@ void main() {
   });
 
   group('G: leftovers go too', () {
-    test('at names_erase_at the copy\'s .tmp and set-aside copies are '
+    test(
+        'at names_erase_at the copy\'s .tmp and set-aside copies are '
         'deleted; a set-aside queue file stays', () async {
       final r = Rig();
       r.server
@@ -298,7 +303,8 @@ void main() {
       await offline(r, 'CODE-t1');
       final wiped = <String>[];
       r.engine.onWiped = wiped.add;
-      r.server.changesErrors.add(r.server.error(403, 'scanner_app.pass_closed'));
+      r.server.changesErrors
+          .add(r.server.error(403, 'scanner_app.pass_closed'));
       await r.engine.syncSession('o1', 's1');
       await r.engine.idle;
       expect(r.server.scanBatches.last, hasLength(1), reason: 'uploaded first');
@@ -366,5 +372,4 @@ void main() {
       await r.close();
     });
   });
-
 }

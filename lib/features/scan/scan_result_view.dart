@@ -106,7 +106,7 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.gateNotOpen => r.opensAt == null
             ? l.reasonGateNotOpenNoTime
             : l.reasonGateNotOpen(
-            formatTime(context, venueWall(r.opensAt!, venueTimezone))),
+                formatTime(context, venueWall(r.opensAt!, venueTimezone))),
         RefusalReason.sample => l.reasonSample,
         RefusalReason.unknown => l.reasonUnknown,
         RefusalReason.exitDisabled => l.reasonExitDisabled,
@@ -318,8 +318,7 @@ class _ScanResultViewState extends State<ScanResultView> {
                 if (result.enteredAt != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    l.enteredAt(formatTime(
-                        context,
+                    l.enteredAt(formatTime(context,
                         venueWall(result.enteredAt!, widget.venueTimezone))),
                     style: text.titleLarge?.copyWith(color: fg),
                   ),
@@ -482,8 +481,8 @@ class ScanNotConfirmedView extends StatelessWidget {
                   const SizedBox(height: 32),
                   FilledButton.icon(
                     key: const ValueKey('not-confirmed-dismiss'),
-                    style:
-                        FilledButton.styleFrom(minimumSize: const Size(148, 64)),
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size(148, 64)),
                     onPressed: onDismiss,
                     icon: const Icon(Icons.qr_code_scanner),
                     label: Text(l.scanNotConfirmedAgain),

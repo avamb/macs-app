@@ -43,24 +43,30 @@ final _mixed = RegExp(
 final _long = RegExp(r'[A-Za-z0-9_+=-]{24,}');
 final _upper8 = RegExp(r'\b[A-Z0-9]{8}\b');
 
-/// The path part of a route with every id-like segment replaced by `:id`:
-/// `/v1/scanner/sessions/3f2…/scan?x=1` -> `/v1/scanner/sessions/:id/scan`.
+const _staticPaths = {
+  '/scan/pair',
+  '/v1/scanner-app/device',
+  '/v1/scanner-app/me',
+  '/v1/scanner-app/pair',
+  '/v1/scanner-app/scans',
+  '/v1/scanner-app/sessions',
+  '/v1/scanner-app/token/refresh',
+  '/v1/scanner-app/ws',
+  '/v1/scanner-app/ws-ticket',
+};
+
+final _sessionPath =
+    RegExp(r'^/v1/scanner-app/sessions/[^/]+(/(?:changes|conflicts|copy))?$');
+
+/// A scanner API route template. Unrecognised paths and path parameters can
+/// contain user data, so only known endpoint names are returned.
 String safePath(String path) {
-  var p = path;
-  final cut = p.indexOf(RegExp(r'[?#]'));
-  if (cut >= 0) p = p.substring(0, cut);
-  final out = <String>[];
-  for (final seg in p.split('/')) {
-    if (seg.isEmpty) {
-      out.add(seg);
-    } else if (RegExp(r'^v\d{1,2}$').hasMatch(seg) ||
-        RegExp(r'^[a-z][a-z_.-]{0,23}$').hasMatch(seg)) {
-      out.add(seg);
-    } else {
-      out.add(':id');
-    }
-  }
-  return out.join('/');
+  final cut = path.indexOf(RegExp(r'[?#]'));
+  final p = cut >= 0 ? path.substring(0, cut) : path;
+  if (_staticPaths.contains(p)) return p;
+  final session = _sessionPath.firstMatch(p);
+  if (session != null) return '/v1/scanner-app/sessions/:id${session[1] ?? ''}';
+  return '/[unknown]';
 }
 
 /// Removes everything that could identify a person, a ticket or a session of
@@ -96,6 +102,16 @@ class DiagLog {
   /// The app's one log. Tests build their own.
   static final DiagLog instance = DiagLog();
 
+  static const _knownErrorCodes = {
+    'scanner_app.code_not_found',
+    'scanner_app.device_revoked',
+    'scanner_app.organizer_only',
+    'scanner_app.pass_closed',
+    'scanner_app.pass_full',
+    'scanner_app.session_not_found',
+    'scanner_app.too_many_attempts',
+  };
+
   final int capacity;
   final DateTime Function() _now;
   final Queue<String> _lines = Queue<String>();
@@ -117,13 +133,10 @@ class DiagLog {
   }
 
   /// A request: method, the route shape, the status (null = no answer), how
-  /// long it took and the server's error code. Never the query or the body.
+  /// long it took and a recognised error code. Never the query or the body.
   void http(String method, String path, int? status, Duration took,
       {String? errorCode}) {
-    final code = errorCode != null &&
-            RegExp(r'^[a-z][a-z0-9_.]{0,63}$').hasMatch(errorCode)
-        ? ' err=$errorCode'
-        : '';
+    final code = _knownErrorCodes.contains(errorCode) ? ' err=$errorCode' : '';
     add('http',
         '$method ${safePath(path)} ${status ?? 'no-answer'} ${took.inMilliseconds}ms$code');
   }

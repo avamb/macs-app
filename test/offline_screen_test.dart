@@ -78,8 +78,8 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(key('leave-queue-dialog'), findsOneWidget);
-    expect(find.textContaining('3 scans are saved on this phone'),
-        findsOneWidget);
+    expect(
+        find.textContaining('3 scans are saved on this phone'), findsOneWidget);
     await tester.tap(key('leave-stay'));
     await tester.pumpAndSettle();
     expect(find.byType(ScanScreen), findsOneWidget);
@@ -91,8 +91,7 @@ void main() {
     expect(find.byType(ScanScreen), findsNothing);
   });
 
-  testWidgets('with an empty queue the screen is left at once',
-      (tester) async {
+  testWidgets('with an empty queue the screen is left at once', (tester) async {
     await openScan(tester, QueuedScan(0));
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -172,8 +171,10 @@ void main() {
       (tester) async {
     await openScan(tester, QueuedScan(0)..notAccepted = 2);
     expect(key('not-accepted'), findsOneWidget);
-    expect(find.text('2 scans were not accepted by the server. They are kept '
-        'on this phone.'), findsOneWidget);
+    expect(
+        find.text('2 scans were not accepted by the server. They are kept '
+            'on this phone.'),
+        findsOneWidget);
   });
 
   testWidgets('no strip while every scan was accepted', (tester) async {
@@ -227,7 +228,8 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('a yellow the server let in later turns green: no admit or '
+  testWidgets(
+      'a yellow the server let in later turns green: no admit or '
       'refuse buttons are left', (tester) async {
     final scan = QueuedScan(0)
       ..result = const ScanResult(

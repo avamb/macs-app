@@ -18,8 +18,7 @@ class _Sink implements WebSocketSink {
   @override
   void add(Object? data) => added.add(data);
   @override
-  void addError(Object error, [StackTrace? stackTrace]) =>
-      added.add(error);
+  void addError(Object error, [StackTrace? stackTrace]) => added.add(error);
   @override
   Future<void> addStream(Stream<Object?> stream) async {
     await for (final e in stream) {
@@ -171,7 +170,8 @@ void main() {
     await h.start();
     h.socket.retain();
     await h.until(() => h.sockets.length == 1);
-    expect(h.uris.single.toString(), 'wss://api.test/v1/scanner-app/ws?ticket=T1');
+    expect(
+        h.uris.single.toString(), 'wss://api.test/v1/scanner-app/ws?ticket=T1');
     s.say({'type': 'ping'});
     s.say({'type': 'who_knows'});
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -240,8 +240,7 @@ void main() {
     await h.close();
   });
 
-  test('M3: a socket that goes silent is dropped and opened again',
-      () async {
+  test('M3: a socket that goes silent is dropped and opened again', () async {
     final h = _Harness(silence: const Duration(milliseconds: 80));
     final a = _Socket(), b = _Socket();
     h.script.addAll([a, b]);
@@ -270,8 +269,7 @@ void main() {
     await h.close();
   });
 
-  test('revoked message: the device is wiped and nothing reconnects',
-      () async {
+  test('revoked message: the device is wiped and nothing reconnects', () async {
     final h = _Harness();
     final s = _Socket();
     h.script.add(s);
@@ -333,7 +331,8 @@ void main() {
     await h.close();
   });
 
-  test('other closes and errors reconnect with a growing pause, resync once '
+  test(
+      'other closes and errors reconnect with a growing pause, resync once '
       'per reconnect, and a stable minute resets the pause', () async {
     final h = _Harness();
     final a = _Socket(), b = _Socket(), c = _Socket(), d = _Socket();
@@ -428,7 +427,8 @@ void main() {
         },
       });
 
-  test('M4: switching organization moves the socket; an unpaired '
+  test(
+      'M4: switching organization moves the socket; an unpaired '
       'organization\'s socket closes', () async {
     final h = _Harness();
     final a = _Socket(), b = _Socket();
@@ -457,7 +457,8 @@ void main() {
     await h.close();
   });
 
-  test('M5: after a revocation the socket restarts when a device is paired '
+  test(
+      'M5: after a revocation the socket restarts when a device is paired '
       'again, but a closed pass does not restart by itself', () async {
     final h = _Harness();
     final a = _Socket(), b = _Socket();
@@ -486,7 +487,8 @@ void main() {
     await h.close();
   });
 
-  test('M6: the socket closes in the background and opens at once on '
+  test(
+      'M6: the socket closes in the background and opens at once on '
       'resume, with one sync', () async {
     final h = _Harness();
     final a = _Socket(), b = _Socket();

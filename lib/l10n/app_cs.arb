@@ -81,6 +81,7 @@
   "settingsMyDevices": "Moje zařízení",
   "settingsUnpair": "Smazat data a odpojit telefon",
   "unpairConfirmTitle": "Smazat data a odpojit telefon?",
+  "unpairEraseFailed": "Telefon nemohl smazat všechna místní data. Zkuste je smazat znovu.",
   "unpairConfirmBody": "Všechny organizace připojené k tomuto telefonu budou odpojeny a jejich data se z telefonu smažou: uložená skenování, kopie představení a přihlášení. Pro opětovné připojení budete potřebovat nový odkaz nebo kód.",
   "cancel": "Zrušit",
   "confirm": "Odpojit",

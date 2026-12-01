@@ -144,8 +144,7 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
   ),
   RefusalReason.overrideNotAllowed: (
     const ScanResult(
-        verdict: ScanVerdict.refused,
-        reason: RefusalReason.overrideNotAllowed),
+        verdict: ScanVerdict.refused, reason: RefusalReason.overrideNotAllowed),
     'This device may not decide on this ticket.',
     Icons.lock_outline,
   ),
@@ -157,8 +156,7 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
     Icons.sd_card_alert,
   ),
   RefusalReason.other: (
-    const ScanResult(
-        verdict: ScanVerdict.refused, reason: RefusalReason.other),
+    const ScanResult(verdict: ScanVerdict.refused, reason: RefusalReason.other),
     'Refused by the server',
     Icons.report_gmailerrorred,
   ),

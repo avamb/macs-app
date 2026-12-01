@@ -47,7 +47,8 @@ Future<_RepairDevice> _start(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('re-pairing with scans left asks with the count; "no" keeps '
+  testWidgets(
+      're-pairing with scans left asks with the count; "no" keeps '
       'them and says why', (tester) async {
     final d = await _start(tester);
     expect(find.byKey(const ValueKey('repair-unsent')), findsOneWidget);

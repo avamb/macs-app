@@ -91,9 +91,8 @@ OfflineDecision decideByCopy(
   }
   final hit = known;
   final stored = hit == null ? null : copy.tickets[hit.ticketId];
-  final own = stored == null
-      ? null
-      : (ownEntryAt?.call(stored.ticketId) ?? byCode);
+  final own =
+      stored == null ? null : (ownEntryAt?.call(stored.ticketId) ?? byCode);
   final ticket = stored == null || own == null
       ? stored
       : stored.copyWith(
@@ -233,7 +232,8 @@ ScanResult resultOf(
         ? (fe?.at ?? t?.enteredAt ?? d.ownAt)
         : null,
     enteredGate: d.reason == RefusalReason.alreadyUsed ? fe?.gate : null,
-    enteredBy: d.reason == RefusalReason.alreadyUsed ? fe?.controllerName : null,
+    enteredBy:
+        d.reason == RefusalReason.alreadyUsed ? fe?.controllerName : null,
     opensAt: d.opensAt,
     scanId: scanId,
     ticketNumber: t == null || t.number.isEmpty ? null : t.number,

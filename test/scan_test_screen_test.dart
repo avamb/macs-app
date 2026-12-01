@@ -22,9 +22,11 @@ class FakeEngine implements ScanEngine {
   @override
   Stream<String> get errors => const Stream.empty();
   @override
-  Widget buildPreview(BuildContext context) => const ColoredBox(color: Colors.black);
+  Widget buildPreview(BuildContext context) =>
+      const ColoredBox(color: Colors.black);
   @override
-  ValueListenable<TorchStatus> get torchStatus => ValueNotifier(TorchStatus.off);
+  ValueListenable<TorchStatus> get torchStatus =>
+      ValueNotifier(TorchStatus.off);
   @override
   Future<void> toggleTorch() async => torch++;
   @override
@@ -44,22 +46,22 @@ void main() {
       home: ScanTestScreen(
           engineIds: const ['mobile_scanner', 'flutter_zxing'],
           engineFactory: (id) {
-        final e = FakeEngine(id);
-        engines.add(e);
-        return e;
-      }),
+            final e = FakeEngine(id);
+            engines.add(e);
+            return e;
+          }),
     ));
     final t0 = DateTime(2026, 11, 28, 12);
     final e = engines.single;
     e.controller.add(CodeRead('4006381333931', ScanFormat.ean13, t0));
     e.controller.add(CodeRead('4006381333931', ScanFormat.ean13,
         t0.add(const Duration(milliseconds: 500))));
-    e.controller.add(CodeRead('4006381333932', ScanFormat.ean13,
-        t0.add(const Duration(seconds: 3))));
+    e.controller.add(CodeRead(
+        '4006381333932', ScanFormat.ean13, t0.add(const Duration(seconds: 3))));
     await tester.pump();
     expect(find.byKey(const Key('scantest-count')), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('scantest-count'))).data,
-        '2');
+    expect(
+        tester.widget<Text>(find.byKey(const Key('scantest-count'))).data, '2');
     expect(find.text('Valid EAN-13'), findsOneWidget);
     expect(find.text('Wrong check digit'), findsOneWidget);
 
@@ -68,12 +70,12 @@ void main() {
 
     await tester.tap(find.text('Reset'));
     await tester.pump();
-    expect(tester.widget<Text>(find.byKey(const Key('scantest-count'))).data,
-        '0');
+    expect(
+        tester.widget<Text>(find.byKey(const Key('scantest-count'))).data, '0');
 
     await tester.tap(find.text('flutter_zxing'));
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     expect(engines.map((x) => x.id), ['mobile_scanner', 'flutter_zxing']);
   });
@@ -96,7 +98,8 @@ void main() {
     return engines.single;
   }
 
-  testWidgets('camera stops on background and starts on resume', (tester) async {
+  testWidgets('camera stops on background and starts on resume',
+      (tester) async {
     final e = await pumpScreen(tester);
     expect(e.stops, 0);
 
@@ -117,7 +120,8 @@ void main() {
     expect(find.textContaining('p95 — ms'), findsOneWidget);
 
     // A single read has no gap yet, so the dash stays.
-    e.controller.add(CodeRead('4006381333931', ScanFormat.ean13, DateTime(2026)));
+    e.controller
+        .add(CodeRead('4006381333931', ScanFormat.ean13, DateTime(2026)));
     await tester.pump();
     expect(find.textContaining('median — ms'), findsOneWidget);
   });

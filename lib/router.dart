@@ -52,9 +52,12 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/sessions',
     refreshListenable: refresh,
     redirect: (context, state) {
-      if (state.uri.path != lastLogged) {
-        lastLogged = state.uri.path;
-        DiagLog.instance.add('nav', safePath(state.uri.path));
+      final template = state.fullPath;
+      final route =
+          template == null || template.isEmpty ? '/[unknown]' : template;
+      if (route != lastLogged) {
+        lastLogged = route;
+        DiagLog.instance.add('nav', route);
       }
       return redirectFor(ref.read(deviceProvider), state.uri.path,
           demo: ref.read(demoModeProvider));

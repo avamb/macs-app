@@ -51,6 +51,7 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
     final code = pairCodeFromUri(uri);
     if (code == null) return;
     final ctl = ref.read(deviceProvider.notifier);
+    if (ctl.needsUnpairRecovery) return;
     // The same link can be delivered twice (initial link and stream). Only a
     // SUCCESS is remembered, so opening it again after a failure retries.
     if (code == ctl.lastPairedCode || code == _inFlightCode) return;

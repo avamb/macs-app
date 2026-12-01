@@ -270,6 +270,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unpairConfirmTitle => 'Delete data and unpair this phone?';
 
   @override
+  String get unpairEraseFailed =>
+      'The phone could not delete all local data. Try deleting it again.';
+
+  @override
   String get unpairConfirmBody =>
       'Every organization connected to this phone is disconnected and its data is deleted from the phone: saved scans, the copy of the sessions and the sign-in. You will need a new link or code to connect again.';
 

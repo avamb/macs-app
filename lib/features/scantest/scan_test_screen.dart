@@ -100,8 +100,8 @@ class _ScanTestScreenState extends State<ScanTestScreen>
     try {
       await _engine?.toggleTorch();
     } catch (e) {
-      messenger.showSnackBar(
-          SnackBar(content: Text(l.scanTestCameraError('$e'))));
+      messenger
+          .showSnackBar(SnackBar(content: Text(l.scanTestCameraError('$e'))));
     }
   }
 
@@ -326,10 +326,9 @@ class _ScanTestScreenState extends State<ScanTestScreen>
                               ListTile(
                                 dense: true,
                                 title: Text(r.value,
-                                    style: const TextStyle(
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures()
-                                        ])),
+                                    style: const TextStyle(fontFeatures: [
+                                      FontFeature.tabularFigures()
+                                    ])),
                                 trailing: Text(_className(l, r.readClass),
                                     style: TextStyle(
                                         color: _classColor(r.readClass),

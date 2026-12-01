@@ -107,11 +107,21 @@ class OrgTokens {
 }
 
 class TokenState {
-  const TokenState({this.orgs = const {}, this.selected});
+  const TokenState({
+    this.orgs = const {},
+    this.selected,
+    this.pendingErasure = const {},
+    this.deferredErasure = const {},
+    this.wipePending = false,
+  });
 
   /// Organizations are read one by one: a broken entry is skipped and the
   /// others survive.
   factory TokenState.fromJson(Map<String, dynamic> j) {
+    final pending = _idsFromJson(j['pending_erasure']);
+    if (j['wipe_pending'] == true || pending.isNotEmpty) {
+      return TokenState(pendingErasure: pending, wipePending: true);
+    }
     final orgs = <String, OrgTokens>{};
     final list = j['orgs'];
     if (list is List) {
@@ -126,10 +136,26 @@ class TokenState {
     }
     final sel = j['selected'];
     return TokenState(
-        orgs: orgs, selected: sel is String && orgs.containsKey(sel) ? sel : null);
+        orgs: orgs,
+        selected: sel is String && orgs.containsKey(sel) ? sel : null,
+        deferredErasure: _idsFromJson(j['deferred_erasure']));
   }
 
+  static Set<String> _idsFromJson(Object? value) => value is List
+      ? value.whereType<String>().where((id) => id.isNotEmpty).toSet()
+      : const {};
+
   final Map<String, OrgTokens> orgs;
+
+  /// A confirmed phone wipe being resumed. The persisted state contains only
+  /// these organization IDs, with no credentials to restore on startup.
+  final Set<String> pendingErasure;
+  final bool wipePending;
+
+  /// Older organization data that an automatic cleanup has yet to remove.
+  final Set<String> deferredErasure;
+
+  bool get hasPendingWipe => wipePending || pendingErasure.isNotEmpty;
 
   /// The organization in use; null when none is chosen (also after the
   /// chosen one was revoked while others are still paired).
@@ -137,10 +163,14 @@ class TokenState {
 
   OrgTokens? get current => selected == null ? null : orgs[selected];
 
-  Map<String, dynamic> toJson() => {
-        'selected': selected,
-        'orgs': [for (final t in orgs.values) t.toJson()],
-      };
+  Map<String, dynamic> toJson() => hasPendingWipe
+      ? {'wipe_pending': true, 'pending_erasure': pendingErasure.toList()}
+      : {
+          'selected': selected,
+          'orgs': [for (final t in orgs.values) t.toJson()],
+          if (deferredErasure.isNotEmpty)
+            'deferred_erasure': deferredErasure.toList(),
+        };
 }
 
 /// The storage itself could not be read (not "it was empty"). Nothing may be
@@ -158,6 +188,17 @@ abstract class TokenStore {
   /// Throws [TokenStoreReadException] when the storage cannot be read.
   Future<TokenState> read();
   Future<void> write(TokenState state);
+}
+
+/// Existing scanner entries for a storage namespace that ends in an org ID.
+Future<Set<String>> storedOrganizationIds(
+    FlutterSecureStorage storage, String prefix) async {
+  final entries = await storage.readAll();
+  return {
+    for (final key in entries.keys)
+      if (key.startsWith(prefix) && key.length > prefix.length)
+        key.substring(prefix.length),
+  };
 }
 
 /// Tests, and the web build (no secure storage there).
@@ -210,7 +251,9 @@ class SecureTokenStore implements TokenStore {
 
   @override
   Future<void> write(TokenState state) async {
-    if (state.orgs.isEmpty) {
+    if (state.orgs.isEmpty &&
+        !state.hasPendingWipe &&
+        state.deferredErasure.isEmpty) {
       await _storage.delete(key: _key);
     } else {
       await _storage.write(key: _key, value: jsonEncode(state.toJson()));

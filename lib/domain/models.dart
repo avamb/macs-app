@@ -333,7 +333,8 @@ class ScanResult {
 
 /// The last entry admitted on this phone, which can still be undone.
 class LastAdmission {
-  const LastAdmission({required this.label, required this.at, this.scanId = ''});
+  const LastAdmission(
+      {required this.label, required this.at, this.scanId = ''});
 
   /// Ticket number, or the scanned code when the server sent none.
   final String label;
@@ -390,12 +391,16 @@ class ScanStatus {
 /// besides the unsent scans: records the server did not accept and saved
 /// records the phone cannot read. [unknown]: they could not be counted.
 class KeptScans {
-  const KeptScans({this.notAccepted = 0, this.unreadable = 0, this.unknown = false});
+  const KeptScans(
+      {this.notAccepted = 0, this.unreadable = 0, this.unknown = false});
   final int notAccepted;
   final int unreadable;
   final bool unknown;
   bool get any => notAccepted > 0 || unreadable > 0 || unknown;
 }
+
+/// A single check of what the phone would lose by deleting its local data.
+typedef UnpairScans = ({int unsent, KeptScans kept});
 
 /// What the phone decided for a scan, as kept in its record.
 enum PhoneVerdict { admitted, refused, needsDecision, other }

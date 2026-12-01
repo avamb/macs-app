@@ -136,6 +136,7 @@ class OwnEntry {
         if (manual) 'manual': true,
       };
 }
+
 /// A record the server refused to take (a 400 for it alone, or a result the
 /// app cannot read). It never goes up again, but it is never dropped either:
 /// it is counted on the scan screen and kept here.
@@ -502,8 +503,7 @@ class OfflineStore {
 
   Iterable<SessionState> loadedAll() => _states.values;
 
-  SessionState? peek(String org, String session) =>
-      _states[_id(org, session)];
+  SessionState? peek(String org, String session) => _states[_id(org, session)];
 
   /// The state of a session, read from disk the first time. A file that is
   /// missing is an empty part of the state; a file that does not open is put
@@ -535,12 +535,13 @@ class OfflineStore {
 
   /// Moves [name] aside under a name of its own (`<name>.<n>.bad`), so a
   /// second damaged file never replaces the first one set aside.
-  Future<void> _keepAside(String name) async {
+  Future<void> _keepAside(String name, {bool throwOnFailure = false}) async {
     try {
       final n = '${DateTime.now().microsecondsSinceEpoch}${_asideSeq++}';
       await files.rename(name, '$name.$n.bad');
     } catch (_) {
-      // it stays where it is; it is never read as valid anyway
+      if (throwOnFailure) rethrow;
+      // An unreadable copy can be replaced. A queue must stay intact.
     }
   }
 
@@ -584,17 +585,17 @@ class OfflineStore {
         }
         if (queueBytes != null) {
           try {
-            final json = await _sealer.open(key, org, session, queueBytes,
-                queue: true);
+            final json =
+                await _sealer.open(key, org, session, queueBytes, queue: true);
             state.applyQueueJson(
                 (jsonDecode(json) as Map).cast<String, dynamic>());
             state._qWritten = state.encodeQueue();
           } on SealedFileException {
-            await _keepAside(queueName);
+            await _keepAside(queueName, throwOnFailure: true);
           } on FormatException {
-            await _keepAside(queueName);
+            await _keepAside(queueName, throwOnFailure: true);
           } on TypeError {
-            await _keepAside(queueName);
+            await _keepAside(queueName, throwOnFailure: true);
           }
         }
       }
@@ -602,7 +603,7 @@ class OfflineStore {
       state = SessionState(org, session)..gen = -1;
       return state; // an orphan: never saved
     } catch (_) {
-      // The key or a file could not be READ: nothing of it is known.
+      // The key or a file could not be read, or a bad queue is still in place.
       unreadable = true;
       state = SessionState(org, session);
     }
@@ -654,8 +655,7 @@ class OfflineStore {
     var n = 0;
     for (final name in await files.list()) {
       if (name.startsWith(prefix) &&
-          (name.endsWith('.queue') ||
-              (name.contains('.queue.') && name.endsWith('.bad')))) {
+          (name.endsWith('.queue') || _isSetAsideQueue(name))) {
         n++;
       }
     }
@@ -665,44 +665,60 @@ class OfflineStore {
   /// Queue files of [org] that could not be opened and were set aside: the
   /// scans in them are lost to this phone, and the person is told how many.
   Future<int> setAsideQueues(String org) async {
-    final prefix = offlineFilePrefix(org);
-    var n = 0;
     try {
-      for (final name in await files.list()) {
-        if (name.startsWith(prefix) &&
-            name.contains('.queue.') &&
-            name.endsWith('.bad')) {
-          n++;
-        }
-      }
-    } catch (_) {}
-    return n;
+      return await _countSetAsideQueues(org);
+    } catch (_) {
+      return 0;
+    }
   }
+
+  Future<int> _countSetAsideQueues(String org) async {
+    final prefix = offlineFilePrefix(org);
+    final names = await files.list();
+    return names
+        .where((name) => name.startsWith(prefix) && _isSetAsideQueue(name))
+        .length;
+  }
+
+  bool _isSetAsideQueue(String name) =>
+      name.contains('.queue.') && name.endsWith('.bad');
 
   /// Leftovers of a session's copy that may still carry names: a half
   /// written `.tmp` and copies set aside as `.bad`. The set-aside queue
   /// files stay (no names in them; they are counted).
   Future<void> purgeCopyLeftovers(String org, String session) =>
       _locked(_id(org, session), () async {
-    final copyName = offlineFileName(org, session);
-    try {
-      for (final name in await files.list()) {
-        if (name == '$copyName.tmp' ||
-            (name.startsWith('$copyName.') && name.endsWith('.bad'))) {
-          await files.delete(name);
-        }
-      }
-    } catch (_) {}
-  });
+        final copyName = offlineFileName(org, session);
+        try {
+          for (final name in await files.list()) {
+            if (name == '$copyName.tmp' ||
+                (name.startsWith('$copyName.') && name.endsWith('.bad'))) {
+              await files.delete(name);
+            }
+          }
+        } catch (_) {}
+      });
 
   /// Loads every session known on disk and throws if the directory could not
   /// be read. Destructive flows use this rather than the best-effort cache
   /// below: an incomplete directory listing must never look like no scans.
-  Future<void> requireCompleteListing(String org) async {
+  Future<({List<SessionState> states, int setAside})> requireCompleteListing(
+      String org) async {
     final gen = _erasures[org] ?? 0;
+    await _loadListedSessions(org, gen);
+    // Loading can put corrupt queues aside. Count them after the load so
+    // both previously quarantined and newly quarantined files are included.
+    final setAside = await _countSetAsideQueues(org);
+    if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
+    return (states: loaded(org).toList(), setAside: setAside);
+  }
+
+  Future<void> _loadListedSessions(String org, int gen) async {
     final prefix = offlineFilePrefix(org);
+    final names = await files.list();
+    if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
     final seen = <String>{};
-    for (final name in await files.list()) {
+    for (final name in names) {
       final ext = name.endsWith('.sealed')
           ? '.sealed'
           : name.endsWith('.queue')
@@ -714,7 +730,6 @@ class OfflineStore {
       await state(org, session);
       if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
     }
-    if ((_erasures[org] ?? 0) != gen) throw const _ErasedMeanwhile();
   }
 
   /// Loads every session file of [org] (once), so the queue of sessions that
@@ -723,23 +738,9 @@ class OfflineStore {
     if (_listed.add(org)) {
       final gen = _erasures[org] ?? 0;
       try {
-        final prefix = offlineFilePrefix(org);
-        final seen = <String>{};
-        for (final name in await files.list()) {
-          final ext = name.endsWith('.sealed')
-              ? '.sealed'
-              : name.endsWith('.queue')
-                  ? '.queue'
-                  : null;
-          if (!name.startsWith(prefix) || ext == null) continue;
-          final session =
-              name.substring(prefix.length, name.length - ext.length);
-          if (!seen.add(session)) continue;
-          await state(org, session);
-          if ((_erasures[org] ?? 0) != gen) break;
-        }
+        await _loadListedSessions(org, gen);
       } catch (_) {
-        _listed.remove(org); // try again next time
+        if ((_erasures[org] ?? 0) == gen) _listed.remove(org);
       }
     }
     final out = loaded(org).toList();
@@ -805,8 +806,8 @@ class OfflineStore {
   Future<bool> persistQueue(SessionState s) {
     if (s.gen != (_erasures[s.orgId] ?? 0)) return Future.value(false);
     if (s.dropped || s.unreadable) return Future.value(false);
-    final f = s._qChain.then((_) => _locked(
-        _id(s.orgId, s.sessionId), () => _writeQueue(s)));
+    final f = s._qChain
+        .then((_) => _locked(_id(s.orgId, s.sessionId), () => _writeQueue(s)));
     s._qChain = f.then<void>((_) {}, onError: (Object _) {});
     return f;
   }
@@ -890,29 +891,83 @@ class OfflineStore {
   }
 
   /// Everything of [org]: files, key, memory.
-  Future<void> eraseOrg(String org) async {
+  Future<void> eraseOrg(String org, {bool strict = false}) async {
     _erasures[org] = (_erasures[org] ?? 0) + 1;
     _listed.remove(org);
     _keyCache.remove(org);
-    for (final id in _states.keys.where((k) => k.startsWith('$org|')).toList()) {
+    for (final id
+        in _states.keys.where((k) => k.startsWith('$org|')).toList()) {
       final s = _states.remove(id)!;
       s._dirty = false;
       onDropped?.call(s);
     }
     _loading.removeWhere((k, _) => k.startsWith('$org|'));
+    if (strict) {
+      await Future.wait([
+        for (final entry in _locks.entries)
+          if (entry.key.startsWith('$org|')) entry.value,
+      ]);
+    }
+    Object? failure;
     try {
       final prefix = offlineFilePrefix(org);
       for (final name in await files.list()) {
-        if (name.startsWith(prefix)) await files.delete(name);
+        if (!name.startsWith(prefix)) continue;
+        try {
+          await files.delete(name);
+        } catch (error) {
+          failure ??= error;
+        }
       }
-    } catch (_) {
-      // an undeletable file is unreadable anyway once the key is gone
+    } catch (error) {
+      failure ??= error;
     }
     try {
       await keys.delete(org);
-    } catch (_) {
-      // the files are gone; a key left behind opens nothing
+    } catch (error) {
+      failure ??= error;
     }
+    if (strict && failure != null) throw failure;
+  }
+
+  static final _scannerFile = RegExp(
+      r'^[A-Za-z0-9_-]+__[A-Za-z0-9_-]+\.(?:queue|sealed)(?:\.tmp|\.\d+\.bad)?$');
+
+  Future<Set<String>> localOrganizationIds() async => {
+        ...await keys.organizationIds(),
+        for (final state in loadedAll()) state.orgId,
+      };
+
+  Future<bool> hasUnattributedScannerData(Set<String> organizations) async {
+    final prefixes = organizations.map(offlineFilePrefix).toList();
+    for (final name in await files.list()) {
+      // Older sealed copies also contained pending or rejected scans.
+      if (_scannerFile.hasMatch(name) && !prefixes.any(name.startsWith)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Final scoped sweep for older scanner data whose binding was lost.
+  Future<void> eraseRemainingScannerData() async {
+    Object? failure;
+    for (final org in await localOrganizationIds()) {
+      try {
+        await eraseOrg(org, strict: true);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+    for (final name in await files.list()) {
+      if (!_scannerFile.hasMatch(name)) continue;
+      try {
+        await files.delete(name);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+    if (failure != null) throw failure;
   }
 
   /// A session's copy and queue, when nothing is left to keep. The files are

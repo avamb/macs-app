@@ -13,19 +13,25 @@ class _Device implements DeviceRepository {
   int left;
   int unpairs = 0;
   int uploads = 0;
+  bool failUnpair = false;
+  bool queueChanges = false;
   @override
   DeviceInfo? current = organizer;
   final _changes = StreamController<DeviceChange>.broadcast();
 
   @override
-  Future<int> uploadBeforeUnpair() async {
+  Future<UnpairScans> uploadBeforeUnpair() async {
     uploads++;
-    return left;
+    return (unsent: left, kept: const KeptScans());
   }
 
   @override
   Future<void> unpair() async {
     unpairs++;
+    if (queueChanges && unpairs == 1) {
+      throw const UnpairScansChanged((unsent: 1, kept: KeptScans()));
+    }
+    if (failUnpair) throw StateError('local erasure failed');
     current = null;
   }
 
@@ -59,6 +65,33 @@ Future<void> _startUnpair(WidgetTester tester, _Device d) async {
 }
 
 void main() {
+  testWidgets('a changed queue asks again before any data is erased',
+      (tester) async {
+    final d = _Device(0)..queueChanges = true;
+    await _startUnpair(tester, d);
+    expect(d.unpairs, 1);
+    expect(d.current, isNotNull);
+    expect(
+        find.text('1 scan was not sent. Disconnect anyway?'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('unpair-anyway')));
+    await tester.pumpAndSettle();
+    expect(d.unpairs, 2);
+    expect(d.current, isNull);
+  });
+
+  testWidgets('a failed local deletion reports that it needs a retry',
+      (tester) async {
+    final d = _Device(0)..failUnpair = true;
+    await _startUnpair(tester, d);
+    expect(d.unpairs, 1);
+    expect(d.current, isNotNull);
+    expect(
+        find.text('The phone could not delete all local data. '
+            'Try deleting it again.'),
+        findsOneWidget);
+  });
+
   testWidgets('nothing left to send: disconnects without a second question',
       (tester) async {
     final d = _Device(0);
@@ -72,7 +105,8 @@ void main() {
       (tester) async {
     final d = _Device(3);
     await _startUnpair(tester, d);
-    expect(find.text('3 scans were not sent. Disconnect anyway?'), findsOneWidget);
+    expect(
+        find.text('3 scans were not sent. Disconnect anyway?'), findsOneWidget);
     expect(d.unpairs, 0, reason: 'not before the confirmation');
     await tester.tap(find.byKey(const ValueKey('unpair-anyway')));
     await tester.pumpAndSettle();
@@ -83,7 +117,8 @@ void main() {
       (tester) async {
     final d = _Device(1);
     await _startUnpair(tester, d);
-    expect(find.text('1 scan was not sent. Disconnect anyway?'), findsOneWidget);
+    expect(
+        find.text('1 scan was not sent. Disconnect anyway?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(d.unpairs, 0);

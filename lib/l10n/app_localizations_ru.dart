@@ -275,6 +275,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get unpairConfirmTitle => 'Удалить данные и отвязать телефон?';
 
   @override
+  String get unpairEraseFailed =>
+      'Телефон не смог удалить все локальные данные. Попробуйте удалить их снова.';
+
+  @override
   String get unpairConfirmBody =>
       'Все организации, подключённые к этому телефону, будут отключены, а их данные удалены с телефона: сохранённые сканы, копия сеансов и вход. Чтобы подключиться снова, понадобится новая ссылка или код.';
 

@@ -4,6 +4,7 @@ import 'package:arenasoldout_macs/app.dart';
 import 'package:arenasoldout_macs/data/api_repositories.dart';
 import 'package:arenasoldout_macs/data/memory_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
+import 'package:arenasoldout_macs/diagnostics/diagnostic_cache.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
 import 'package:arenasoldout_macs/features/scan/scan_services.dart';
 import 'package:arenasoldout_macs/router.dart';
@@ -47,11 +48,11 @@ Future<ProviderContainer> pumpApp(
   });
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      sessionsCacheStoreProvider
-          .overrideWithValue(MemorySessionsCacheStore()),
+      sessionsCacheStoreProvider.overrideWithValue(MemorySessionsCacheStore()),
       memoryStoreProvider.overrideWith(
           (ref) => MemoryStore(now: () => fixedNow, pairedAs: device)),
       demoModeProvider.overrideWithValue(demo),
+      diagnosticCacheCleanupProvider.overrideWithValue(() async {}),
       dataSourceProvider.overrideWithValue(source),
       incomingLinksProvider.overrideWithValue(const Stream<Uri>.empty()),
       scanEngineFactoryProvider.overrideWithValue(() => fakeEngine),

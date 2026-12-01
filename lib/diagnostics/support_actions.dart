@@ -2,7 +2,6 @@
 /// the mail app, behind one small interface so tests never open either.
 library;
 
-import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -15,11 +14,10 @@ import '../l10n/app_localizations.dart';
 import 'diag_log.dart';
 
 abstract class SupportActions {
-  /// Hands [text] to the OS share sheet as a text file. False when it could
+  /// Hands [text] to the OS share sheet. False when it could
   /// not be shown.
   Future<bool> shareLog({
     required String text,
-    required String fileName,
     required String subject,
     Rect? origin,
   });
@@ -38,16 +36,12 @@ class PlatformSupportActions implements SupportActions {
   @override
   Future<bool> shareLog({
     required String text,
-    required String fileName,
     required String subject,
     Rect? origin,
   }) async {
     try {
-      final file = XFile.fromData(Uint8List.fromList(utf8.encode(text)),
-          mimeType: 'text/plain', name: fileName);
       final res = await SharePlus.instance.share(ShareParams(
-        files: [file],
-        fileNameOverrides: [fileName],
+        text: text,
         subject: subject,
         sharePositionOrigin: origin,
       ));
@@ -106,15 +100,9 @@ String describeDevice(BuildContext context) {
       'locale ${locale ?? 'unknown'}';
 }
 
-String _stamp(DateTime t) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final u = t.toUtc();
-  return '${u.year}${two(u.month)}${two(u.day)}-${two(u.hour)}${two(u.minute)}';
-}
-
 /// The log goes to the share sheet; a sentence tells when it did not.
 Future<void> sendDiagnosticLog(BuildContext context, WidgetRef ref,
-    {DiagLog? log, DateTime? now}) async {
+    {DiagLog? log}) async {
   final l = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final box = context.findRenderObject();
@@ -125,7 +113,6 @@ Future<void> sendDiagnosticLog(BuildContext context, WidgetRef ref,
       (log ?? DiagLog.instance).export(deviceInfo: describeDevice(context));
   final ok = await ref.read(supportActionsProvider).shareLog(
         text: text,
-        fileName: 'arena-scanner-log-${_stamp(now ?? DateTime.now())}.txt',
         subject: l.logShareSubject,
         origin: origin,
       );

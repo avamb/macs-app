@@ -38,7 +38,8 @@ class RecordingScan implements ScanRepository {
   }
 
   @override
-  Future<void> decide(String sessionId, String code, {required bool admit}) async {}
+  Future<void> decide(String sessionId, String code,
+      {required bool admit}) async {}
   @override
   Future<ScanStatus> status(String sessionId) async => const ScanStatus(
       entered: 0, total: 1, connection: LinkState.online, unsynced: 0);
@@ -113,8 +114,7 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 
 void main() {
   group('camera reads', () {
-    testWidgets('the preview fills the available camera area',
-        (tester) async {
+    testWidgets('the preview fills the available camera area', (tester) async {
       final e = FakeScanEngine();
       await open(tester, engine: e);
       expect(find.byKey(const ValueKey('fake-preview')), findsOneWidget);
@@ -333,7 +333,6 @@ void main() {
       expect(find.text('ENTRY OK'), findsNothing);
       await tester.tap(find.byType(ScanResultView));
       await settle(tester);
-
     });
 
     testWidgets('check only leaves guests, counters and the queue untouched',
@@ -341,8 +340,11 @@ void main() {
       final e = FakeScanEngine();
       final c = await open(tester, engine: e);
       final store = c.read(memoryStoreProvider);
-      final guest = store.guests('s1').firstWhere(
-          (g) => !g.entered && g.isActive && g.allowedGate == null && g.opensAt == null);
+      final guest = store.guests('s1').firstWhere((g) =>
+          !g.entered &&
+          g.isActive &&
+          g.allowedGate == null &&
+          g.opensAt == null);
       final before = await c.read(scanStatusProvider('s1').future);
       await chooseMode(tester, 'checkOnly');
 
@@ -352,7 +354,11 @@ void main() {
       await tester.tap(find.byType(ScanResultView));
       await settle(tester);
 
-      expect(store.guests('s1').firstWhere((g) => g.ticketId == guest.ticketId).entered,
+      expect(
+          store
+              .guests('s1')
+              .firstWhere((g) => g.ticketId == guest.ticketId)
+              .entered,
           isFalse);
       final after = await c.read(scanStatusProvider('s1').future);
       expect(after.entered, before.entered);
@@ -361,7 +367,8 @@ void main() {
 
       // Offline a refusal is normally queued; check only queues nothing.
       store.setOffline(true);
-      await manualEntry(tester, store.guests('s1').firstWhere((g) => g.entered).code);
+      await manualEntry(
+          tester, store.guests('s1').firstWhere((g) => g.entered).code);
       expect(find.text('DENIED'), findsOneWidget);
       expect(find.byKey(const ValueKey('check-only-banner')), findsOneWidget);
       expect(store.queue, isEmpty);
@@ -379,7 +386,8 @@ void main() {
       expect(store.queue, isEmpty);
     });
 
-    testWidgets('check only, not in the list while offline: the word, no buttons',
+    testWidgets(
+        'check only, not in the list while offline: the word, no buttons',
         (tester) async {
       final c = await open(tester, engine: FakeScanEngine());
       c.read(memoryStoreProvider).setOffline(true);
@@ -398,12 +406,18 @@ void main() {
       final e = FakeScanEngine();
       final c = await open(tester, engine: e);
       final store = c.read(memoryStoreProvider);
-      final guest = store.guests('s1').firstWhere(
-          (g) => !g.entered && g.isActive && g.allowedGate == null && g.opensAt == null);
+      final guest = store.guests('s1').firstWhere((g) =>
+          !g.entered &&
+          g.isActive &&
+          g.allowedGate == null &&
+          g.opensAt == null);
       await manualEntry(tester, guest.code);
       expect(find.text('ENTRY OK'), findsOneWidget);
       expect(
-          store.guests('s1').firstWhere((g) => g.ticketId == guest.ticketId).entered,
+          store
+              .guests('s1')
+              .firstWhere((g) => g.ticketId == guest.ticketId)
+              .entered,
           isTrue);
       await tester.pump(ScanResultView.autoCloseDelay);
     });
@@ -433,8 +447,7 @@ void main() {
     testWidgets('no settings page on this platform: no settings button',
         (tester) async {
       final e = FakeScanEngine();
-      await open(tester,
-          engine: e, settings: FakeSettings(available: false));
+      await open(tester, engine: e, settings: FakeSettings(available: false));
       e.errorStream.add('permissionDenied');
       await settle(tester);
       expect(find.byKey(const ValueKey('camera-problem')), findsOneWidget);
@@ -544,7 +557,8 @@ void main() {
       expect(e.starts, 1);
     });
 
-    testWidgets('the wakelock is taken on open and released on leave; '
+    testWidgets(
+        'the wakelock is taken on open and released on leave; '
         'the engine is disposed', (tester) async {
       final e = FakeScanEngine();
       final awake = FakeAwake();
@@ -576,7 +590,8 @@ void main() {
   });
 
   group('review fixes', () {
-    testWidgets('a manual code is held: after the result closes the camera '
+    testWidgets(
+        'a manual code is held: after the result closes the camera '
         'does not read it again inside the window', (tester) async {
       final e = FakeScanEngine();
       final scan = RecordingScan();
@@ -621,7 +636,8 @@ void main() {
       expect(find.byType(ScanResultView), findsNothing);
     });
 
-    testWidgets('the enter-code button is disabled while a request is in '
+    testWidgets(
+        'the enter-code button is disabled while a request is in '
         'flight and while a result is shown', (tester) async {
       final e = FakeScanEngine();
       final scan = RecordingScan()..hold = Completer<void>();
@@ -642,7 +658,8 @@ void main() {
       expect(manual().onPressed, isNotNull);
     });
 
-    testWidgets('check only: a green result stays after 5 seconds, until tapped',
+    testWidgets(
+        'check only: a green result stays after 5 seconds, until tapped',
         (tester) async {
       final e = FakeScanEngine();
       await open(tester, engine: e, scan: RecordingScan());
@@ -657,7 +674,8 @@ void main() {
       expect(find.text('TICKET VALID'), findsNothing);
     });
 
-    testWidgets('a camera failure shows the localized sentence; the plugin '
+    testWidgets(
+        'a camera failure shows the localized sentence; the plugin '
         'code is only secondary text', (tester) async {
       final e = FakeScanEngine();
       await open(tester, engine: e);

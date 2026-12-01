@@ -26,6 +26,7 @@ abstract class OfflineKeyStore {
   Future<List<int>?> read(String orgId);
   Future<void> write(String orgId, List<int> key);
   Future<void> delete(String orgId);
+  Future<Set<String>> organizationIds();
 }
 
 class MemoryOfflineKeyStore implements OfflineKeyStore {
@@ -37,6 +38,8 @@ class MemoryOfflineKeyStore implements OfflineKeyStore {
       keys[orgId] = List.of(key);
   @override
   Future<void> delete(String orgId) async => keys.remove(orgId);
+  @override
+  Future<Set<String>> organizationIds() async => keys.keys.toSet();
 }
 
 /// Keychain on iOS, Keystore-backed storage on Android.
@@ -44,7 +47,12 @@ class SecureOfflineKeyStore implements OfflineKeyStore {
   SecureOfflineKeyStore([FlutterSecureStorage? storage])
       : _storage = storage ?? SecureTokenStore.defaultStorage;
   final FlutterSecureStorage _storage;
-  static String keyOf(String orgId) => 'scanner_offline_key_v1_$orgId';
+  static const _prefix = 'scanner_offline_key_v1_';
+  static String keyOf(String orgId) => '$_prefix$orgId';
+
+  @override
+  Future<Set<String>> organizationIds() =>
+      storedOrganizationIds(_storage, _prefix);
 
   @override
   Future<List<int>?> read(String orgId) async {
@@ -143,10 +151,10 @@ class DirOfflineFiles implements OfflineFiles {
   /// turns backups off and the data extraction rules leave it out of a
   /// device transfer. Its key never leaves the device anyway
   /// (`..._this_device` keychain accessibility).
-  factory DirOfflineFiles.inSupportDirectory() =>
-      DirOfflineFiles(() async {
+  factory DirOfflineFiles.inSupportDirectory() => DirOfflineFiles(() async {
         final base = await getApplicationSupportDirectory();
-        return Directory('${base.path}${Platform.pathSeparator}scanner_offline');
+        return Directory(
+            '${base.path}${Platform.pathSeparator}scanner_offline');
       }, onCreated: excludeFromBackup);
 
   final Future<Directory> Function() _dir;
@@ -224,7 +232,7 @@ class DirOfflineFiles implements OfflineFiles {
       try {
         if (await x.exists()) await x.delete();
       } on FileSystemException {
-        // already gone
+        if (await x.exists()) rethrow;
       }
     }
   }
@@ -241,7 +249,7 @@ class DirOfflineFiles implements OfflineFiles {
     if (d == null) return const [];
     return [
       // `.tmp` leftovers too: an erase must take them with the rest
-      await for (final e in d.list())
+      await for (final e in d.list(followLinks: false))
         if (e is File) e.uri.pathSegments.last,
     ];
   }
@@ -271,12 +279,11 @@ class Sealer {
 
   /// [queue] seals the queue file: its data is bound apart from the copy
   /// file's, so one can never be opened as the other.
-  List<int> _aad(String org, String session, bool queue) => utf8.encode(
-      '${queue ? 'arena-offline-queue-v1' : 'arena-offline-v1'}'
-      '|${_safe(org)}|${_safe(session)}');
+  List<int> _aad(String org, String session, bool queue) =>
+      utf8.encode('${queue ? 'arena-offline-queue-v1' : 'arena-offline-v1'}'
+          '|${_safe(org)}|${_safe(session)}');
 
-  Future<List<int>> seal(
-      List<int> key, String org, String session, String json,
+  Future<List<int>> seal(List<int> key, String org, String session, String json,
       {bool queue = false}) async {
     final plain = gzip.encode(utf8.encode(json));
     final box = await _algo.encrypt(

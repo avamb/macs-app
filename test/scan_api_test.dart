@@ -85,8 +85,7 @@ class Rig {
         calls.add(req);
         return handler(req);
       }),
-      store: MemoryTokenStore(
-          TokenState(orgs: {
+      store: MemoryTokenStore(TokenState(orgs: {
         'o1': _tokens('o1', me: me),
         for (final o in more) o: _tokens(o),
       }, selected: 'o1')),
@@ -177,8 +176,8 @@ void main() {
     });
 
     test('check-only sends kind check', () async {
-      final r = await _ready(Rig(answering((rec) =>
-          _result(rec['scan_id'] as String, kind: 'check'))));
+      final r = await _ready(Rig(answering(
+          (rec) => _result(rec['scan_id'] as String, kind: 'check'))));
       final res = await r.repo.submit('s1', 'X', checkOnly: true);
       expect(r.record(0)['kind'], 'check');
       expect(res.verdict, ScanVerdict.admitted);
@@ -188,13 +187,13 @@ void main() {
 
     test('the sessions list teaches the same clock', () async {
       final r = await _ready(Rig((req) => _json(200, {
-            'server_time': _t0.add(const Duration(minutes: 5))
-                .toUtc()
-                .toIso8601String(),
+            'server_time':
+                _t0.add(const Duration(minutes: 5)).toUtc().toIso8601String(),
             'sessions': <Object>[],
           })));
       expect(r.serverClock.synced, isFalse);
-      final sessions = ApiSessionsRepository(r.client, MemorySessionsCacheStore(),
+      final sessions = ApiSessionsRepository(
+          r.client, MemorySessionsCacheStore(),
           now: () => _t0, clock: r.serverClock);
       await sessions.snapshot();
       expect(r.serverClock.synced, isTrue);
@@ -243,22 +242,22 @@ void main() {
     });
 
     test('a refusal without any reason is generic too', () async {
-      final r = await _ready(Rig(answering((rec) =>
-          _result(rec['scan_id'] as String, verdict: 'refused'))));
+      final r = await _ready(Rig(answering(
+          (rec) => _result(rec['scan_id'] as String, verdict: 'refused'))));
       expect((await r.repo.submit('s1', 'X')).reason, RefusalReason.other);
     });
 
     test('an unknown verdict is neither green nor red', () async {
-      final r = await _ready(Rig(answering((rec) =>
-          _result(rec['scan_id'] as String, verdict: 'maybe'))));
-      await expectLater(r.repo.submit('s1', 'X'),
-          throwsA(isA<ScanNotConfirmedException>()));
+      final r = await _ready(Rig(answering(
+          (rec) => _result(rec['scan_id'] as String, verdict: 'maybe'))));
+      await expectLater(
+          r.repo.submit('s1', 'X'), throwsA(isA<ScanNotConfirmedException>()));
     });
 
     test('an answer without results is not confirmed', () async {
       final r = await _ready(Rig((_) => _json(200, {'server_time': 'x'})));
-      await expectLater(r.repo.submit('s1', 'X'),
-          throwsA(isA<ScanNotConfirmedException>()));
+      await expectLater(
+          r.repo.submit('s1', 'X'), throwsA(isA<ScanNotConfirmedException>()));
     });
 
     test('a replayed admission is admitted and says so', () async {
@@ -274,19 +273,19 @@ void main() {
     test('the card: names only when present, position, number, entry, gates',
         () async {
       final r = await _ready(Rig(answering((rec) => _result(
-          rec['scan_id'] as String,
-          verdict: 'refused',
-          reason: 'wrong_gate',
-          extra: {
-            'ticket': _ticket(holder: 'Anna Novak'),
-            'allowed_gates': ['North', 'VIP'],
-            'opens_at': '2026-12-05T17:00:00Z',
-            'first_entry': {
-              'at': '2026-12-05T18:42:00Z',
-              'gate': 'Side door',
-              'controller_name': 'Boris',
-            },
-          }))));
+              rec['scan_id'] as String,
+              verdict: 'refused',
+              reason: 'wrong_gate',
+              extra: {
+                'ticket': _ticket(holder: 'Anna Novak'),
+                'allowed_gates': ['North', 'VIP'],
+                'opens_at': '2026-12-05T17:00:00Z',
+                'first_entry': {
+                  'at': '2026-12-05T18:42:00Z',
+                  'gate': 'Side door',
+                  'controller_name': 'Boris',
+                },
+              }))));
       final res = await r.repo.submit('s1', 'X');
       expect(res.guest?.name, 'Anna Novak');
       expect(res.guest?.category, 'Balcony');
@@ -305,9 +304,10 @@ void main() {
     });
 
     test('no holder_name: the guest has no name', () async {
-      final r = await _ready(Rig(answering((rec) => _result(
-          rec['scan_id'] as String,
-          extra: {'ticket': _ticket(extra: {'seat': null})}))));
+      final r = await _ready(
+          Rig(answering((rec) => _result(rec['scan_id'] as String, extra: {
+                'ticket': _ticket(extra: {'seat': null})
+              }))));
       final res = await r.repo.submit('s1', 'X');
       expect(res.guest?.name, '');
       expect(res.guest?.seat, isNull);
@@ -315,7 +315,8 @@ void main() {
   });
 
   group('one read, one scan_id', () {
-    test('after a failure the same code sends the same scan_id; another code a new one',
+    test(
+        'after a failure the same code sends the same scan_id; another code a new one',
         () async {
       var fail = true;
       final r = await _ready(Rig((req) {
@@ -384,7 +385,9 @@ void main() {
       test('HTTP $status is "not confirmed"', () async {
         final r = await _ready(Rig((_) => _json(status, {
               'error': {'code': 'x', 'message': 'y'}
-            }, h: {'retry-after': '3'})));
+            }, h: {
+              'retry-after': '3'
+            })));
         await expectLater(r.repo.submit('s1', 'X'),
             throwsA(isA<ScanNotConfirmedException>()));
       });
@@ -392,16 +395,15 @@ void main() {
 
     test('a body that is not JSON is "not confirmed"', () async {
       final r = await _ready(Rig((_) => http.Response('<html>', 200)));
-      await expectLater(r.repo.submit('s1', 'X'),
-          throwsA(isA<ScanNotConfirmedException>()));
+      await expectLater(
+          r.repo.submit('s1', 'X'), throwsA(isA<ScanNotConfirmedException>()));
     });
 
     test('a 400 is not hidden: it is the app\'s own bug', () async {
       final r = await _ready(Rig((_) => _json(400, {
             'error': {'code': 'scanner_app.invalid_batch', 'message': 'x'}
           })));
-      await expectLater(
-          r.repo.submit('s1', 'X'), throwsA(isA<ApiException>()));
+      await expectLater(r.repo.submit('s1', 'X'), throwsA(isA<ApiException>()));
     });
 
     test('403 pass_closed: PassClosedException and `me` is read again',
@@ -460,9 +462,7 @@ void main() {
       final r = await _ready(Rig(answering((rec) => _result(
           rec['scan_id'] as String,
           kind: rec['kind'] as String,
-          extra: rec['kind'] == 'entry'
-              ? {'ticket': _ticket()}
-              : null))));
+          extra: rec['kind'] == 'entry' ? {'ticket': _ticket()} : null))));
       await r.repo.submit('s1', 'CODE');
       final last = r.repo.lastAdmission('s1');
       expect(last?.label, 'A-1001', reason: 'the ticket number, not the code');
@@ -479,15 +479,15 @@ void main() {
     });
 
     test('the strip label falls back to the code', () async {
-      final r = await _ready(Rig(answering(
-          (rec) => _result(rec['scan_id'] as String))));
+      final r = await _ready(
+          Rig(answering((rec) => _result(rec['scan_id'] as String))));
       await r.repo.submit('s1', 'CODE-9');
       expect(r.repo.lastAdmission('s1')?.label, 'CODE-9');
     });
 
     test('the strip lasts 15 minutes', () async {
-      final r = await _ready(Rig(answering(
-          (rec) => _result(rec['scan_id'] as String))));
+      final r = await _ready(
+          Rig(answering((rec) => _result(rec['scan_id'] as String))));
       await r.repo.submit('s1', 'C');
       r.phone = _t0.add(const Duration(minutes: 14, seconds: 59));
       expect(r.repo.lastAdmission('s1'), isNotNull);
@@ -504,8 +504,8 @@ void main() {
       expect(r.repo.lastAdmission('s1'), isNull);
       await expectLater(
           r.repo.undoLast('s1', 'whatever'),
-          throwsA(isA<UndoRefusedException>().having(
-              (e) => e.refusal, 'refusal', UndoRefusal.nothingToUndo)));
+          throwsA(isA<UndoRefusedException>()
+              .having((e) => e.refusal, 'refusal', UndoRefusal.nothingToUndo)));
       expect(r.scanCalls, hasLength(1), reason: 'no request for nothing');
     });
 
@@ -526,7 +526,8 @@ void main() {
             throwsA(isA<UndoRefusedException>()
                 .having((x) => x.refusal, 'refusal', e.value)));
         // a real refusal ends the offer, an unknown one keeps it
-        expect(r.repo.lastAdmission('s1') == null, e.value != UndoRefusal.other);
+        expect(
+            r.repo.lastAdmission('s1') == null, e.value != UndoRefusal.other);
       });
     }
 
@@ -536,14 +537,14 @@ void main() {
         final rec = ((jsonDecode(req.body) as Map)['scans'] as List).single
             as Map<String, dynamic>;
         if (rec['kind'] == 'undo' && fail) throw TimeoutException('slow');
-        return answering((x) => _result(x['scan_id'] as String,
-            kind: x['kind'] as String))(req);
+        return answering((x) =>
+            _result(x['scan_id'] as String, kind: x['kind'] as String))(req);
       }));
       await r.repo.submit('s1', 'C');
       fail = true;
       final id = r.repo.lastAdmission('s1')!.scanId;
-      await expectLater(r.repo.undoLast('s1', id),
-          throwsA(isA<ScanNotConfirmedException>()));
+      await expectLater(
+          r.repo.undoLast('s1', id), throwsA(isA<ScanNotConfirmedException>()));
       expect(r.repo.lastAdmission('s1'), isNotNull);
       fail = false;
       await r.repo.undoLast('s1', id);
@@ -572,7 +573,8 @@ void main() {
           rec['scan_id'] as String,
           kind: rec['kind'] as String,
           verdict: 'refused',
-          reason: rec['kind'] == 'entry' ? 'not_found' : 'override_not_allowed'))));
+          reason:
+              rec['kind'] == 'entry' ? 'not_found' : 'override_not_allowed'))));
       await r.repo.submit('s1', 'C');
       await expectLater(r.repo.decide('s1', 'C', admit: true),
           throwsA(isA<OverrideNotAllowedException>()));
@@ -581,15 +583,14 @@ void main() {
 
   group('status', () {
     test('counters come from the latest scan answer, no request', () async {
-      final r = await _ready(Rig(answering((rec) => _result(
-          rec['scan_id'] as String,
-          extra: {
-            'counters': {
-              'session_id': 's1',
-              'tickets_total': 50,
-              'entered': 7,
-            }
-          }))));
+      final r = await _ready(
+          Rig(answering((rec) => _result(rec['scan_id'] as String, extra: {
+                'counters': {
+                  'session_id': 's1',
+                  'tickets_total': 50,
+                  'entered': 7,
+                }
+              }))));
       await r.repo.submit('s1', 'C');
       final st = await r.repo.status('s1');
       expect(st.entered, 7);
@@ -623,8 +624,8 @@ void main() {
         if (down) throw TimeoutException('x');
         return answering((rec) => _result(rec['scan_id'] as String))(req);
       }));
-      await expectLater(r.repo.submit('s1', 'C'),
-          throwsA(isA<ScanNotConfirmedException>()));
+      await expectLater(
+          r.repo.submit('s1', 'C'), throwsA(isA<ScanNotConfirmedException>()));
       r.phone = _t0.add(const Duration(minutes: 1));
       final off = await r.repo.status('s1');
       expect(off.connection, LinkState.offline);
@@ -707,9 +708,8 @@ void main() {
 
     // (1) undo hits exactly what was confirmed
     test('undo with the id of an older entry sends nothing', () async {
-      final r = await _ready(Rig(answering((rec) => _result(
-          rec['scan_id'] as String,
-          kind: rec['kind'] as String))));
+      final r = await _ready(Rig(answering((rec) =>
+          _result(rec['scan_id'] as String, kind: rec['kind'] as String))));
       await r.repo.submit('s1', 'A');
       final a = r.repo.lastAdmission('s1')!.scanId;
       await r.repo.submit('s1', 'B');
@@ -717,8 +717,8 @@ void main() {
       expect(a, isNot(b));
       await expectLater(
           r.repo.undoLast('s1', a),
-          throwsA(isA<UndoRefusedException>().having(
-              (e) => e.refusal, 'refusal', UndoRefusal.nothingToUndo)));
+          throwsA(isA<UndoRefusedException>()
+              .having((e) => e.refusal, 'refusal', UndoRefusal.nothingToUndo)));
       expect(r.scanCalls, hasLength(2), reason: 'nothing was sent');
       expect(r.repo.lastAdmission('s1')?.scanId, b, reason: 'B stays');
       await r.repo.undoLast('s1', b);
@@ -847,8 +847,8 @@ void main() {
             'server_time': _t0.toIso8601String(),
             'results': [_result('someone-elses-scan')],
           })));
-      await expectLater(r.repo.submit('s1', 'X'),
-          throwsA(isA<ScanNotConfirmedException>()));
+      await expectLater(
+          r.repo.submit('s1', 'X'), throwsA(isA<ScanNotConfirmedException>()));
       expect(r.repo.lastAdmission('s1'), isNull);
     });
 
@@ -878,9 +878,8 @@ void main() {
 
     // (7) undo
     test('undo success is the verdict admitted', () async {
-      final r = await _ready(Rig(answering((rec) => _result(
-          rec['scan_id'] as String,
-          kind: rec['kind'] as String))));
+      final r = await _ready(Rig(answering((rec) =>
+          _result(rec['scan_id'] as String, kind: rec['kind'] as String))));
       await r.repo.submit('s1', 'C');
       await r.repo.undoLast('s1', r.repo.lastAdmission('s1')!.scanId);
       expect(r.repo.lastAdmission('s1'), isNull);
@@ -929,21 +928,26 @@ void main() {
       expect(me('organizer', null).toDeviceInfo().guestListAllowed, isFalse);
     });
 
-    test('null venue_timezone and venue_name parse; zone is the phone zone', () {
-      final s = parseSession(
-          session({'venue_timezone': null, 'venue_name': null}));
+    test('null venue_timezone and venue_name parse; zone is the phone zone',
+        () {
+      final s =
+          parseSession(session({'venue_timezone': null, 'venue_name': null}));
       expect(s.venueTimezone, '');
       expect(s.venue, '');
       final list = parseSessionsList({
         'server_time': '2026-11-28T18:00:00Z',
-        'sessions': [session({}), session({'venue_timezone': 'Europe/Prague'})],
+        'sessions': [
+          session({}),
+          session({'venue_timezone': 'Europe/Prague'})
+        ],
       }, receivedAt: DateTime.utc(2026));
       expect(list.sessions.length, 2);
       expect(list.sessions.last.venueTimezone, 'Europe/Prague');
     });
 
     test('exit_enabled is read (absent means off)', () {
-      expect(parseSession(session({'exit_enabled': false})).exitEnabled, isFalse);
+      expect(
+          parseSession(session({'exit_enabled': false})).exitEnabled, isFalse);
       expect(parseSession(session({'exit_enabled': true})).exitEnabled, isTrue);
       expect(parseSession(session({})).exitEnabled, isFalse);
     });
@@ -977,7 +981,8 @@ void main() {
         'results': [
           {'scan_id': 'x', 'verdict': 'admitted'}
         ]
-      }, 'x').toResult(code: 'c');
+      }, 'x')
+          .toResult(code: 'c');
       expect(plain.timeSuspect, isFalse);
       expect(plain.orderNotEntered, isNull);
     });

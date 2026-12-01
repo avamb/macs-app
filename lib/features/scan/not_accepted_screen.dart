@@ -27,8 +27,8 @@ class NotAcceptedScreen extends ConsumerWidget {
 
   /// Deletes exactly the records shown ([shown]): one refused after the
   /// screen was read is not deleted with them.
-  Future<void> _delete(BuildContext context, WidgetRef ref,
-      List<NotAcceptedScan> shown) async {
+  Future<void> _delete(
+      BuildContext context, WidgetRef ref, List<NotAcceptedScan> shown) async {
     final count = shown.length;
     final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
@@ -39,7 +39,8 @@ class NotAcceptedScreen extends ConsumerWidget {
         content: Text(l.notAcceptedDeleteBody(count)),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l.cancel)),
           TextButton(
               key: const ValueKey('not-accepted-delete-yes'),
               onPressed: () => Navigator.pop(ctx, true),
@@ -132,8 +133,7 @@ class NotAcceptedLink extends ConsumerWidget {
             Expanded(
               child: Text(l.notAcceptedNotice(n),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Tokens.onResultDark,
-                      fontWeight: FontWeight.w700)),
+                      color: Tokens.onResultDark, fontWeight: FontWeight.w700)),
             ),
             TextButton(
               key: const ValueKey('not-accepted-open'),

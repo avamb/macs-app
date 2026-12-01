@@ -65,8 +65,8 @@ class ScriptedScan implements ScanRepository {
   Future<void> refreshCounters(String sessionId) async => counterReads++;
 }
 
-const _closedPass = DeviceInfo(
-    name: 'Door 1', role: DeviceRole.controller, passClosed: true);
+const _closedPass =
+    DeviceInfo(name: 'Door 1', role: DeviceRole.controller, passClosed: true);
 
 Future<void> open(
   WidgetTester tester,
@@ -135,8 +135,7 @@ void main() {
   });
 
   group('undo', () {
-    LastAdmission last() =>
-        LastAdmission(label: 'A-1001', at: fixedNow);
+    LastAdmission last() => LastAdmission(label: 'A-1001', at: fixedNow);
 
     testWidgets('the strip names the ticket; confirming undoes it',
         (tester) async {
@@ -233,8 +232,8 @@ void main() {
     testWidgets('the sessions screen shows a banner', (tester) async {
       await pumpApp(tester, device: _closedPass, go: '/sessions');
       expect(key('pass-closed-banner'), findsOneWidget);
-      expect(find.text('This pass is closed. Scanning is off.'),
-          findsOneWidget);
+      expect(
+          find.text('This pass is closed. Scanning is off.'), findsOneWidget);
     });
 
     testWidgets('an open pass has no banner', (tester) async {
@@ -323,11 +322,12 @@ void main() {
     var now = fixedNow;
     final store = MemoryStore(now: () => now, pairedAs: controller);
     final repo = MemoryScanRepository(store);
-    final code = store.guests('s1').firstWhere((g) => g.isActive && !g.entered).code;
+    final code =
+        store.guests('s1').firstWhere((g) => g.isActive && !g.entered).code;
     final before = (await repo.status('s1')).entered;
     expect(repo.lastAdmission('s1'), isNull);
-    await expectLater(repo.undoLast('s1', 'x'),
-        throwsA(isA<UndoRefusedException>()));
+    await expectLater(
+        repo.undoLast('s1', 'x'), throwsA(isA<UndoRefusedException>()));
     await repo.submit('s1', code);
     expect(repo.lastAdmission('s1')?.label, code);
     expect((await repo.status('s1')).entered, before + 1);

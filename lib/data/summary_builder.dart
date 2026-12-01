@@ -22,7 +22,8 @@ SessionSummary summaryFromCopy(GuestCopyView view,
     final at = t.firstEntry?.at ?? t.enteredAt;
     final isIn = t.enteredAt != null;
     final c = cats[g.category] ?? (entered: 0, total: 0);
-    cats[g.category] = (entered: c.entered + (isIn ? 1 : 0), total: c.total + 1);
+    cats[g.category] =
+        (entered: c.entered + (isIn ? 1 : 0), total: c.total + 1);
     if (!isIn) continue;
     entered++;
     final gate = (t.firstEntry?.gate ?? '').trim();

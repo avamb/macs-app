@@ -35,7 +35,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('P1-1: no green before the entry is on disk', () {
-    test('the queue file cannot be written: the admitting scan is not green, '
+    test(
+        'the queue file cannot be written: the admitting scan is not green, '
         'and nothing of it is left in memory or after a restart', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.files.failQueueWrites = true;
@@ -52,8 +53,8 @@ void main() {
       // The storage works again: the next write must not bring it back.
       r.files.failQueueWrites = false;
       await r.engine.idle;
-      expect(r.files.files.containsKey(offlineQueueFileName('o1', 's1')),
-          isFalse);
+      expect(
+          r.files.files.containsKey(offlineQueueFileName('o1', 's1')), isFalse);
       final app = restart(r);
       expect(await app.engine.unsynced('o1'), 0);
       expect((await offline(r, 'CODE-t1', repo: app.repo)).verdict,
@@ -63,7 +64,8 @@ void main() {
       await r.close();
     });
 
-    test('a yellow while the disk fails keeps the current behaviour: kept in '
+    test(
+        'a yellow while the disk fails keeps the current behaviour: kept in '
         'memory and a notice', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       final notices = <SyncNotice>[];
@@ -81,7 +83,8 @@ void main() {
   });
 
   group('P1-2: a closed pass keeps the records the server did not accept', () {
-    test('the tokens, files and key stay until the person deletes them; '
+    test(
+        'the tokens, files and key stay until the person deletes them; '
         'then the close finishes', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       await _queueRefused(r.engine, 'a');
@@ -144,7 +147,8 @@ void main() {
   });
 
   group('P2-1: names follow the clock state', () {
-    test('the wall clock moves by hand: names are erased at once, in memory '
+    test(
+        'the wall clock moves by hand: names are erased at once, in memory '
         'and on disk', () async {
       var wall = _t0;
       var elapsed = Duration.zero;
@@ -177,7 +181,8 @@ void main() {
       await r.close();
     });
 
-    test('a kept offset too old to trust: names go at the start, before '
+    test(
+        'a kept offset too old to trust: names go at the start, before '
         'their time by the phone', () async {
       final r = Rig();
       r.server
@@ -219,7 +224,8 @@ void main() {
       // The server's clock turns out to be almost 2 h ahead: the names are
       // due in 100 ms, not in 2 h.
       c.observe(
-          _t0.add(const Duration(hours: 2))
+          _t0
+              .add(const Duration(hours: 2))
               .subtract(const Duration(milliseconds: 100)),
           receivedAt: r.phone);
       r.phone = r.phone.add(const Duration(milliseconds: 400)); // time passes
@@ -252,13 +258,13 @@ void main() {
 
     final failures = <String, Future<Object?> Function(MethodCall)?>{
       'no channel (MissingPluginException)': null,
-      'PlatformException': (_) async =>
-          throw PlatformException(code: 'backup'),
+      'PlatformException': (_) async => throw PlatformException(code: 'backup'),
       'answer false': (_) async => false,
       'answer null (old native code)': (_) async => null,
     };
     for (final f in failures.entries) {
-      test('${f.key}: nothing written, online scanning works, the status '
+      test(
+          '${f.key}: nothing written, online scanning works, the status '
           'says offline mode is off', () async {
         final (:dir, :files) = await iosFiles(f.value);
         final r = Rig();
@@ -280,8 +286,8 @@ void main() {
         expect(r.server.where('/copy'), isEmpty, reason: 'no copy fetched');
         expect(await e.hasUsableCopy('o1', 's1'), isFalse);
 
-        expect((await repo.submit('s1', 'CODE-t1')).verdict,
-            ScanVerdict.admitted,
+        expect(
+            (await repo.submit('s1', 'CODE-t1')).verdict, ScanVerdict.admitted,
             reason: 'online scanning keeps working');
         r.server.offline = true;
         await expectLater(repo.submit('s1', 'CODE-t2'),

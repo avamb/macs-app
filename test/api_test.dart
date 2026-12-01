@@ -45,9 +45,12 @@ http.Response json(int status, Object body, {Map<String, String>? headers}) =>
     });
 
 http.Response apiError(int status, String code, {Map<String, String>? h}) =>
-    json(status, {
-      'error': {'code': code, 'message': 'x'}
-    }, headers: h);
+    json(
+        status,
+        {
+          'error': {'code': code, 'message': 'x'}
+        },
+        headers: h);
 
 http.Response pairOk(String org,
         {String access = 'a1',
@@ -72,6 +75,7 @@ class Rig {
       TokenStore? store,
       http.Client? httpClient,
       Duration timeout = const Duration(seconds: 15),
+      Duration storeTimeout = const Duration(seconds: 5),
       Duration unpairTimeout = const Duration(seconds: 10)}) {
     this.store = store ?? MemoryTokenStore(initial);
     client = ApiClient(
@@ -84,6 +88,7 @@ class Rig {
       store: this.store,
       now: clock.call,
       timeout: timeout,
+      storeTimeout: storeTimeout,
       unpairTimeout: unpairTimeout,
       writeRetryDelay: Duration.zero,
     );
@@ -125,6 +130,30 @@ class FakeStore implements TokenStore {
   }
 }
 
+class GatedTokenDeletionStore extends FakeStore {
+  GatedTokenDeletionStore(super.initial);
+
+  final deletionStarted = Completer<void>();
+  final releaseDeletion = Completer<void>();
+  final deletionFinished = Completer<void>();
+  int deletionAttempts = 0;
+
+  @override
+  Future<void> write(TokenState state) async {
+    final deletesTokens = state.orgs.isEmpty &&
+        !state.hasPendingWipe &&
+        state.deferredErasure.isEmpty;
+    if (deletesTokens && ++deletionAttempts == 1) {
+      deletionStarted.complete();
+      await releaseDeletion.future;
+      await super.write(state);
+      deletionFinished.complete();
+      return;
+    }
+    await super.write(state);
+  }
+}
+
 http.Response refreshOk(String access, String refresh) => json(200, {
       'access_token': access,
       'access_expires_at': _now.add(const Duration(hours: 1)).toIso8601String(),
@@ -161,8 +190,9 @@ OrgTokens tokens(String org,
 TokenState stateOf(List<OrgTokens> t, String selected) =>
     TokenState(orgs: {for (final x in t) x.orgId: x}, selected: selected);
 
-Future<Rig> rigWith(FutureOr<http.Response> Function(http.Request) h,
-    List<OrgTokens> t, {FakeStore? store}) async {
+Future<Rig> rigWith(
+    FutureOr<http.Response> Function(http.Request) h, List<OrgTokens> t,
+    {FakeStore? store}) async {
   final initial = stateOf(t, t.first.orgId);
   store?.saved = initial;
   final r = Rig(h, initial: initial, store: store);
@@ -187,7 +217,13 @@ void main() {
       expect(isValidPairCode('ABCD2345'), isTrue);
       expect(parsePairInput('ABCD234'), isNull); // 7
       expect(parsePairInput('ABCD23456'), isNull); // 9
-      for (final bad in ['ABCD2340', 'ABCD234O', 'ABCD2341', 'ABCD234I', 'ABCD234L']) {
+      for (final bad in [
+        'ABCD2340',
+        'ABCD234O',
+        'ABCD2341',
+        'ABCD234I',
+        'ABCD234L'
+      ]) {
         expect(parsePairInput(bad), isNull, reason: bad);
       }
       expect(parsePairInput('ORG00001'), isNull);
@@ -231,7 +267,8 @@ void main() {
     late Rig rig;
     late ApiDeviceRepository repo;
 
-    Future<void> setUpWith(FutureOr<http.Response> Function(http.Request) h) async {
+    Future<void> setUpWith(
+        FutureOr<http.Response> Function(http.Request) h) async {
       rig = Rig(h);
       await rig.client.init();
       repo = ApiDeviceRepository(rig.client, platform: 'android');
@@ -260,8 +297,8 @@ void main() {
       final info = await repo.pair('ABCD2345', controllerName: ' Eva ');
       expect(info!.role, DeviceRole.controller);
       expect(info.canSeeGuestNames, isFalse);
-      expect((jsonDecode(rig.calls.single.body) as Map)['controller_name'],
-          'Eva');
+      expect(
+          (jsonDecode(rig.calls.single.body) as Map)['controller_name'], 'Eva');
     });
 
     test('an empty code never reaches the server', () async {
@@ -308,7 +345,8 @@ void main() {
       await setUpWith((r) => pairOk('o1'));
       expect(await repo.pair('ABCD234'), isNull);
       expect(await repo.pair('ABCD-23450'), isNull);
-      expect(await repo.pair('https://evil.example/scan/pair#ABCD2345'), isNull);
+      expect(
+          await repo.pair('https://evil.example/scan/pair#ABCD2345'), isNull);
       expect(rig.calls, isEmpty);
     });
 
@@ -321,16 +359,24 @@ void main() {
         {...ok, 'access_token': null},
         {...ok, 'access_expires_at': 'tomorrow'},
         {...ok}..remove('me'),
-        {...ok, 'me': {'organization': 'o1'}},
-        {...ok, 'me': {'organization': {'name': 'no id'}}},
+        {
+          ...ok,
+          'me': {'organization': 'o1'}
+        },
+        {
+          ...ok,
+          'me': {
+            'organization': {'name': 'no id'}
+          }
+        },
         [ok],
       ];
       for (final body in broken) {
         await setUpWith((r) => json(201, body));
         await expectLater(
             repo.pair('ABCD2345'),
-            throwsA(isA<PairException>().having(
-                (e) => e.failure, 'failure', PairFailure.badResponse)),
+            throwsA(isA<PairException>()
+                .having((e) => e.failure, 'failure', PairFailure.badResponse)),
             reason: '$body');
         expect(rig.client.state.orgs, isEmpty);
         expect((await rig.store.read()).orgs, isEmpty);
@@ -343,8 +389,7 @@ void main() {
     });
 
     // item 6: a stored entry can never hold the string "null"
-    test('a stored entry with a null token is refused, not read as "null"',
-        () {
+    test('a stored entry with a null token is refused, not read as "null"', () {
       final j = tokens('o1').toJson()..['refresh_token'] = null;
       expect(() => OrgTokens.fromJson(j), throwsFormatException);
     });
@@ -357,7 +402,8 @@ void main() {
       body['refresh_expires_at'] = '2027-02-01T10:00:00Z';
       final rig = Rig((r) => json(201, body));
       await rig.client.init();
-      await ApiDeviceRepository(rig.client, platform: 'android').pair('ABCD2345');
+      await ApiDeviceRepository(rig.client, platform: 'android')
+          .pair('ABCD2345');
       final saved = (await rig.store.read()).orgs['o1']!;
       expect(saved.refreshExpiresAt, DateTime.utc(2027, 2, 1, 10));
       final again = OrgTokens.fromJson(
@@ -392,7 +438,8 @@ void main() {
         if (r.url.path.endsWith('/refresh')) {
           return json(200, {
             'access_token': 'a2',
-            'access_expires_at': _now.add(const Duration(hours: 1)).toIso8601String(),
+            'access_expires_at':
+                _now.add(const Duration(hours: 1)).toIso8601String(),
             'refresh_token': 'r2',
           });
         }
@@ -422,7 +469,8 @@ void main() {
         if (r.url.path.endsWith('/refresh')) {
           return json(200, {
             'access_token': 'a2',
-            'access_expires_at': _now.add(const Duration(hours: 1)).toIso8601String(),
+            'access_expires_at':
+                _now.add(const Duration(hours: 1)).toIso8601String(),
             'refresh_token': 'r2',
           });
         }
@@ -443,7 +491,8 @@ void main() {
         if (r.url.path.endsWith('/refresh')) {
           return json(200, {
             'access_token': 'a2',
-            'access_expires_at': _now.add(const Duration(hours: 1)).toIso8601String(),
+            'access_expires_at':
+                _now.add(const Duration(hours: 1)).toIso8601String(),
             'refresh_token': 'r2',
           });
         }
@@ -467,7 +516,8 @@ void main() {
           await gate.future;
           return json(200, {
             'access_token': 'a2',
-            'access_expires_at': _now.add(const Duration(hours: 1)).toIso8601String(),
+            'access_expires_at':
+                _now.add(const Duration(hours: 1)).toIso8601String(),
             'refresh_token': 'r2',
           });
         }
@@ -513,7 +563,8 @@ void main() {
       expect((await rig.store.read()).orgs['o2']!.refreshToken, 'rb1');
     });
 
-    test('device_revoked on an ordinary call erases the tokens once the '
+    test(
+        'device_revoked on an ordinary call erases the tokens once the '
         'renewal is refused too', () async {
       final rig = await rigWith(
           (r) => apiError(401, kDeviceRevokedCode), [tokens('o1')]);
@@ -536,10 +587,8 @@ void main() {
       expect(rig.client.state.orgs.keys, ['o1']);
 
       mode = '5xx';
-      await expectLater(
-          rig.client.authed('GET', '/v1/scanner-app/me'),
-          throwsA(isA<ApiException>()
-              .having((e) => e.status, 'status', 503)));
+      await expectLater(rig.client.authed('GET', '/v1/scanner-app/me'),
+          throwsA(isA<ApiException>().having((e) => e.status, 'status', 503)));
       expect(rig.client.state.orgs.keys, ['o1']);
       expect((await rig.store.read()).orgs['o1']!.refreshToken, 'r1');
     });
@@ -576,8 +625,8 @@ void main() {
 
       expect(rig.client.state.orgs.keys.toSet(), {'o1', 'o2'});
       expect(rig.client.state.selected, 'o2');
-      final other = await rig.client
-          .authed('GET', '/v1/scanner-app/me', orgId: 'o1');
+      final other =
+          await rig.client.authed('GET', '/v1/scanner-app/me', orgId: 'o1');
       expect((other['organization'] as Map)['id'], 'o1');
 
       await rig.client.selectOrganization('o1');
@@ -585,7 +634,9 @@ void main() {
       expect((mine['organization'] as Map)['id'], 'o1');
       // a restart keeps both sets
       final again = ApiClient(
-          baseUrl: 'x', http: MockClient((r) async => json(200, {})), store: rig.store);
+          baseUrl: 'x',
+          http: MockClient((r) async => json(200, {})),
+          store: rig.store);
       await again.init();
       expect(again.state.orgs.keys.toSet(), {'o1', 'o2'});
       expect(again.state.selected, 'o1');
@@ -625,7 +676,8 @@ void main() {
       expect(onDiskWhenUsed, 'r2');
     });
 
-    test('a write that keeps failing keeps the pair working from memory and '
+    test(
+        'a write that keeps failing keeps the pair working from memory and '
         'is written on the next occasion', () async {
       final store = FakeStore();
       final rig = await rigWith((r) {
@@ -670,12 +722,13 @@ void main() {
       expect(calls, hasLength(1));
     });
 
-    test('requests waiting for a renewal that never answers do not hang, and '
+    test(
+        'requests waiting for a renewal that never answers do not hang, and '
         'the renewal is not repeated at once', () async {
       final calls = <http.BaseRequest>[];
       final rig = Rig((r) => json(200, {}),
-          initial: stateOf(
-              [tokens('o1', life: const Duration(minutes: -1))], 'o1'),
+          initial:
+              stateOf([tokens('o1', life: const Duration(minutes: -1))], 'o1'),
           httpClient: stalledClient(calls),
           timeout: const Duration(milliseconds: 50));
       await rig.client.init();
@@ -750,7 +803,8 @@ void main() {
       expect(rig.client.state.orgs.keys, ['o1']);
     });
 
-    test('after a failure the next renewal waits, longer each time, and may '
+    test(
+        'after a failure the next renewal waits, longer each time, and may '
         'repeat the old refresh token (A.3)', () async {
       var fail = true;
       final rig = await rigWith((r) {
@@ -808,8 +862,7 @@ void main() {
         () async {
       final rig = await rigWith(
           (r) => apiError(403, kDeviceRevokedCode), [tokens('o1')]);
-      await expectLater(
-          rig.client.authed('GET', '/v1/scanner-app/me'),
+      await expectLater(rig.client.authed('GET', '/v1/scanner-app/me'),
           throwsA(isA<ApiException>().having((e) => e.status, 'status', 403)));
       expect(rig.client.state.orgs.keys, ['o1']);
       expect(rig.count('/v1/scanner-app/token/refresh'), 0);
@@ -924,30 +977,78 @@ void main() {
       expect(st.selected, isNull);
     });
 
-    test('an unreadable storage is never written over until a read succeeds',
+    test('pairing waits for readable storage before exchanging the code',
         () async {
       final store = FakeStore(stateOf([tokens('o1')], 'o1'))..failReads = true;
       final rig = Rig((r) => pairOk('o2', access: 'b1'), store: store);
       await rig.client.init();
       expect(rig.client.storageReadable, isFalse);
       final repo = ApiDeviceRepository(rig.client, platform: 'android');
-      // pairing still works for this run
-      expect(await repo.pair('ABCD2345'), isNotNull);
+      await expectLater(repo.pair('ABCD2345'), throwsA(isA<PairException>()));
+      expect(rig.calls, isEmpty);
       expect(store.writeCalls, 0);
       expect(store.saved.orgs.keys, ['o1']);
 
       store.failReads = false;
-      await rig.client.selectOrganization('o2');
+      expect(await repo.pair('ABCD2345'), isNotNull);
       expect(rig.client.storageReadable, isTrue);
       expect(store.saved.orgs.keys.toSet(), {'o1', 'o2'});
       expect(store.saved.selected, 'o2');
       expect(store.saved.orgs['o1']!.refreshToken, 'r1');
     });
+
+    test('unlocking storage may reveal a pending wipe before pairing',
+        () async {
+      final store = FakeStore(const TokenState(pendingErasure: {'o1'}))
+        ..failReads = true;
+      final rig = Rig((_) => pairOk('o2'), store: store);
+      await rig.client.init();
+      final repo = ApiDeviceRepository(rig.client, platform: 'android');
+
+      await expectLater(repo.pair('ABCD2345'), throwsA(isA<PairException>()));
+      store.failReads = false;
+      await expectLater(repo.pair('ABCD2345'), throwsA(isA<PairException>()));
+      expect(repo.hasPendingUnpair, isTrue);
+      expect(rig.calls, isEmpty);
+    });
   });
 
   // ---- item 8 ------------------------------------------------------------
   group('races', () {
-    test('a renewal that ends after forget and a new pairing does not '
+    test('a scan POST with a late 401 cannot retry on a replacement binding',
+        () async {
+      final oldAnswer = Completer<http.Response>();
+      final scanStarted = Completer<void>();
+      final sent = <String?>[];
+      final rig = await rigWith((request) {
+        if (request.url.path.endsWith('/scans')) {
+          sent.add(request.headers['Authorization']);
+          if (sent.length > 1) return json(200, {});
+          scanStarted.complete();
+          return oldAnswer.future;
+        }
+        return pairOk('o1', access: 'a9', refresh: 'r9');
+      }, [tokens('o1')]);
+      final pending = expectLater(
+          rig.client.authed('POST', '/v1/scanner-app/scans', body: {
+            'scans': [
+              <String, String>{'scan_id': 'old-scan'}
+            ],
+          }),
+          throwsA(isA<NotPairedException>()));
+      await scanStarted.future;
+      await ApiDeviceRepository(rig.client, platform: 'android')
+          .pair('ABCD2345');
+      oldAnswer.complete(apiError(401, kDeviceRevokedCode));
+      await pending;
+
+      expect(sent, ['Bearer a1']);
+      expect(rig.client.state.current?.accessToken, 'a9');
+      expect(rig.count(ApiClient.refreshPath), 0);
+    });
+
+    test(
+        'a renewal that ends after forget and a new pairing does not '
         'overwrite the new tokens', () async {
       final gate = Completer<void>();
       final rig = await rigWith((r) async {
@@ -961,7 +1062,9 @@ void main() {
         return json(200, meBody('o1'));
       }, [tokens('o1', life: const Duration(minutes: 1))]);
       final repo = ApiDeviceRepository(rig.client, platform: 'android');
-      final inFlight = rig.client.authed('GET', '/v1/scanner-app/me');
+      final inFlight = expectLater(
+          rig.client.authed('GET', '/v1/scanner-app/me'),
+          throwsA(isA<NotPairedException>()));
       await settle();
       await rig.client.forget('o1');
       await repo.pair('ABCD2345');
@@ -971,7 +1074,7 @@ void main() {
       expect(t.accessToken, 'a9');
       expect(t.refreshToken, 'r9');
       expect((await rig.store.read()).orgs['o1']!.refreshToken, 'r9');
-      expect(rig.calls.last.headers['Authorization'], 'Bearer a9');
+      expect(rig.count('/v1/scanner-app/me'), 0);
     });
 
     test('a renewal keeps a me stored while it was in flight', () async {
@@ -1012,6 +1115,235 @@ void main() {
   });
 
   group('device repository', () {
+    test('provisional revocation is bounded and ignores a late 401', () async {
+      final response = Completer<http.Response>();
+      final rig = Rig((_) => response.future,
+          initial: stateOf([tokens('o1')], 'o1'),
+          unpairTimeout: const Duration(milliseconds: 25));
+      await rig.client.init();
+      final oldBinding = rig.client.state.current!;
+
+      await rig.client.revokeProvisionalPair({
+        'access_token': 'abandoned-access',
+        'refresh_token': 'abandoned-refresh',
+      }, [
+        oldBinding
+      ]).timeout(const Duration(milliseconds: 500));
+      expect(rig.calls.single.method, 'DELETE');
+      expect(
+          rig.calls.single.headers['Authorization'], 'Bearer abandoned-access');
+      response.complete(apiError(401, kDeviceRevokedCode));
+      await settle();
+      expect(rig.calls, hasLength(1));
+      expect(rig.client.state.current, same(oldBinding));
+    });
+
+    test('a late unpair response cannot retry with the new pairing tokens',
+        () async {
+      final deleteStarted = Completer<void>();
+      final oldDelete = Completer<http.Response>();
+      final bearers = <String?>[];
+      final rig = Rig((request) {
+        if (request.method == 'DELETE') {
+          bearers.add(request.headers['Authorization']);
+          if (bearers.length > 1) return http.Response('', 204);
+          deleteStarted.complete();
+          return oldDelete.future;
+        }
+        if (request.url.path == ApiClient.refreshPath) {
+          return refreshOk('unexpected-renewed-access', 'unused');
+        }
+        return pairOk('o1', access: 'new-access');
+      },
+          initial: stateOf([tokens('o1')], 'o1'),
+          unpairTimeout: const Duration(milliseconds: 25));
+      await rig.client.init();
+      final repo = ApiDeviceRepository(rig.client, platform: 'android');
+
+      final wiping = repo.unpair();
+      await deleteStarted.future;
+      await wiping;
+      await repo.pair('ABCD2345');
+      oldDelete.complete(apiError(401, kDeviceRevokedCode));
+      await settle();
+
+      expect(bearers, ['Bearer a1']);
+      expect(rig.client.state.current?.accessToken, 'new-access');
+      expect(rig.count(ApiClient.refreshPath), 0);
+    });
+
+    test('a cache-only wipe leaves unrelated secure storage entries alone',
+        () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'scanner_sessions_v1_old-org': 'old sessions',
+        'scanner_theme_mode_v1': 'dark',
+        'unrelated_storage_key': 'keep',
+      });
+      final rig = Rig((_) => http.Response('', 204), store: SecureTokenStore());
+      await rig.client.init();
+      final repo = ApiDeviceRepository(rig.client,
+          platform: 'ios', sessionsCache: SecureSessionsCacheStore());
+
+      await repo.unpair();
+
+      expect(await SecureTokenStore.defaultStorage.readAll(), {
+        'scanner_theme_mode_v1': 'dark',
+        'unrelated_storage_key': 'keep',
+      });
+      expect(rig.calls, isEmpty);
+    });
+
+    test('a failed automatic cleanup remains discoverable after restart',
+        () async {
+      final store = FakeStore(stateOf([tokens('o1'), tokens('o2')], 'o1'));
+      final rig = Rig((_) => http.Response('', 204), store: store);
+      await rig.client.init();
+      rig.client.addLocalEraser((_, {required strict}) async {
+        throw StateError('protected file');
+      });
+      await rig.client.deviceRevoked('o1');
+      expect(store.saved.orgs.keys, ['o2']);
+      expect(store.saved.deferredErasure, {'o1'});
+
+      final restarted = Rig((_) => http.Response('', 204), store: store);
+      await restarted.client.init();
+      expect(restarted.client.deferredErasure, {'o1'});
+      expect(restarted.client.state.orgs.keys, ['o2']);
+    });
+
+    test('an authenticated request does not flush a pending wipe marker',
+        () async {
+      final store = FakeStore(stateOf([tokens('o1')], 'o1'))
+        ..failAllWrites = true;
+      final rig = Rig((_) => http.Response('', 204), store: store);
+      await rig.client.init();
+      final repo = ApiDeviceRepository(rig.client, platform: 'android');
+      await expectLater(repo.unpair(), throwsA(isA<LocalErasureException>()));
+
+      final previousWrites = store.writeCalls;
+      store.failAllWrites = false;
+      await expectLater(rig.client.authed('GET', '/v1/scanner-app/me'),
+          throwsA(isA<NotPairedException>()));
+      await settle();
+      expect(store.writeCalls, previousWrites);
+      expect(rig.calls, isEmpty);
+      expect(store.saved.orgs, contains('o1'));
+    });
+
+    test(
+        'a timed-out secure delete must settle before pairing can write tokens',
+        () async {
+      final store = GatedTokenDeletionStore(stateOf([tokens('o1')], 'o1'));
+      final rig = Rig(
+          (r) => r.method == 'DELETE' ? http.Response('', 204) : pairOk('o2'),
+          store: store,
+          storeTimeout: const Duration(milliseconds: 40));
+      await rig.client.init();
+      final repo = ApiDeviceRepository(rig.client, platform: 'android');
+
+      final firstWipe =
+          expectLater(repo.unpair(), throwsA(isA<LocalErasureException>()));
+      await store.deletionStarted.future;
+      await firstWipe;
+      expect(repo.hasPendingUnpair, isTrue);
+      expect(store.deletionAttempts, 1);
+
+      await expectLater(repo.unpair(), throwsA(isA<LocalErasureException>()));
+      await expectLater(repo.pair('ABCD2345'), throwsA(isA<PairException>()));
+      expect(store.deletionAttempts, 1);
+
+      store.releaseDeletion.complete();
+      await store.deletionFinished.future;
+      await repo.unpair();
+      await repo.pair('ABCD2345');
+
+      final restarted = Rig((_) => http.Response('', 204), store: store);
+      await restarted.client.init();
+      expect(restarted.client.state.selected, 'o2');
+      expect(restarted.client.state.orgs.keys, ['o2']);
+      expect(restarted.client.pendingErasure, isEmpty);
+    });
+
+    test('unpair waits for registered local erasers before clearing tokens',
+        () async {
+      final rig = await rigWith((r) => http.Response('', 204), [tokens('o1')]);
+      final repo = ApiDeviceRepository(rig.client, platform: 'android');
+      final started = Completer<void>();
+      final released = Completer<void>();
+      rig.client.addLocalEraser((org, {required strict}) async {
+        expect(org, 'o1');
+        expect(strict, isTrue);
+        started.complete();
+        await released.future;
+      });
+
+      final wiping = repo.unpair();
+      await started.future;
+      expect(repo.current, isNotNull);
+      expect((await rig.store.read()).orgs, isEmpty);
+      expect((await rig.store.read()).pendingErasure, {'o1'});
+      released.complete();
+      await wiping;
+      expect(repo.current, isNull);
+      expect((await rig.store.read()).orgs, isEmpty);
+    });
+
+    test('a restarted client resumes a partial wipe without restoring tokens',
+        () async {
+      final store = FakeStore(stateOf([tokens('o1'), tokens('o2')], 'o1'));
+      final first = Rig((_) => http.Response('', 204), store: store);
+      await first.client.init();
+      final beforeRestart =
+          ApiDeviceRepository(first.client, platform: 'android');
+      first.client.addLocalEraser((org, {required strict}) async {
+        if (org == 'o2') throw StateError('protected file');
+      });
+      await expectLater(
+          beforeRestart.unpair(), throwsA(isA<LocalErasureException>()));
+      expect(store.saved.orgs, isEmpty);
+      expect(store.saved.pendingErasure, {'o1', 'o2'});
+
+      final restarted = Rig((_) => http.Response('', 204), store: store);
+      await restarted.client.init();
+      final afterRestart =
+          ApiDeviceRepository(restarted.client, platform: 'android');
+      expect(afterRestart.current, isNull);
+      expect(afterRestart.hasPendingUnpair, isTrue);
+      expect(restarted.client.state.orgs, isEmpty);
+      await expectLater(
+          afterRestart.pair('ABCD2345'), throwsA(isA<PairException>()));
+
+      final wiped = <String>[];
+      restarted.client.addLocalEraser((org, {required strict}) async {
+        expect(strict, isTrue);
+        wiped.add(org);
+      });
+      await afterRestart.unpair();
+      expect(wiped.toSet(), {'o1', 'o2'});
+      expect(afterRestart.hasPendingUnpair, isFalse);
+      expect(restarted.calls, isEmpty);
+      expect(store.saved.orgs, isEmpty);
+      expect(store.saved.pendingErasure, isEmpty);
+    });
+
+    test('unpair retries the secure token deletion after a write failure',
+        () async {
+      final store = FakeStore(stateOf([tokens('o1')], 'o1'))
+        ..failAllWrites = true;
+      final rig = Rig((_) => http.Response('', 204), store: store);
+      await rig.client.init();
+      final repo = ApiDeviceRepository(rig.client, platform: 'android');
+
+      await expectLater(repo.unpair(), throwsA(isA<LocalErasureException>()));
+      expect(repo.current, isNotNull);
+      expect(store.saved.orgs, contains('o1'));
+
+      store.failAllWrites = false;
+      await repo.unpair();
+      expect(repo.current, isNull);
+      expect(store.saved.orgs, isEmpty);
+    });
+
     test('unpair asks the server and erases the data', () async {
       final rig = await rigWith((r) => http.Response('', 204), [tokens('o1')]);
       final repo = ApiDeviceRepository(rig.client, platform: 'android');
@@ -1055,6 +1387,32 @@ void main() {
   });
 
   group('the app on the real data source', () {
+    testWidgets('a pending wipe opens a retry screen before pairing',
+        (tester) async {
+      final store = MemoryTokenStore(const TokenState(pendingErasure: {'o1'}));
+      final rig = Rig((_) => http.Response('', 204), store: store);
+      await rig.client.init();
+      var erasureFails = true;
+      rig.client.addLocalEraser((org, {required strict}) async {
+        if (erasureFails) throw StateError('protected file');
+      });
+      await pumpApp(tester, source: DataSource.api, overrides: [
+        apiClientProvider.overrideWithValue(rig.client),
+        offlineEngineProvider.overrideWithValue(null),
+      ]);
+
+      expect(find.text('Connect this phone'), findsNothing);
+      expect(find.text('Retry'), findsOneWidget);
+      expect((await store.read()).pendingErasure, {'o1'});
+
+      erasureFails = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Connect this phone'), findsOneWidget);
+      expect((await store.read()).pendingErasure, isEmpty);
+      expect(rig.calls, isEmpty);
+    });
+
     Future<(Rig, ProviderContainer)> pumpReal(
       WidgetTester tester,
       FutureOr<http.Response> Function(http.Request) h, {
@@ -1064,18 +1422,18 @@ void main() {
       final rig = Rig(h,
           initial: paired.isEmpty ? null : stateOf(paired, paired.first.orgId));
       await rig.client.init();
-      final c = await pumpApp(tester,
-          source: DataSource.api,
-          overrides: [
-            apiClientProvider.overrideWithValue(rig.client),
-            if (links != null) incomingLinksProvider.overrideWithValue(links),
-          ]);
+      final c = await pumpApp(tester, source: DataSource.api, overrides: [
+        apiClientProvider.overrideWithValue(rig.client),
+        offlineEngineProvider.overrideWithValue(null),
+        if (links != null) incomingLinksProvider.overrideWithValue(links),
+      ]);
       return (rig, c);
     }
 
     testWidgets('the demo code ORG00001 is refused without a request',
         (tester) async {
-      final (rig, _) = await pumpReal(tester, (r) => apiError(404, kCodeNotFound));
+      final (rig, _) =
+          await pumpReal(tester, (r) => apiError(404, kCodeNotFound));
       await tester.enterText(find.byType(TextField).first, 'ORG00001');
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
@@ -1100,7 +1458,8 @@ void main() {
     });
 
     // item 4
-    testWidgets('revoking the organization in use shows why and offers the '
+    testWidgets(
+        'revoking the organization in use shows why and offers the '
         'other one, which opens only when chosen', (tester) async {
       final (rig, c) = await pumpReal(tester, (r) {
         if (r.url.path.endsWith('/refresh')) {
@@ -1144,8 +1503,8 @@ void main() {
     testWidgets('a link of another host or scheme is ignored', (tester) async {
       final links = StreamController<Uri>();
       addTearDown(links.close);
-      final (rig, c) = await pumpReal(tester, (r) => pairOk('o1'),
-          links: links.stream);
+      final (rig, c) =
+          await pumpReal(tester, (r) => pairOk('o1'), links: links.stream);
       links
         ..add(Uri.parse('arenasoldout://arenasoldout.com/scan/pair#ABCD2345'))
         ..add(Uri.parse('https://evil.example/scan/pair#ABCD2345'))
@@ -1154,8 +1513,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(rig.calls, isEmpty);
       expect(c.read(deviceProvider), isNull);
-      expect(tester.widget<TextField>(find.byType(TextField).first)
-          .controller!.text, isEmpty);
+      expect(
+          tester
+              .widget<TextField>(find.byType(TextField).first)
+              .controller!
+              .text,
+          isEmpty);
     });
 
     // item 5
@@ -1209,8 +1572,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('another-org-confirm')));
       await tester.pumpAndSettle();
       final body = jsonDecode(
-              rig.calls.lastWhere((r) => r.url.path.endsWith('/pair')).body)
-          as Map;
+          rig.calls.lastWhere((r) => r.url.path.endsWith('/pair')).body) as Map;
       expect(body['code'], 'ABCD2345');
       expect(body['controller_name'], 'Eva');
       expect(rig.client.state.orgs.keys.toSet(), {'o1', 'o2'});
@@ -1237,11 +1599,13 @@ void main() {
       expect(find.textContaining('already in use'), findsOneWidget);
       next = apiError(429, kTooManyAttempts, h: {'retry-after': '30'});
       await tryCode();
-      expect(find.text('Too many attempts. Try again in 30 s.'), findsOneWidget);
+      expect(
+          find.text('Too many attempts. Try again in 30 s.'), findsOneWidget);
     });
 
     testWidgets('a pasted link pairs and the name goes along', (tester) async {
-      final (rig, c) = await pumpReal(tester, (r) => pairOk('o1', kind: 'pass'));
+      final (rig, c) =
+          await pumpReal(tester, (r) => pairOk('o1', kind: 'pass'));
       await tester.enterText(find.byType(TextField).first,
           'https://api.arenasoldout.com/scan/pair#abcd-2345');
       await tester.enterText(find.byType(TextField).last, 'Eva');
@@ -1258,8 +1622,8 @@ void main() {
         (tester) async {
       final links = StreamController<Uri>();
       addTearDown(links.close);
-      final (rig, c) = await pumpReal(tester, (r) => pairOk('o1'),
-          links: links.stream);
+      final (rig, c) =
+          await pumpReal(tester, (r) => pairOk('o1'), links: links.stream);
       links.add(Uri.parse('https://api.arenasoldout.com/scan/pair#abcd2345'));
       await tester.pumpAndSettle();
       expect((jsonDecode(rig.calls.first.body) as Map)['code'], 'ABCD2345');

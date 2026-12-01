@@ -174,14 +174,14 @@ class _AddOrganizationScreenState extends ConsumerState<AddOrganizationScreen> {
             child: Material(
               type: MaterialType.transparency,
               child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: IconButton(
-                key: const ValueKey('add-org-back'),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: const BackButtonIcon(),
-                onPressed: () => context.pop(),
+                padding: const EdgeInsets.all(4),
+                child: IconButton(
+                  key: const ValueKey('add-org-back'),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: const BackButtonIcon(),
+                  onPressed: () => context.pop(),
+                ),
               ),
-            ),
             ),
           ),
         ),

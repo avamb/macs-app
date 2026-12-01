@@ -95,8 +95,8 @@ void main() {
           await tester.tap(b);
           await tester.pump(const Duration(milliseconds: 100));
           await tester.pump(const Duration(milliseconds: 100));
-          expect(find.byKey(const ValueKey('check-only-banner')),
-              findsOneWidget);
+          expect(
+              find.byKey(const ValueKey('check-only-banner')), findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.tap(find.byType(ScanResultView));
           await tester.pump();

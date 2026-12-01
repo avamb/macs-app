@@ -272,6 +272,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get unpairConfirmTitle => 'Smazat data a odpojit telefon?';
 
   @override
+  String get unpairEraseFailed =>
+      'Telefon nemohl smazat všechna místní data. Zkuste je smazat znovu.';
+
+  @override
   String get unpairConfirmBody =>
       'Všechny organizace připojené k tomuto telefonu budou odpojeny a jejich data se z telefonu smažou: uložená skenování, kopie představení a přihlášení. Pro opětovné připojení budete potřebovat nový odkaz nebo kód.';
 
