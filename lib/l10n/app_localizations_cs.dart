@@ -1061,4 +1061,57 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get supportMailFailed =>
       'V telefonu nebyla nalezena e-mailová aplikace.';
+
+  @override
+  String get organizerPinTitle => 'PIN pořadatele';
+
+  @override
+  String get organizerPinPrompt =>
+      'Pro opuštění průkazu kontrolora zadejte PIN pořadatele.';
+
+  @override
+  String get organizerPinCurrent => 'Stávající PIN';
+
+  @override
+  String get organizerPinNew => 'Nový PIN';
+
+  @override
+  String get organizerPinRepeat => 'Zopakujte nový PIN';
+
+  @override
+  String get organizerPinSixDigits => 'Zadejte šestimístný PIN.';
+
+  @override
+  String get organizerPinMismatch => 'Nové kódy PIN se neshodují.';
+
+  @override
+  String get organizerPinWrong => 'PIN se nepodařilo ověřit.';
+
+  @override
+  String get organizerPinLocked => 'Příliš mnoho pokusů. Zkuste to později.';
+
+  @override
+  String get organizerPinUnavailable => 'PIN v tomto telefonu není dostupný.';
+
+  @override
+  String get organizerPinForgot => 'Zapomenutý PIN';
+
+  @override
+  String get organizerPinRequired => 'Pro pokračování zadejte PIN pořadatele.';
+
+  @override
+  String get pairErrorStoragePending =>
+      'Párování se stále ukládá. V právě vybrané organizaci můžete dál skenovat.';
+
+  @override
+  String get organizationSelectionPending =>
+      'Organizace se stále přepíná. Nepředávejte telefon, dokud tato zpráva nezmizí.';
+
+  @override
+  String get organizationSelectionFailed =>
+      'Výběr organizace se nepodařilo uložit. Zkuste to znovu.';
+
+  @override
+  String get organizationRefreshUncertain =>
+      'Poslední přihlášení se nepodařilo ověřit. Požádejte organizátora o nový párovací kód. Neodeslané skeny zůstaly v telefonu. Před novým párováním si přečtěte upozornění na uložené skeny.';
 }

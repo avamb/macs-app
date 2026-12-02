@@ -1029,4 +1029,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get supportMailFailed => 'No mail app was found on this phone.';
+
+  @override
+  String get organizerPinTitle => 'Organizer PIN';
+
+  @override
+  String get organizerPinPrompt =>
+      'Enter the organizer PIN to leave this controller pass.';
+
+  @override
+  String get organizerPinCurrent => 'Current PIN';
+
+  @override
+  String get organizerPinNew => 'New PIN';
+
+  @override
+  String get organizerPinRepeat => 'Repeat new PIN';
+
+  @override
+  String get organizerPinSixDigits => 'Use a six-digit PIN.';
+
+  @override
+  String get organizerPinMismatch => 'The new PINs do not match.';
+
+  @override
+  String get organizerPinWrong => 'The PIN could not be verified.';
+
+  @override
+  String get organizerPinLocked => 'Too many attempts. Try again later.';
+
+  @override
+  String get organizerPinUnavailable =>
+      'Could not access the PIN on this phone.';
+
+  @override
+  String get organizerPinForgot => 'Forgot PIN';
+
+  @override
+  String get organizerPinRequired => 'Enter the organizer PIN to continue.';
+
+  @override
+  String get pairErrorStoragePending =>
+      'This pairing is still being saved. You can keep scanning in the organization already in use.';
+
+  @override
+  String get organizationSelectionPending =>
+      'The organization is still switching. Keep the phone with you until this message closes.';
+
+  @override
+  String get organizationSelectionFailed =>
+      'Could not save your choice of organization. Try again.';
+
+  @override
+  String get organizationRefreshUncertain =>
+      'The last sign-in could not be confirmed. Ask your organizer for a new pairing code. Pending scans are still on this phone. Review the saved scans warning before pairing again.';
 }

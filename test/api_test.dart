@@ -9,6 +9,10 @@ import 'package:arenasoldout_macs/data/api_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
+import 'package:arenasoldout_macs/offline/crypto.dart';
+import 'package:arenasoldout_macs/offline/engine.dart';
+import 'package:arenasoldout_macs/offline/store.dart';
+import 'package:arenasoldout_macs/security/organizer_pin.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,6 +115,11 @@ class FakeStore implements TokenStore {
   bool failAllWrites = false;
   bool failReads = false;
   int writeCalls = 0;
+  int failInvalidations = 0;
+  int invalidationCalls = 0;
+  Future<void> Function(TokenState)? beforeWrite;
+  final Map<String, String> invalidated = {};
+  Set<String> selectionFence = {};
 
   @override
   Future<TokenState> read() async {
@@ -121,12 +130,39 @@ class FakeStore implements TokenStore {
   @override
   Future<void> write(TokenState state) async {
     writeCalls++;
+    await beforeWrite?.call(state);
     if (failAllWrites) throw Exception('disk full');
     if (failWrites > 0) {
       failWrites--;
       throw Exception('disk busy');
     }
     saved = state;
+  }
+
+  @override
+  Future<Map<String, String>> readInvalidatedPairings() async =>
+      Map.of(invalidated);
+
+  @override
+  Future<void> invalidatePairing(String pairing, String org) async {
+    invalidationCalls++;
+    if (failInvalidations > 0) {
+      failInvalidations--;
+      throw StateError('invalidation store busy');
+    }
+    invalidated[pairing] = org;
+  }
+
+  @override
+  Future<void> clearInvalidatedPairings() async => invalidated.clear();
+
+  @override
+  Future<Set<String>> readSelectionFence() async => Set.of(selectionFence);
+
+  @override
+  Future<void> writeSelectionFence(Set<String> pairings) async {
+    if (failAllWrites) throw StateError('fence store busy');
+    selectionFence = Set.of(pairings);
   }
 }
 
@@ -169,6 +205,19 @@ class GatedTokenWriteStore extends FakeStore {
       await release.future;
     }
     await super.write(state);
+  }
+}
+
+class GatedOrganizerPin extends OrganizerPin {
+  GatedOrganizerPin() : super(MemoryOrganizerPinStore(), iterations: 2);
+
+  final started = Completer<void>();
+  final release = Completer<PinResult>();
+
+  @override
+  Future<PinResult> verify(String candidate) {
+    started.complete();
+    return release.future;
   }
 }
 
@@ -663,6 +712,1009 @@ void main() {
 
   // ---- item 1 ------------------------------------------------------------
   group('storage writes', () {
+    for (final (revoked, forget) in [
+      ('o1', false),
+      ('o2', false),
+      ('o1', true),
+      ('o2', true),
+    ]) {
+      final action = forget ? 'forgetting' : 'revoking';
+      test('cold start rejects a late selection after $action $revoked',
+          () async {
+        final store = FakeStore(stateOf([
+          tokens('o1').copyWith(me: meBody('o1', kind: 'pass')),
+          tokens('o2'),
+          tokens('o3'),
+        ], 'o1'))
+          ..failInvalidations = 3;
+        final rig = Rig((_) => http.Response('', 204),
+            store: store, storeTimeout: const Duration(milliseconds: 45));
+        addTearDown(rig.client.close);
+        await rig.client.init();
+        final writing = Completer<void>();
+        final release = Completer<void>();
+        final repairing = Completer<void>();
+        final repairRelease = Completer<void>();
+        store.beforeWrite = (snapshot) async {
+          if (!writing.isCompleted && snapshot.selected == 'o2') {
+            writing.complete();
+            await release.future;
+          } else if (writing.isCompleted) {
+            if (!repairing.isCompleted) repairing.complete();
+            await repairRelease.future;
+          }
+        };
+        final switching = rig.client
+            .selectOrganization('o2', canSelect: () => true)
+            .then<SelectionPublicationPending>(
+                (_) => throw StateError('unresolved selection must be pending'),
+                onError: (Object error) =>
+                    error as SelectionPublicationPending);
+        await writing.future;
+        final pending = await switching;
+        try {
+          Future<void> remove() => forget
+              ? rig.client.forget(revoked)
+              : rig.client.deviceRevoked(revoked);
+          await expectLater(remove(), throwsA(isA<LocalErasureException>()));
+          expect(rig.client.isErasingOrganization(revoked), isTrue);
+          await expectLater(rig.client.authed('GET', '/test', orgId: revoked),
+              throwsA(isA<NotPairedException>()));
+          expect(store.invalidated, isEmpty);
+          if (!forget && revoked == 'o1') {
+            final event = await rig.client.revoked.first
+                .timeout(const Duration(seconds: 5));
+            expect(event.orgId, revoked);
+          } else {
+            await remove();
+          }
+          expect(store.invalidationCalls, 4);
+          expect(store.invalidated, {'p-$revoked': revoked});
+          release.complete();
+          await repairing.future;
+          expect(store.saved.selected, 'o2',
+              reason: 'late stale main snapshot');
+          expect(store.saved.orgs, contains(revoked));
+          final restarted = Rig((_) => http.Response('', 204), store: store);
+          await restarted.client.init();
+          expect(restarted.client.state.selected, isNull);
+          expect(restarted.client.state.orgs, isNot(contains(revoked)));
+          expect(restarted.client.state.orgs, contains('o3'));
+        } finally {
+          if (!release.isCompleted) release.complete();
+          repairRelease.complete();
+        }
+        expect(await pending.completion, isFalse);
+      });
+    }
+
+    for (final revoked in ['o1', 'o2']) {
+      test(
+          'failed revocation journal and late snapshot fence $revoked on restart',
+          () async {
+        final store = FakeStore(TokenState(orgs: {
+          'o1': tokens('o1').copyWith(me: meBody('o1', kind: 'pass')),
+          'o2': tokens('o2'),
+          'o3': tokens('o3'),
+        }, selected: 'o1', organizerPin: 'persisted-pin'))
+          ..failInvalidations = 1000;
+        final rig = Rig((_) => http.Response('', 204),
+            store: store, storeTimeout: const Duration(milliseconds: 45));
+        await rig.client.init();
+        final writing = Completer<void>();
+        final release = Completer<void>();
+        store.beforeWrite = (snapshot) async {
+          if (snapshot.selected == 'o2' && !writing.isCompleted) {
+            expect(store.selectionFence, {'p-o1', 'p-o2', 'p-o3'});
+            writing.complete();
+            await release.future;
+          }
+        };
+        final pending = rig.client
+            .selectOrganization('o2', canSelect: () => true)
+            .then<SelectionPublicationPending>(
+                (_) => throw StateError('unresolved selection must be pending'),
+                onError: (Object error) =>
+                    error as SelectionPublicationPending);
+        addTearDown(rig.client.close);
+        await writing.future;
+        await pending;
+        await expectLater(rig.client.deviceRevoked(revoked),
+            throwsA(isA<LocalErasureException>()));
+        release.complete();
+        await settle();
+        expect(store.saved.selected, 'o2');
+        expect(store.saved.orgs, contains(revoked));
+        expect(store.invalidated, isEmpty);
+        rig.client.close();
+
+        var correctDevice = false;
+        final restarted = Rig((request) {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/v1/scanner-app/me');
+          if (!correctDevice) return json(200, meBody('wrong'));
+          return json(200, meBody('o3'));
+        }, store: store);
+        addTearDown(restarted.client.close);
+        await restarted.client.init();
+        expect(restarted.client.state.selected, isNull);
+        expect(restarted.client.state.orgs.keys.toSet(), {'o1', 'o2', 'o3'});
+        expect(restarted.client.cachedPin, 'persisted-pin');
+        for (final org in ['o1', 'o2', 'o3']) {
+          await expectLater(
+              restarted.client.authed('POST', '/test', orgId: org),
+              throwsA(isA<NotPairedException>()));
+        }
+        expect(restarted.calls, isEmpty);
+        await expectLater(restarted.client.selectOrganization('o3'),
+            throwsA(isA<LocalErasureException>()));
+        expect(store.selectionFence, {'p-o1', 'p-o2', 'p-o3'});
+
+        correctDevice = true;
+        await restarted.client.selectOrganization('o3');
+        expect(restarted.client.state.selected, 'o3');
+        expect(restarted.client.state.current?.offlineCopyGeneration, 1);
+        expect(store.selectionFence, {'p-o1', 'p-o2'});
+        final recovered = Rig((_) => http.Response('', 204), store: store);
+        addTearDown(recovered.client.close);
+        await recovered.client.init();
+        expect(recovered.client.state.selected, 'o3');
+        expect(recovered.client.isErasingOrganization(revoked), isTrue);
+      });
+    }
+
+    for (final staleTokens in [true, false]) {
+      test('startup resumes journal cleanup with stale tokens: $staleTokens',
+          () async {
+        final store = FakeStore(TokenState(
+            orgs: {
+              if (staleTokens) 'o1': tokens('o1'),
+              'o2': tokens('o2'),
+            },
+            selected: 'o2',
+            selectionSourcePairing: staleTokens ? 'p-o1' : null,
+            organizerPin: 'persisted-pin',
+            deferredErasure: staleTokens ? {} : {'o1'}));
+        store.invalidated['p-o1'] = 'o1';
+        final rig = Rig((_) => http.Response('', 204), store: store);
+        addTearDown(rig.client.close);
+        await rig.client.init();
+        final removed = Completer<void>();
+        final release = Completer<void>();
+        final files = MemoryOfflineFiles();
+        final keys = MemoryOfflineKeyStore();
+        final cache = MemorySessionsCacheStore();
+        for (final org in ['o1', 'o2']) {
+          await files.write('${offlineFilePrefix(org)}s1.sealed', [1, 2]);
+          await files.write('${offlineFilePrefix(org)}s1.queue', [3, 4]);
+          await keys.write(org, List.filled(32, 1));
+          await cache.write(org, 'session data');
+        }
+        final engine = OfflineEngine(
+            client: rig.client,
+            store: OfflineStore(files: files, keys: keys),
+            now: () => _now);
+        addTearDown(engine.dispose);
+        var cleanupCalls = 0;
+        rig.client.addLocalEraser((org, {required strict}) async {
+          expect(org, 'o1');
+          expect(strict, isTrue);
+          if (++cleanupCalls == 1 && !staleTokens) {
+            throw StateError('offline storage momentarily locked');
+          }
+          removed.complete();
+          await release.future;
+        });
+        final providers = ProviderContainer(overrides: [
+          apiClientProvider.overrideWithValue(rig.client),
+          offlineEngineProvider.overrideWithValue(engine),
+          sessionsCacheStoreProvider.overrideWithValue(cache),
+        ]);
+        addTearDown(providers.dispose);
+        providers.read(deviceRepositoryProvider);
+        await removed.future.timeout(const Duration(seconds: 5));
+        expect(rig.client.deferredErasure, {'o1'});
+        release.complete();
+        await settle();
+        expect(store.saved.deferredErasure, isEmpty);
+        expect(store.saved.orgs.keys, ['o2']);
+        expect(store.saved.organizerPin, 'persisted-pin');
+        expect(await keys.organizationIds(), {'o2'});
+        expect(await cache.organizationIds(), {'o2'});
+        expect(await files.list(), [
+          '${offlineFilePrefix('o2')}s1.sealed',
+          '${offlineFilePrefix('o2')}s1.queue',
+        ]);
+      });
+    }
+
+    for (final failRenewalWrite in [false, true]) {
+      test(
+          'fenced recovery renews before /me and preserves scans '
+          '(failed renewal write: $failRenewalWrite)', () async {
+        final store = FakeStore(stateOf([
+          tokens('o1', life: const Duration(minutes: -1)),
+        ], 'o1'));
+        final files = MemoryOfflineFiles();
+        final keys = MemoryOfflineKeyStore();
+        final old = Rig((_) => http.Response('', 204), store: store);
+        await old.client.init();
+        final oldPin = OrganizerPin(old.client, iterations: 2);
+        await oldPin.set('123456');
+        final oldEngine = OfflineEngine(
+            client: old.client,
+            store: OfflineStore(files: files, keys: keys),
+            now: () => _now);
+        await oldEngine.enqueue(
+            'o1',
+            's1',
+            {
+              'scan_id': 'queued-before-restart',
+              'kind': 'entry',
+              'scanned_at': _now.toIso8601String(),
+            },
+            verdict: 'refused');
+        oldEngine.dispose();
+        old.client.close();
+        store.selectionFence = {'p-o1'};
+
+        final called = <String>[];
+        final restarted = Rig((request) {
+          final bearer = request.headers['authorization'];
+          if (request.url.path == ApiClient.refreshPath) {
+            called.add('refresh');
+            expect(jsonDecode(request.body), {'refresh_token': 'r1'});
+            if (failRenewalWrite) store.failAllWrites = true;
+            return refreshOk('a2', 'r2');
+          }
+          expect(request.url.path, '/v1/scanner-app/me');
+          called.add('me $bearer');
+          if (bearer == 'Bearer a1') {
+            return apiError(401, 'auth.invalid_token');
+          }
+          expect(bearer, 'Bearer a2');
+          expect(store.saved.orgs['o1']?.refreshToken, 'r2');
+          expect(store.saved.orgs['o1']?.recoveryRefreshPending, isFalse);
+          expect(store.saved.selected, isNull);
+          expect(store.selectionFence, {'p-o1'});
+          return json(200, meBody('o1'));
+        }, store: store);
+        addTearDown(restarted.client.close);
+        await restarted.client.init();
+        final pin = OrganizerPin(restarted.client, iterations: 2);
+        expect(await pin.verify('123456'), PinResult.verified);
+        await expectLater(
+            restarted.client.selectOrganization('o1', canSelect: () => false),
+            throwsA(isA<LocalErasureException>()));
+        expect(called, isEmpty);
+        final engine = OfflineEngine(
+            client: restarted.client,
+            store: OfflineStore(files: files, keys: keys),
+            now: () => _now);
+        addTearDown(engine.dispose);
+        if (failRenewalWrite) {
+          await expectLater(
+              restarted.client.selectOrganization('o1', canSelect: () => true),
+              throwsA(isA<LocalErasureException>()));
+          expect(called, ['me Bearer a1', 'refresh']);
+          expect(restarted.client.state.selected, isNull);
+          expect(store.saved.orgs['o1']?.refreshToken, 'r1');
+          expect(store.saved.orgs['o1']?.recoveryRefreshPending, isTrue);
+          expect(store.selectionFence, {'p-o1'});
+          expect(await keys.organizationIds(), {'o1'});
+          expect(await files.list(), isNotEmpty);
+          final recoveredAgain = Rig((_) => http.Response('', 204),
+              store:
+                  MemoryTokenStore(TokenState.fromJson(store.saved.toJson())));
+          addTearDown(recoveredAgain.client.close);
+          await recoveredAgain.client.init();
+          await expectLater(recoveredAgain.client.selectOrganization('o1'),
+              throwsA(isA<RecoveryRefreshUncertain>()));
+          expect(recoveredAgain.calls, isEmpty);
+          expect(await keys.organizationIds(), {'o1'});
+          expect(await files.list(), isNotEmpty);
+          store.failAllWrites = false;
+        }
+        await restarted.client.selectOrganization('o1', canSelect: () => true);
+        expect(called, ['me Bearer a1', 'refresh', 'me Bearer a2']);
+        expect(restarted.client.state.selected, 'o1');
+        expect(store.saved.orgs['o1']?.refreshToken, 'r2');
+        expect(store.selectionFence, isEmpty);
+        await engine.open('o1', 's1');
+        expect(engine.findQueued('o1', 'queued-before-restart'), isNotNull);
+      });
+    }
+
+    test('a recovery retry shares a refresh after its foreground timeout',
+        () async {
+      final store = FakeStore(stateOf([
+        tokens('o1', life: const Duration(minutes: -1)),
+      ], 'o1'))
+        ..selectionFence = {'p-o1'};
+      final refreshStarted = Completer<void>();
+      final refreshResponse = Completer<http.Response>();
+      final called = <String>[];
+      final rig = Rig((request) async {
+        if (request.url.path == ApiClient.refreshPath) {
+          called.add('refresh');
+          expect(jsonDecode(request.body), {'refresh_token': 'r1'});
+          expect(store.saved.orgs['o1']?.recoveryRefreshPending, isTrue);
+          expect(refreshStarted.isCompleted, isFalse,
+              reason: 'a duplicate old refresh can revoke the new token');
+          refreshStarted.complete();
+          return await refreshResponse.future;
+        }
+        expect(request.url.path, '/v1/scanner-app/me');
+        final bearer = request.headers['authorization'];
+        called.add('me $bearer');
+        if (bearer == 'Bearer a1') {
+          return apiError(401, 'auth.invalid_token');
+        }
+        expect(bearer, 'Bearer a2');
+        expect(store.saved.orgs['o1']?.refreshToken, 'r2');
+        expect(store.selectionFence, {'p-o1'});
+        return json(200, meBody('o1'));
+      }, store: store, timeout: const Duration(milliseconds: 150));
+      addTearDown(rig.client.close);
+      await rig.client.init();
+      Future<void> select() =>
+          rig.client.selectOrganization('o1', canSelect: () => true);
+
+      final first =
+          expectLater(select(), throwsA(isA<LocalErasureException>()));
+      await refreshStarted.future;
+      await first;
+      expect(called, ['me Bearer a1', 'refresh']);
+      expect(store.saved.orgs['o1']?.refreshToken, 'r1');
+      expect(rig.client.state.selected, isNull);
+
+      final second =
+          expectLater(select(), throwsA(isA<LocalErasureException>()));
+      await second;
+      expect(called, ['me Bearer a1', 'refresh']);
+      expect(rig.client.state.selected, isNull);
+      final restarted = Rig((_) => http.Response('', 204),
+          store: MemoryTokenStore(TokenState.fromJson(store.saved.toJson())));
+      addTearDown(restarted.client.close);
+      await restarted.client.init();
+      expect(restarted.client.state.selected, isNull);
+      expect(restarted.client.state.orgs, contains('o1'));
+      await expectLater(restarted.client.selectOrganization('o1'),
+          throwsA(isA<RecoveryRefreshUncertain>()));
+      expect(restarted.calls, isEmpty,
+          reason: 'cold recovery must neither retry nor revoke the device');
+
+      refreshResponse.complete(refreshOk('a2', 'r2'));
+      await settle();
+
+      await select();
+      expect(called, ['me Bearer a1', 'refresh', 'me Bearer a2']);
+      expect(rig.client.state.selected, 'o1');
+      expect(store.saved.orgs['o1']?.refreshToken, 'r2');
+      expect(store.saved.orgs['o1']?.recoveryRefreshPending, isFalse);
+      expect(store.selectionFence, isEmpty);
+    });
+
+    for (final revokeSource in [true, false]) {
+      test('cancel an unsent recovery refresh durably (revoke: $revokeSource)',
+          () async {
+        final store = FakeStore(stateOf([
+          tokens('o1').copyWith(me: meBody('o1', kind: 'pass')),
+          tokens('o2', access: 'b1', refresh: 'rb1'),
+        ], 'o1'))
+          ..selectionFence = {'p-o2'};
+        final markerStarted = Completer<void>();
+        final releaseMarker = Completer<void>();
+        store.beforeWrite = (snapshot) async {
+          if (snapshot.orgs['o2']?.recoveryRefreshPending == true &&
+              !markerStarted.isCompleted) {
+            markerStarted.complete();
+            await releaseMarker.future;
+          }
+        };
+        final rig = Rig((request) {
+          expect(request.method, 'GET');
+          expect(request.url.path, '/v1/scanner-app/me');
+          return apiError(401, 'auth.invalid_token');
+        }, store: store);
+        addTearDown(rig.client.close);
+        await rig.client.init();
+        var authorized = true;
+        final switching = expectLater(
+            rig.client.selectOrganization('o2', canSelect: () => authorized),
+            throwsA(isA<LocalErasureException>()));
+        await markerStarted.future;
+        Future<void>? revoking;
+        try {
+          if (revokeSource) {
+            final revoked = rig.client.revoked.first;
+            revoking = rig.client.deviceRevoked('o1');
+            expect((await revoked).orgId, 'o1');
+          } else {
+            authorized = false;
+          }
+          expect(store.saved.orgs['o2']?.recoveryRefreshPending, isFalse);
+        } finally {
+          releaseMarker.complete();
+        }
+        await switching;
+        if (revoking != null) await revoking;
+        expect(rig.count(ApiClient.refreshPath), 0);
+        expect(store.saved.orgs.keys, revokeSource ? ['o2'] : ['o1', 'o2']);
+        expect(store.saved.orgs['o2']?.recoveryRefreshPending, isFalse);
+        expect(store.selectionFence, {'p-o2'});
+
+        final restarted = Rig((request) {
+          if (request.url.path == ApiClient.refreshPath) {
+            expect(jsonDecode(request.body), {'refresh_token': 'rb1'});
+            expect(store.saved.orgs['o2']?.recoveryRefreshPending, isTrue);
+            return refreshOk('b2', 'rb2');
+          }
+          expect(request.url.path, '/v1/scanner-app/me');
+          return request.headers['authorization'] == 'Bearer b2'
+              ? json(200, meBody('o2'))
+              : apiError(401, 'auth.invalid_token');
+        }, store: store);
+        addTearDown(restarted.client.close);
+        await restarted.client.init();
+        await restarted.client.selectOrganization('o2', canSelect: () => true);
+        expect(restarted.count(ApiClient.refreshPath), 1);
+        expect(restarted.client.state.selected, 'o2');
+        expect(store.saved.orgs['o2']?.refreshToken, 'rb2');
+        expect(store.saved.orgs['o2']?.recoveryRefreshPending, isFalse);
+      });
+    }
+
+    test('an unwritable organizer-to-controller selection is never published',
+        () async {
+      final store = FakeStore(stateOf([
+        tokens('o1'),
+        tokens('o2').copyWith(me: meBody('o2', kind: 'pass')),
+      ], 'o1'));
+      final rig = Rig((_) => http.Response('', 204), store: store);
+      await rig.client.init();
+      final repository = ApiDeviceRepository(rig.client, platform: 'android');
+      addTearDown(repository.dispose);
+      expect(
+          await OrganizerPin(rig.client, iterations: 2).set('123456'), isTrue);
+      final writesBeforeSelection = store.writeCalls;
+      store.failAllWrites = true;
+      await expectLater(repository.selectOrganization('o2'),
+          throwsA(isA<LocalErasureException>()));
+      expect(repository.current?.role, DeviceRole.organizer);
+      expect(rig.client.state.selected, 'o1');
+      expect(store.saved.selected, 'o1');
+      expect(store.writeCalls, writesBeforeSelection);
+      expect(store.selectionFence, isEmpty);
+
+      store.failAllWrites = false;
+      final restarted = Rig((_) => http.Response('', 204),
+          store: MemoryTokenStore(TokenState.fromJson(store.saved.toJson())));
+      await restarted.client.init();
+      expect(restarted.client.state.selected, 'o1');
+      expect(await restarted.client.readPin(), isNotNull);
+      await repository.selectOrganization('o2');
+      expect(repository.current?.role, DeviceRole.controller);
+      expect(store.saved.selected, 'o2');
+      expect(store.selectionFence, isEmpty);
+    });
+
+    test('a timed-out PIN-verified switch stays pending through late storage',
+        () async {
+      final store = FakeStore(stateOf([
+        tokens('o1').copyWith(me: meBody('o1', kind: 'pass')),
+        tokens('o2'),
+      ], 'o1'));
+      final rawStarted = Completer<void>();
+      final rawRelease = Completer<void>();
+      final reconciling = Completer<void>();
+      final reconcileRelease = Completer<void>();
+      final rig = Rig((_) => http.Response('', 204),
+          store: store, storeTimeout: const Duration(milliseconds: 35));
+      await rig.client.init();
+      final pin = OrganizerPin(rig.client, iterations: 2);
+      await pin.set('123456');
+      final repository = ApiDeviceRepository(rig.client, platform: 'android');
+      final providers = ProviderContainer(overrides: [
+        deviceRepositoryProvider.overrideWithValue(repository),
+        organizerPinProvider.overrideWithValue(pin),
+      ]);
+      addTearDown(providers.dispose);
+      addTearDown(repository.dispose);
+      final controller = providers.read(deviceProvider.notifier);
+      var authorized = false;
+      store.beforeWrite = (snapshot) async {
+        if (snapshot.selected != 'o2') return;
+        if (!rawStarted.isCompleted) {
+          expect(authorized, isTrue);
+          rawStarted.complete();
+          await rawRelease.future;
+        } else if (!reconciling.isCompleted) {
+          reconciling.complete();
+          await reconcileRelease.future;
+        }
+      };
+      final choosing = controller.selectOrganization('o2',
+          confirmPin: () async {
+        authorized = await pin.verify('123456') == PinResult.verified;
+        return authorized;
+      }).then<SelectionPublicationPending>(
+          (_) => throw StateError('unresolved selection must be pending'),
+          onError: (Object error) => error as SelectionPublicationPending);
+      await rawStarted.future;
+      final pending = await choosing;
+      try {
+        expect(providers.read(deviceProvider)?.role, DeviceRole.controller);
+        expect(rig.client.state.selected, 'o1');
+        expect(store.saved.selected, 'o1');
+        await expectLater(rig.client.selectOrganization('o2'),
+            throwsA(isA<LocalErasureException>()));
+        rawRelease.complete();
+        await reconciling.future;
+        final restarted = Rig((_) => http.Response('', 204),
+            store: MemoryTokenStore(TokenState.fromJson(store.saved.toJson())));
+        await restarted.client.init();
+        expect(restarted.client.state.selected, 'o2',
+            reason: 'native storage accepted the authorized PIN grant');
+        expect(providers.read(deviceProvider)?.role, DeviceRole.controller,
+            reason: 'still pending in the running UI');
+      } finally {
+        if (!rawRelease.isCompleted) rawRelease.complete();
+        reconcileRelease.complete();
+      }
+      expect(await pending.completion, isTrue);
+      expect(providers.read(deviceProvider)?.role, DeviceRole.organizer);
+      expect(store.saved.selected, 'o2');
+    });
+
+    test('replacement waits for a refresh that already sent its token',
+        () async {
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final store = FakeStore(stateOf([
+        tokens('o1'),
+        tokens('o2', life: const Duration(minutes: 1)),
+      ], 'o2'));
+      final rig = Rig((request) async {
+        if (request.url.path.endsWith('/refresh')) {
+          started.complete();
+          await release.future;
+          return refreshOk('fresh-other', 'refresh-other');
+        }
+        return json(200, meBody('o2'));
+      }, store: store);
+      await rig.client.init();
+      var erasing = false;
+      rig.client.addLocalEraser((_, {required strict}) async {
+        erasing = true;
+        expect(store.saved.orgs['o2']?.refreshToken, 'refresh-other');
+      });
+      final refreshing = rig.client.authed('GET', '/v1/scanner-app/me');
+      await started.future;
+      final replacing = rig.client.addDevice(
+          jsonDecode(pairOk('o1', access: 'replacement').body)
+              as Map<String, dynamic>);
+      try {
+        await settle();
+        expect(erasing, isFalse);
+        expect(store.saved.deferredErasure, isEmpty);
+      } finally {
+        release.complete();
+      }
+      await refreshing;
+      await replacing;
+      expect(erasing, isTrue);
+      expect(store.saved.orgs['o2']?.refreshToken, 'refresh-other');
+    });
+
+    test(
+        'late publication preserves unrelated metadata and then allows renewal',
+        () async {
+      final store = FakeStore(stateOf([
+        tokens('o1'),
+        tokens('o2', life: const Duration(minutes: 1)),
+        tokens('o3'),
+      ], 'o3'));
+      final writing = Completer<void>();
+      final release = Completer<void>();
+      store.beforeWrite = (snapshot) async {
+        if (snapshot.orgs['o1']?.accessToken == 'replacement') {
+          writing.complete();
+          await release.future;
+        }
+      };
+      final rig = Rig((request) {
+        if (request.url.path.endsWith('/refresh')) {
+          return refreshOk('fresh-other', 'refresh-other');
+        }
+        return json(200, meBody('o2'));
+      }, store: store, storeTimeout: const Duration(milliseconds: 35));
+      await rig.client.init();
+      final response = jsonDecode(pairOk('o1', access: 'replacement').body)
+          as Map<String, dynamic>;
+      final replacing = rig.client
+          .addDevice(response)
+          .then<PairPublicationPending>(
+              (_) => throw StateError('publication must remain pending'),
+              onError: (Object error) => error as PairPublicationPending);
+      await writing.future;
+      final pending = await replacing;
+      try {
+        await rig.client.authed('GET', '/v1/scanner-app/me', orgId: 'o2');
+        expect(rig.calls.last.headers['authorization'], 'Bearer a1');
+        expect(rig.count(ApiClient.refreshPath), 0);
+        await rig.client.updateMe('o2', meBody('o2', label: 'Fresh label'));
+        expect(store.saved.selected, 'o3');
+        expect(store.saved.orgs['o2']?.accessToken, 'a1');
+      } finally {
+        store.beforeWrite = null;
+        release.complete();
+      }
+      await pending.completion;
+      expect(store.saved.selected, 'o3');
+      expect(store.saved.orgs['o2']?.me, meBody('o2', label: 'Fresh label'));
+      expect(store.saved.orgs['o2']?.refreshToken, 'r1');
+      await rig.client.selectOrganization('o2');
+      await rig.client.authed('GET', '/v1/scanner-app/me', orgId: 'o2');
+      expect(rig.count(ApiClient.refreshPath), 1);
+      expect(rig.calls.last.headers['authorization'], 'Bearer fresh-other');
+      expect(store.saved.selected, 'o2');
+      expect(store.saved.current?.accessToken, 'fresh-other');
+      expect(store.saved.current?.refreshToken, 'refresh-other');
+      expect(store.saved.orgs['o1']?.accessToken, 'replacement');
+      expect(store.saved.deferredErasure, isEmpty);
+    });
+
+    test('a replacement waits for the native token write before enabling scans',
+        () async {
+      final store = FakeStore(stateOf([tokens('o1')], 'o1'));
+      final rig = Rig((_) => http.Response('', 204),
+          store: store, storeTimeout: const Duration(milliseconds: 25));
+      await rig.client.init();
+      final started = Completer<void>();
+      final release = Completer<void>();
+      store.beforeWrite = (snapshot) async {
+        if (snapshot.current?.accessToken != 'a2') return;
+        started.complete();
+        await release.future;
+      };
+      final response =
+          jsonDecode(pairOk('o1', access: 'a2').body) as Map<String, dynamic>;
+      final replacing = rig.client
+          .addDevice(response)
+          .then<PairPublicationPending>(
+              (_) => throw StateError('publication must remain pending'),
+              onError: (Object error) => error as PairPublicationPending);
+      await started.future;
+      final pending = await replacing;
+      try {
+        expect(store.saved.deferredErasure, {'o1'});
+        final scans = ApiScanRepository(rig.client);
+        await expectLater(scans.submit('s1', 'UNSENT'),
+            throwsA(isA<ScanNotConfirmedException>()));
+        scans.dispose();
+        expect(rig.calls, isEmpty);
+      } finally {
+        store.beforeWrite = null;
+        release.complete();
+      }
+      await pending.completion;
+      expect(store.saved.orgs['o1']?.accessToken, 'a2');
+      expect(store.saved.deferredErasure, isEmpty);
+      expect(rig.client.state.orgs['o1']?.accessToken, 'a2');
+      expect(rig.client.state.current, isNull);
+    });
+
+    test('a never settled replacement leaves other organizations usable',
+        () async {
+      final store = FakeStore(stateOf([
+        tokens('o1'),
+        tokens('o2', life: const Duration(minutes: 1)),
+        tokens('o3').copyWith(me: meBody('o3', kind: 'pass')),
+      ], 'o2'));
+      final hung = Completer<void>();
+      store.beforeWrite = (snapshot) async {
+        if (snapshot.orgs['o1']?.accessToken == 'replacement') {
+          await hung.future;
+        }
+      };
+      var rejectBearer = false;
+      final rig = Rig((request) {
+        if (request.url.path.endsWith('/pair')) {
+          return pairOk('o1', access: 'replacement');
+        }
+        if (rejectBearer) return apiError(401, 'auth.invalid_token');
+        return json(200, meBody('o2'));
+      }, store: store, storeTimeout: const Duration(milliseconds: 35));
+      await rig.client.init();
+      final engine = OfflineEngine(
+          client: rig.client,
+          store: OfflineStore(
+              files: MemoryOfflineFiles(), keys: MemoryOfflineKeyStore()),
+          now: () => _now);
+      final device =
+          ApiDeviceRepository(rig.client, platform: 'android', offline: engine);
+      addTearDown(device.dispose);
+      addTearDown(engine.dispose);
+      await expectLater(
+          device.pairConfirming('ABCD2345'),
+          throwsA(isA<PairException>().having((error) => error.failure,
+              'failure', PairFailure.storagePending)));
+      expect(rig.client.publishingPairing, isFalse);
+      expect(rig.client.hasPendingPairPublication, isTrue);
+      expect(rig.client.isErasingOrganization('o1'), isTrue);
+      expect(rig.client.state.orgs['o1'], isNull);
+      expect(rig.calls.where((request) => request.method == 'DELETE'), isEmpty);
+      await expectLater(device.selectOrganization('o3'),
+          throwsA(isA<LocalErasureException>()));
+      expect(rig.client.state.selected, 'o2');
+      await engine.enqueue(
+          'o2',
+          's3',
+          {
+            'scan_id': 'other-scan',
+            'kind': 'entry',
+            'scanned_at': _now.toIso8601String(),
+          },
+          verdict: 'refused');
+      expect(engine.findQueued('o2', 'other-scan'), isNotNull);
+      await rig.client.authed('GET', '/v1/scanner-app/me', orgId: 'o2');
+      expect(rig.calls.last.headers['authorization'], 'Bearer a1');
+      expect(rig.count(ApiClient.refreshPath), 0);
+      rejectBearer = true;
+      await expectLater(rig.client.authed('GET', '/v1/scanner-app/me'),
+          throwsA(isA<NetworkException>()));
+      expect(rig.count(ApiClient.refreshPath), 0);
+      expect(rig.client.state.current?.orgId, 'o2');
+      final restarted = Rig((request) {
+        if (request.url.path.endsWith('/refresh')) return refreshOk('a2', 'r2');
+        return json(200, meBody('o2'));
+      }, store: MemoryTokenStore(TokenState.fromJson(store.saved.toJson())));
+      await restarted.client.init();
+      expect(restarted.client.state.selected, 'o2');
+      expect(restarted.client.state.current?.refreshToken, 'r1');
+      await restarted.client.authed('GET', '/v1/scanner-app/me');
+      expect(restarted.count(ApiClient.refreshPath), 1);
+      expect(restarted.calls.last.headers['authorization'], 'Bearer a2');
+      await expectLater(device.unpair(), throwsA(isA<LocalErasureException>()));
+      expect(rig.client.phoneWipePending, isFalse);
+      expect(engine.findQueued('o2', 'other-scan'), isNotNull);
+    });
+
+    test(
+        'a failed replacement token write leaves the target unscannable after restart',
+        () async {
+      final store = FakeStore(stateOf([tokens('o1')], 'o1'));
+      final rig = Rig((_) => http.Response('', 204), store: store);
+      await rig.client.init();
+      var erasures = 0;
+      rig.client.addLocalEraser((org, {required strict}) async {
+        expect(org, 'o1');
+        expect(strict, isTrue);
+        expect(store.saved.deferredErasure, {'o1'});
+        erasures++;
+        store.failAllWrites = true;
+      });
+      final response =
+          jsonDecode(pairOk('o1', access: 'a2').body) as Map<String, dynamic>;
+      await expectLater(rig.client.addDevice(response),
+          throwsA(isA<LocalErasureException>()));
+      expect(erasures, 1);
+      expect(rig.client.state.current, isNull);
+      expect(rig.client.deferredErasure, {'o1'});
+      expect(store.saved.orgs['o1']?.accessToken, isNot('a2'));
+      final scans = ApiScanRepository(rig.client);
+      await expectLater(scans.submit('s1', 'UNSENT'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      scans.dispose();
+      expect(rig.calls, isEmpty);
+
+      store.failAllWrites = false;
+      final reloaded = Rig((_) => http.Response('', 204),
+          store: MemoryTokenStore(TokenState.fromJson(store.saved.toJson())));
+      await reloaded.client.init();
+      expect(reloaded.client.state.current, isNull);
+      expect(reloaded.client.deferredErasure, {'o1'});
+      final restartedScans = ApiScanRepository(reloaded.client);
+      await expectLater(restartedScans.submit('s1', 'UNSENT'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      restartedScans.dispose();
+      expect(reloaded.calls, isEmpty);
+
+      await reloaded.client.addDevice(response);
+      expect(reloaded.client.state.current?.accessToken, 'a2');
+      expect((await reloaded.store.read()).deferredErasure, isEmpty);
+      expect((await reloaded.store.read()).current?.accessToken, 'a2');
+    });
+
+    test('selection and PIN changes cannot interrupt an irreversible re-pair',
+        () async {
+      final rig = Rig((_) => http.Response('', 204),
+          initial: stateOf([
+            tokens('o1').copyWith(me: meBody('o1', kind: 'pass')),
+            tokens('o2'),
+          ], 'o1'));
+      await rig.client.init();
+      final pin = OrganizerPin(rig.client, iterations: 2);
+      await pin.set('123456');
+      final original = rig.client.state.current!.pairingId;
+      final revision = pin.cachedRevision;
+      final started = Completer<void>();
+      final release = Completer<void>();
+      var queueErased = false;
+      rig.client.addLocalEraser((org, {required strict}) async {
+        expect(org, 'o1');
+        expect(strict, isTrue);
+        started.complete();
+        await release.future;
+        queueErased = true;
+      });
+
+      final replacement = rig.client.addDevice(
+          jsonDecode(pairOk('o1', access: 'new-access', kind: 'pass').body)
+              as Map<String, dynamic>,
+          canPublish: () =>
+              rig.client.state.current?.pairingId == original &&
+              pin.cachedRevision == revision);
+      // Observe a regression failure immediately, while still releasing the
+      // gate on any assertion failure.
+      final published = expectLater(replacement, completes);
+      await started.future;
+      try {
+        await expectLater(rig.client.selectOrganization('o2'),
+            throwsA(isA<LocalErasureException>()));
+        await expectLater(pin.set('654321', current: '123456'),
+            throwsA(isA<LocalErasureException>()));
+        await expectLater(rig.client.beginPhoneUnpair(const ['o1', 'o2']),
+            throwsA(isA<LocalErasureException>()));
+        expect(queueErased, isFalse);
+      } finally {
+        release.complete();
+      }
+      await published;
+      expect(queueErased, isTrue);
+      expect(rig.client.state.current?.accessToken, 'new-access');
+      expect(rig.client.state.current?.pairingId, isNot(original));
+      expect(pin.cachedRevision, revision);
+      await rig.client.selectOrganization('o2');
+      expect(rig.client.state.selected, 'o2');
+    });
+
+    test('malformed me cannot change the active pairing identity or role',
+        () async {
+      final me = meBody('o1', kind: 'pass');
+      final rig = Rig((_) => http.Response('', 204),
+          initial: stateOf([tokens('o1').copyWith(me: me)], 'o1'));
+      await rig.client.init();
+      for (final body in [
+        {...me}..remove('kind'),
+        {...me}..remove('device'),
+        {
+          ...me,
+          'device': {'id': 'wrong'}
+        },
+        meBody('o1'),
+      ]) {
+        await expectLater(rig.client.updateMe('o1', body),
+            throwsA(isA<BadResponseException>()));
+        expect(rig.client.state.current?.me, me);
+      }
+    });
+
+    test('PIN looks at the selected credential before the UI role updates',
+        () async {
+      final response = Completer<http.Response>();
+      final rig = Rig((_) => response.future,
+          initial: stateOf([
+            tokens('o1'),
+            tokens('o2').copyWith(me: meBody('o2', kind: 'pass')),
+          ], 'o1'));
+      await rig.client.init();
+      final pin = OrganizerPin(rig.client, iterations: 2);
+      await pin.set('123456');
+      final repository = ApiDeviceRepository(rig.client, platform: 'android');
+      final providers = ProviderContainer(overrides: [
+        deviceRepositoryProvider.overrideWithValue(repository),
+        organizerPinProvider.overrideWithValue(pin),
+      ]);
+      addTearDown(providers.dispose);
+      addTearDown(repository.dispose);
+      final controller = providers.read(deviceProvider.notifier);
+      expect(providers.read(deviceProvider)?.role, DeviceRole.organizer);
+      await rig.client.selectOrganization('o2');
+      expect(providers.read(deviceProvider)?.role, DeviceRole.organizer);
+      try {
+        expect((await controller.pair('ABCD2345'))?.failure,
+            PairFailure.pinRequired);
+        expect(rig.count('/v1/scanner-app/pair'), 0);
+      } finally {
+        response.complete(json(200, meBody('o1')));
+      }
+    });
+
+    test('a revoked selection cannot bypass PIN after restarting', () async {
+      final stored = MemoryTokenStore(stateOf([
+        tokens('o1').copyWith(me: meBody('o1', kind: 'pass')),
+        tokens('o2'),
+      ], 'o1'));
+      final running = Rig((_) => http.Response('', 204), store: stored);
+      await running.client.init();
+      await OrganizerPin(running.client, iterations: 2).set('123456');
+      await running.client.forget('o1');
+      final restarted = Rig((_) => json(200, meBody('o2')),
+          store: MemoryTokenStore(
+              TokenState.fromJson((await stored.read()).toJson())));
+      await restarted.client.init();
+      final pin = OrganizerPin(restarted.client, iterations: 2);
+      final repository =
+          ApiDeviceRepository(restarted.client, platform: 'android');
+      final providers = ProviderContainer(overrides: [
+        deviceRepositoryProvider.overrideWithValue(repository),
+        organizerPinProvider.overrideWithValue(pin),
+      ]);
+      addTearDown(providers.dispose);
+      addTearDown(repository.dispose);
+      final controller = providers.read(deviceProvider.notifier);
+      expect(restarted.client.state.selected, isNull);
+      expect(restarted.client.state.orgs.keys, ['o2']);
+      await controller.selectOrganization('o2');
+      expect(restarted.client.state.selected, isNull);
+      await controller.selectOrganization('o2',
+          confirmPin: () async =>
+              await pin.verify('123456') == PinResult.verified);
+      expect(restarted.client.state.selected, 'o2');
+    });
+
+    test('a changed PIN invalidates an already open transition prompt',
+        () async {
+      final rig = Rig((_) => json(200, meBody('o1', kind: 'pass')),
+          initial: stateOf(
+              [tokens('o1').copyWith(me: meBody('o1', kind: 'pass'))], 'o1'));
+      await rig.client.init();
+      final pin = OrganizerPin(rig.client, iterations: 2);
+      await pin.set('123456');
+      final repository = ApiDeviceRepository(rig.client, platform: 'android');
+      final providers = ProviderContainer(overrides: [
+        deviceRepositoryProvider.overrideWithValue(repository),
+        organizerPinProvider.overrideWithValue(pin),
+      ]);
+      addTearDown(providers.dispose);
+      addTearDown(repository.dispose);
+      final controller = providers.read(deviceProvider.notifier);
+      final result = await controller.pair('ABCD2345', confirmPin: () async {
+        expect(await pin.verify('123456'), PinResult.verified);
+        expect(await pin.set('654321', current: '123456'), isTrue);
+        return true;
+      });
+      expect(result?.failure, PairFailure.pinRequired);
+      expect(rig.count('/v1/scanner-app/pair'), 0);
+    });
+
+    test('a failed final wipe leaves the PIN in the durable recovery marker',
+        () async {
+      final store = GatedTokenDeletionStore(stateOf([tokens('o1')], 'o1'));
+      final rig = Rig((_) => http.Response('', 204),
+          store: store, storeTimeout: const Duration(milliseconds: 80));
+      await rig.client.init();
+      final pin = OrganizerPin(rig.client, iterations: 2);
+      expect(await pin.set('123456'), isTrue);
+      final digest = store.saved.organizerPin;
+      final repo = ApiDeviceRepository(rig.client, platform: 'android');
+      final wiping =
+          expectLater(repo.unpair(), throwsA(isA<LocalErasureException>()));
+      await store.deletionStarted.future;
+      await wiping;
+      final pending = TokenState.fromJson(store.saved.toJson());
+      expect(pending.hasPendingWipe, isTrue);
+      expect(pending.organizerPin, digest);
+      store.releaseDeletion.complete();
+      await store.deletionFinished.future;
+      await repo.unpair();
+      expect(store.saved.organizerPin, isNull);
+      expect(await pin.isConfigured(), isFalse);
+      repo.dispose();
+    });
+
     test('a timed-out native write cannot overtake the pass-close marker',
         () async {
       final store = GatedTokenWriteStore(stateOf([tokens('o1')], 'o1'));
@@ -1215,6 +2267,7 @@ void main() {
         () async {
       FlutterSecureStorage.setMockInitialValues({
         'scanner_sessions_v1_old-org': 'old sessions',
+        'scanner_selection_fence_v1': '["old-pairing"]',
         'scanner_theme_mode_v1': 'dark',
         'unrelated_storage_key': 'keep',
       });
@@ -1457,17 +2510,83 @@ void main() {
       FutureOr<http.Response> Function(http.Request) h, {
       List<OrgTokens> paired = const [],
       Stream<Uri>? links,
+      bool pinConfigured = false,
+      OrganizerPin? pinOverride,
+      TokenStore? storage,
+      Duration storeTimeout = const Duration(seconds: 5),
     }) async {
       final rig = Rig(h,
-          initial: paired.isEmpty ? null : stateOf(paired, paired.first.orgId));
+          initial: paired.isEmpty ? null : stateOf(paired, paired.first.orgId),
+          store: storage,
+          storeTimeout: storeTimeout);
       await rig.client.init();
+      final pin =
+          pinOverride ?? OrganizerPin(MemoryOrganizerPinStore(), iterations: 2);
+      if (pinConfigured) await pin.set('123456');
       final c = await pumpApp(tester, source: DataSource.api, overrides: [
         apiClientProvider.overrideWithValue(rig.client),
         offlineEngineProvider.overrideWithValue(null),
+        if (pinConfigured) organizerPinProvider.overrideWithValue(pin),
         if (links != null) incomingLinksProvider.overrideWithValue(links),
       ]);
       return (rig, c);
     }
+
+    testWidgets('pending organization handoff cannot be dismissed with Back',
+        (tester) async {
+      final waiting = Completer<void>();
+      final links = StreamController<Uri>();
+      addTearDown(links.close);
+      final store = FakeStore(stateOf([
+        tokens('o1'),
+        tokens('o2').copyWith(me: meBody('o2', kind: 'pass')),
+      ], 'o1'));
+      final (rig, container) = await pumpReal(
+          tester, (_) => json(200, meBody('o1')),
+          storage: store,
+          links: links.stream,
+          storeTimeout: const Duration(milliseconds: 35));
+      store.beforeWrite = (snapshot) async {
+        if (snapshot.selected == 'o2') await waiting.future;
+      };
+      await tester.tap(find.byKey(const ValueKey('org-switcher')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('org-o2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final pending =
+          find.byKey(const ValueKey('organization-selection-pending'));
+      expect(pending, findsOneWidget);
+      expect(find.textContaining('Keep the phone with you'), findsOneWidget);
+      expect(container.read(deviceProvider)?.role, DeviceRole.organizer);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(pending, findsOneWidget);
+      expect(rig.client.state.selected, 'o1');
+      links.add(Uri.parse('https://api.arenasoldout.com/scan/pair#ABCD2345'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Connect another organization?'), findsNothing);
+      expect(pending, findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      waiting.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(store.saved.selected, 'o2');
+    });
+
+    testWidgets('ambiguous refresh explains how to recover without retrying',
+        (tester) async {
+      final (rig, _) = await pumpReal(tester, (_) => http.Response('', 204),
+          paired: [tokens('o1').copyWith(recoveryRefreshPending: true)]);
+      await tester.tap(find.byKey(const ValueKey('open-org-o1')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ask your organizer for a new pairing code'),
+          findsOneWidget);
+      expect(find.textContaining('Pending scans are still on this phone'),
+          findsOneWidget);
+      expect(rig.calls, isEmpty);
+    });
 
     testWidgets('the demo code ORG00001 is refused without a request',
         (tester) async {
@@ -1623,6 +2742,75 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Connect another organization?'), findsNothing);
       expect(rig.count('/v1/scanner-app/pair'), 1);
+    });
+
+    testWidgets('a controller deep link cannot post before PIN verification',
+        (tester) async {
+      final links = StreamController<Uri>();
+      addTearDown(links.close);
+      final (rig, _) = await pumpReal(tester, (r) {
+        if (r.url.path.endsWith('/pair')) return pairOk('o2');
+        return json(200, meBody('o1', kind: 'pass'));
+      },
+          paired: [tokens('o1').copyWith(me: meBody('o1', kind: 'pass'))],
+          links: links.stream,
+          pinConfigured: true);
+      links.add(Uri.parse('https://api.arenasoldout.com/scan/pair#ABCD2345'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('another-org-confirm')));
+      await tester.pumpAndSettle();
+      expect(rig.count('/v1/scanner-app/pair'), 0);
+      final field = find.byKey(const ValueKey('organizer-pin-current'));
+      final confirm = find.byKey(const ValueKey('organizer-pin-submit'));
+      await tester.enterText(field, '654321');
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(rig.count('/v1/scanner-app/pair'), 0);
+      expect(find.text('The PIN could not be verified.'), findsOneWidget);
+
+      await tester.enterText(field, '123456');
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(rig.count('/v1/scanner-app/pair'), 1);
+      expect(rig.client.state.selected, 'o2');
+    });
+
+    testWidgets('a second deep link cannot borrow an in-flight PIN check',
+        (tester) async {
+      final links = StreamController<Uri>();
+      addTearDown(links.close);
+      final pin = GatedOrganizerPin();
+      final (rig, _) = await pumpReal(tester, (r) {
+        if (r.url.path.endsWith('/pair')) return pairOk('o2');
+        return json(200, meBody('o1', kind: 'pass'));
+      },
+          paired: [tokens('o1').copyWith(me: meBody('o1', kind: 'pass'))],
+          links: links.stream,
+          pinConfigured: true,
+          pinOverride: pin);
+      links.add(Uri.parse('https://api.arenasoldout.com/scan/pair#ABCD2345'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('another-org-confirm')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const ValueKey('organizer-pin-current')), '123456');
+      await tester.tap(find.byKey(const ValueKey('organizer-pin-submit')));
+      await tester.pumpAndSettle();
+      expect(pin.started.isCompleted, isTrue);
+      links.add(Uri.parse('https://api.arenasoldout.com/scan/pair#WXYZ2345'));
+      try {
+        await tester.pumpAndSettle();
+        expect(
+            find.byKey(const ValueKey('organizer-pin-dialog')), findsOneWidget);
+        expect(find.text('Connect another organization?'), findsNothing);
+        expect(rig.count('/v1/scanner-app/pair'), 0);
+      } finally {
+        pin.release.complete(PinResult.verified);
+      }
+      await tester.pumpAndSettle();
+      final request =
+          rig.calls.singleWhere((r) => r.url.path.endsWith('/pair'));
+      expect((jsonDecode(request.body) as Map)['code'], 'ABCD2345');
     });
 
     testWidgets('each refusal has its own sentence', (tester) async {

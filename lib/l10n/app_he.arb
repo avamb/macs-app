@@ -322,5 +322,21 @@
   "supportNoAddress": "בגרסה זו של האפליקציה לא הוגדרה כתובת תמיכה.",
   "supportMailSubject": "סורק Arena: נדרשת עזרה",
   "supportMailIntro": "תארו מה קרה:",
-  "supportMailFailed": "לא נמצאה אפליקציית דוא\"ל בטלפון."
+  "supportMailFailed": "לא נמצאה אפליקציית דוא\"ל בטלפון.",
+  "organizerPinTitle": "קוד המארגן",
+  "organizerPinPrompt": "יש להזין את קוד המארגן כדי לצאת מהרשאת הבקר.",
+  "organizerPinCurrent": "הקוד הנוכחי",
+  "organizerPinNew": "קוד חדש",
+  "organizerPinRepeat": "הזינו שוב את הקוד החדש",
+  "organizerPinSixDigits": "יש להזין קוד בן שש ספרות.",
+  "organizerPinMismatch": "הקודים החדשים אינם זהים.",
+  "organizerPinWrong": "לא ניתן לאמת את הקוד.",
+  "organizerPinLocked": "יותר מדי ניסיונות. נסו שוב מאוחר יותר.",
+  "organizerPinUnavailable": "לא ניתן לגשת לקוד בטלפון הזה.",
+  "organizerPinForgot": "שכחתם את הקוד?",
+  "organizerPinRequired": "יש להזין את קוד המארגן כדי להמשיך.",
+  "pairErrorStoragePending": "השיוך עדיין נשמר. אפשר להמשיך לסרוק בארגון הנוכחי.",
+  "organizationSelectionPending": "המעבר לארגון עוד מתבצע. אל תעבירו את הטלפון עד שההודעה תיסגר.",
+  "organizationSelectionFailed": "לא ניתן לשמור את בחירת הארגון. נסו שוב.",
+  "organizationRefreshUncertain": "לא ניתן לאמת את הכניסה האחרונה. בקשו מהמארגנים קוד שיוך חדש. הסריקות שממתינות לשליחה עדיין בטלפון. לפני השיוך מחדש, קראו את האזהרה על הסריקות השמורות."
 }

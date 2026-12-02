@@ -8,6 +8,7 @@ import '../../data/providers.dart';
 import '../../data/repositories.dart';
 import '../../l10n/app_localizations.dart';
 import '../common/kept_scans_dialog.dart';
+import '../common/organizer_pin_dialog.dart';
 
 class PairingScreen extends ConsumerStatefulWidget {
   const PairingScreen({super.key});
@@ -84,7 +85,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
       err = await ref.read(deviceProvider.notifier).pair(_controller.text,
           controllerName: _name.text,
           confirmUnsent: (n) => confirmUnsentScans(context, n),
-          confirmKept: (k) => confirmKeptScans(context, k));
+          confirmKept: (k) => confirmKeptScans(context, k),
+          confirmPin: () => confirmOrganizerPin(context, ref));
     } catch (_) {
       err = const PairError(PairFailure.network);
     } finally {
@@ -103,7 +105,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await ref.read(deviceProvider.notifier).selectOrganization(orgId);
+      await selectOrganizationWithPin(context, ref, orgId);
     } catch (_) {
       // stays on this screen
     } finally {
@@ -253,6 +255,10 @@ String pairErrorText(AppLocalizations l, PairError e) {
           : l.pairErrorTooManyWait(s);
     case PairFailure.network:
       return l.pairErrorNetwork;
+    case PairFailure.pinRequired:
+      return l.organizerPinRequired;
+    case PairFailure.storagePending:
+      return l.pairErrorStoragePending;
     case PairFailure.badResponse:
       return l.pairErrorBadResponse;
     case PairFailure.unsentKept:

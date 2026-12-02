@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'api/pair_code.dart';
 import 'data/providers.dart';
+import 'features/common/organizer_pin_dialog.dart';
 import 'features/pairing/pairing_screen.dart';
 import 'l10n/app_localizations.dart';
 import 'router.dart';
@@ -51,10 +52,10 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
     final code = pairCodeFromUri(uri);
     if (code == null) return;
     final ctl = ref.read(deviceProvider.notifier);
-    if (ctl.needsUnpairRecovery) return;
+    if (ctl.needsUnpairRecovery || ctl.bindingChangePending) return;
     // The same link can be delivered twice (initial link and stream). Only a
     // SUCCESS is remembered, so opening it again after a failure retries.
-    if (code == ctl.lastPairedCode || code == _inFlightCode) return;
+    if (code == ctl.lastPairedCode || _inFlightCode != null) return;
     if (ref.read(deviceProvider) == null) {
       // The pairing screen fills the code in and starts the exchange.
       ref.read(pendingPairCodeProvider.notifier).set(code);
@@ -69,7 +70,9 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
       final name = await showDialog<String>(
           context: ctx, builder: (_) => const AnotherOrganizationDialog());
       if (name == null) return;
-      final err = await ctl.pair(code, controllerName: name);
+      final err = await ctl.pair(code,
+          controllerName: name,
+          confirmPin: () => confirmOrganizerPin(ctx, ref));
       final mctx = _messengerKey.currentContext;
       if (err != null && mctx != null && mctx.mounted) {
         _messengerKey.currentState?.showSnackBar(SnackBar(
@@ -123,6 +126,11 @@ class _AnotherOrganizationDialogState extends State<AnotherOrganizationDialog> {
     super.dispose();
   }
 
+  void _complete([String? name]) {
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent == true) route!.navigator?.pop(name);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -144,12 +152,12 @@ class _AnotherOrganizationDialogState extends State<AnotherOrganizationDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _complete,
           child: Text(l.cancel),
         ),
         FilledButton(
           key: const ValueKey('another-org-confirm'),
-          onPressed: () => Navigator.of(context).pop(_name.text.trim()),
+          onPressed: () => _complete(_name.text.trim()),
           child: Text(l.pairAnotherConfirm),
         ),
       ],

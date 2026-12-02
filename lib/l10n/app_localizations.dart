@@ -1730,6 +1730,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No mail app was found on this phone.'**
   String get supportMailFailed;
+
+  /// No description provided for @organizerPinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizer PIN'**
+  String get organizerPinTitle;
+
+  /// No description provided for @organizerPinPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the organizer PIN to leave this controller pass.'**
+  String get organizerPinPrompt;
+
+  /// No description provided for @organizerPinCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current PIN'**
+  String get organizerPinCurrent;
+
+  /// No description provided for @organizerPinNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New PIN'**
+  String get organizerPinNew;
+
+  /// No description provided for @organizerPinRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat new PIN'**
+  String get organizerPinRepeat;
+
+  /// No description provided for @organizerPinSixDigits.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a six-digit PIN.'**
+  String get organizerPinSixDigits;
+
+  /// No description provided for @organizerPinMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The new PINs do not match.'**
+  String get organizerPinMismatch;
+
+  /// No description provided for @organizerPinWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'The PIN could not be verified.'**
+  String get organizerPinWrong;
+
+  /// No description provided for @organizerPinLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Try again later.'**
+  String get organizerPinLocked;
+
+  /// No description provided for @organizerPinUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not access the PIN on this phone.'**
+  String get organizerPinUnavailable;
+
+  /// No description provided for @organizerPinForgot.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot PIN'**
+  String get organizerPinForgot;
+
+  /// No description provided for @organizerPinRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the organizer PIN to continue.'**
+  String get organizerPinRequired;
+
+  /// No description provided for @pairErrorStoragePending.
+  ///
+  /// In en, this message translates to:
+  /// **'This pairing is still being saved. You can keep scanning in the organization already in use.'**
+  String get pairErrorStoragePending;
+
+  /// No description provided for @organizationSelectionPending.
+  ///
+  /// In en, this message translates to:
+  /// **'The organization is still switching. Keep the phone with you until this message closes.'**
+  String get organizationSelectionPending;
+
+  /// No description provided for @organizationSelectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your choice of organization. Try again.'**
+  String get organizationSelectionFailed;
+
+  /// No description provided for @organizationRefreshUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'The last sign-in could not be confirmed. Ask your organizer for a new pairing code. Pending scans are still on this phone. Review the saved scans warning before pairing again.'**
+  String get organizationRefreshUncertain;
 }
 
 class _AppLocalizationsDelegate

@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../data/repositories.dart';
 import '../../l10n/app_localizations.dart';
 import '../pairing/pairing_screen.dart';
+import 'organizer_pin_dialog.dart';
 
 /// The organization in use, null while the data source knows none (demo).
 final currentOrganizationProvider = Provider<PairedOrganization?>((ref) {
@@ -65,13 +66,13 @@ class OrganizationTitle extends ConsumerWidget {
       useSafeArea: true,
       builder: (_) => const _OrganizationSheet(),
     );
-    if (picked == null) return;
+    if (picked == null || !context.mounted) return;
     if (picked.connectAnother) {
       if (context.mounted) context.push('/add-organization');
       return;
     }
     try {
-      await ref.read(deviceProvider.notifier).selectOrganization(picked.id!);
+      await selectOrganizationWithPin(context, ref, picked.id!);
     } catch (_) {
       // stays where it was
     }

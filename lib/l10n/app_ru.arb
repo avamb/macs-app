@@ -322,5 +322,21 @@
   "supportNoAddress": "В этой версии приложения не указан адрес поддержки.",
   "supportMailSubject": "Сканер Arena: нужна помощь",
   "supportMailIntro": "Опишите, что произошло:",
-  "supportMailFailed": "На телефоне не найдено почтовое приложение."
+  "supportMailFailed": "На телефоне не найдено почтовое приложение.",
+  "organizerPinTitle": "PIN организатора",
+  "organizerPinPrompt": "Введите PIN организатора, чтобы выйти из пропуска контролёра.",
+  "organizerPinCurrent": "Текущий PIN",
+  "organizerPinNew": "Новый PIN",
+  "organizerPinRepeat": "Повторите новый PIN",
+  "organizerPinSixDigits": "Введите шестизначный PIN.",
+  "organizerPinMismatch": "Новые PIN-коды не совпадают.",
+  "organizerPinWrong": "Не удалось подтвердить PIN.",
+  "organizerPinLocked": "Слишком много попыток. Повторите позже.",
+  "organizerPinUnavailable": "Не удалось открыть хранилище PIN на телефоне.",
+  "organizerPinForgot": "Забыл PIN",
+  "organizerPinRequired": "Введите PIN организатора, чтобы продолжить.",
+  "pairErrorStoragePending": "Новая привязка ещё сохраняется. Можно продолжать сканирование в текущей организации.",
+  "organizationSelectionPending": "Организация ещё переключается. Не передавайте телефон, пока это сообщение не закроется.",
+  "organizationSelectionFailed": "Не удалось сохранить выбор организации. Повторите попытку.",
+  "organizationRefreshUncertain": "Не удалось подтвердить последний вход. Попросите у организатора новый код привязки. Неотправленные сканы остались на телефоне. Перед повторной привязкой прочтите предупреждение о сохранённых сканах."
 }

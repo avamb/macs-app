@@ -3,20 +3,21 @@ import 'dart:async';
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
+import 'package:arenasoldout_macs/security/organizer_pin.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
 
 class _Device implements DeviceRepository {
-  _Device(this.left);
+  _Device(this.left, {this.current = organizer});
   int left;
   int unpairs = 0;
   int uploads = 0;
   bool failUnpair = false;
   bool queueChanges = false;
   @override
-  DeviceInfo? current = organizer;
+  DeviceInfo? current;
   final _changes = StreamController<DeviceChange>.broadcast();
 
   @override
@@ -65,6 +66,43 @@ Future<void> _startUnpair(WidgetTester tester, _Device d) async {
 }
 
 void main() {
+  testWidgets(
+      'a forgotten controller PIN is cleared only after all wipe confirmations',
+      (tester) async {
+    final store = MemoryOrganizerPinStore();
+    final pin = OrganizerPin(store, iterations: 2);
+    await pin.set('123456');
+    final device = _Device(1, current: controller);
+    await pumpApp(tester, device: controller, go: '/settings', overrides: [
+      deviceRepositoryProvider.overrideWithValue(device),
+      organizerPinProvider.overrideWithValue(pin),
+    ]);
+    final disconnect = find.text('Delete data and unpair this phone');
+    await tester.scrollUntilVisible(disconnect, 200);
+    Future<void> forgot() async {
+      await tester.tap(disconnect);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('organizer-pin-forgot')));
+      await tester.pumpAndSettle();
+    }
+
+    await forgot();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await pin.isConfigured(), isTrue);
+    expect(device.unpairs, 0);
+
+    await forgot();
+    await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+    expect(await pin.isConfigured(), isTrue);
+    expect(device.unpairs, 0);
+    await tester.tap(find.byKey(const ValueKey('unpair-anyway')));
+    await tester.pumpAndSettle();
+    expect(await pin.isConfigured(), isFalse);
+    expect(device.unpairs, 1);
+  });
+
   testWidgets('a changed queue asks again before any data is erased',
       (tester) async {
     final d = _Device(0)..queueChanges = true;

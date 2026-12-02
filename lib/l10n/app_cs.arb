@@ -322,5 +322,21 @@
   "supportNoAddress": "V této verzi aplikace není nastavena adresa podpory.",
   "supportMailSubject": "Skener Arena: potřebuji pomoc",
   "supportMailIntro": "Popište, co se stalo:",
-  "supportMailFailed": "V telefonu nebyla nalezena e-mailová aplikace."
+  "supportMailFailed": "V telefonu nebyla nalezena e-mailová aplikace.",
+  "organizerPinTitle": "PIN pořadatele",
+  "organizerPinPrompt": "Pro opuštění průkazu kontrolora zadejte PIN pořadatele.",
+  "organizerPinCurrent": "Stávající PIN",
+  "organizerPinNew": "Nový PIN",
+  "organizerPinRepeat": "Zopakujte nový PIN",
+  "organizerPinSixDigits": "Zadejte šestimístný PIN.",
+  "organizerPinMismatch": "Nové kódy PIN se neshodují.",
+  "organizerPinWrong": "PIN se nepodařilo ověřit.",
+  "organizerPinLocked": "Příliš mnoho pokusů. Zkuste to později.",
+  "organizerPinUnavailable": "PIN v tomto telefonu není dostupný.",
+  "organizerPinForgot": "Zapomenutý PIN",
+  "organizerPinRequired": "Pro pokračování zadejte PIN pořadatele.",
+  "pairErrorStoragePending": "Párování se stále ukládá. V právě vybrané organizaci můžete dál skenovat.",
+  "organizationSelectionPending": "Organizace se stále přepíná. Nepředávejte telefon, dokud tato zpráva nezmizí.",
+  "organizationSelectionFailed": "Výběr organizace se nepodařilo uložit. Zkuste to znovu.",
+  "organizationRefreshUncertain": "Poslední přihlášení se nepodařilo ověřit. Požádejte organizátora o nový párovací kód. Neodeslané skeny zůstaly v telefonu. Před novým párováním si přečtěte upozornění na uložené skeny."
 }

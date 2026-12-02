@@ -1004,4 +1004,57 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get supportMailFailed => 'לא נמצאה אפליקציית דוא\"ל בטלפון.';
+
+  @override
+  String get organizerPinTitle => 'קוד המארגן';
+
+  @override
+  String get organizerPinPrompt =>
+      'יש להזין את קוד המארגן כדי לצאת מהרשאת הבקר.';
+
+  @override
+  String get organizerPinCurrent => 'הקוד הנוכחי';
+
+  @override
+  String get organizerPinNew => 'קוד חדש';
+
+  @override
+  String get organizerPinRepeat => 'הזינו שוב את הקוד החדש';
+
+  @override
+  String get organizerPinSixDigits => 'יש להזין קוד בן שש ספרות.';
+
+  @override
+  String get organizerPinMismatch => 'הקודים החדשים אינם זהים.';
+
+  @override
+  String get organizerPinWrong => 'לא ניתן לאמת את הקוד.';
+
+  @override
+  String get organizerPinLocked => 'יותר מדי ניסיונות. נסו שוב מאוחר יותר.';
+
+  @override
+  String get organizerPinUnavailable => 'לא ניתן לגשת לקוד בטלפון הזה.';
+
+  @override
+  String get organizerPinForgot => 'שכחתם את הקוד?';
+
+  @override
+  String get organizerPinRequired => 'יש להזין את קוד המארגן כדי להמשיך.';
+
+  @override
+  String get pairErrorStoragePending =>
+      'השיוך עדיין נשמר. אפשר להמשיך לסרוק בארגון הנוכחי.';
+
+  @override
+  String get organizationSelectionPending =>
+      'המעבר לארגון עוד מתבצע. אל תעבירו את הטלפון עד שההודעה תיסגר.';
+
+  @override
+  String get organizationSelectionFailed =>
+      'לא ניתן לשמור את בחירת הארגון. נסו שוב.';
+
+  @override
+  String get organizationRefreshUncertain =>
+      'לא ניתן לאמת את הכניסה האחרונה. בקשו מהמארגנים קוד שיוך חדש. הסריקות שממתינות לשליחה עדיין בטלפון. לפני השיוך מחדש, קראו את האזהרה על הסריקות השמורות.';
 }

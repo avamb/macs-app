@@ -1037,4 +1037,60 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get supportMailFailed =>
       'No se encontró ninguna aplicación de correo en este teléfono.';
+
+  @override
+  String get organizerPinTitle => 'PIN del organizador';
+
+  @override
+  String get organizerPinPrompt =>
+      'Introduce el PIN del organizador para salir de este pase de control.';
+
+  @override
+  String get organizerPinCurrent => 'PIN actual';
+
+  @override
+  String get organizerPinNew => 'Nuevo PIN';
+
+  @override
+  String get organizerPinRepeat => 'Repite el nuevo PIN';
+
+  @override
+  String get organizerPinSixDigits => 'Introduce un PIN de seis dígitos.';
+
+  @override
+  String get organizerPinMismatch => 'Los nuevos PIN no coinciden.';
+
+  @override
+  String get organizerPinWrong => 'No se pudo verificar el PIN.';
+
+  @override
+  String get organizerPinLocked =>
+      'Demasiados intentos. Vuelve a intentarlo más tarde.';
+
+  @override
+  String get organizerPinUnavailable =>
+      'No se pudo acceder al PIN en este teléfono.';
+
+  @override
+  String get organizerPinForgot => 'Olvidé el PIN';
+
+  @override
+  String get organizerPinRequired =>
+      'Introduce el PIN del organizador para continuar.';
+
+  @override
+  String get pairErrorStoragePending =>
+      'La vinculación todavía se está guardando. Puedes seguir escaneando en la organización actual.';
+
+  @override
+  String get organizationSelectionPending =>
+      'La organización todavía está cambiando. Conserva el teléfono hasta que desaparezca este mensaje.';
+
+  @override
+  String get organizationSelectionFailed =>
+      'No se pudo guardar la organización elegida. Vuelve a intentarlo.';
+
+  @override
+  String get organizationRefreshUncertain =>
+      'No se pudo confirmar el último inicio de sesión. Pide a la organización un código de vinculación nuevo. Los escaneos pendientes siguen en el teléfono. Lee el aviso sobre los escaneos guardados antes de volver a vincularlo.';
 }

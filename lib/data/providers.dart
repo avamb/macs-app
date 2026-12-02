@@ -15,6 +15,7 @@ import '../offline/crypto.dart';
 import '../offline/engine.dart';
 import '../offline/store.dart';
 import '../offline/uploader.dart';
+import '../security/organizer_pin.dart';
 import '../util/venue_time.dart';
 import 'api_repositories.dart';
 import 'memory_repositories.dart';
@@ -41,6 +42,12 @@ final memoryStoreProvider = Provider<MemoryStore>((ref) => MemoryStore());
 
 bool _demo(Ref ref) => ref.watch(dataSourceProvider) == DataSource.demo;
 
+final organizerPinProvider = Provider<OrganizerPin>((ref) {
+  final store =
+      _demo(ref) ? MemoryOrganizerPinStore() : ref.watch(apiClientProvider);
+  return OrganizerPin(store);
+});
+
 String get _platformName => kIsWeb
     ? 'other'
     : switch (defaultTargetPlatform) {
@@ -62,11 +69,16 @@ final Provider<DeviceRepository> deviceRepositoryProvider =
   if (_demo(ref)) {
     return MemoryDeviceRepository(ref.watch(memoryStoreProvider));
   }
-  final repo = ApiDeviceRepository(ref.watch(apiClientProvider),
+  final client = ref.watch(apiClientProvider);
+  final repo = ApiDeviceRepository(client,
       platform: _platformName,
       deviceLabel: _deviceLabel,
       offline: ref.watch(offlineEngineProvider),
       sessionsCache: ref.watch(sessionsCacheStoreProvider));
+  // Both the offline store and session-list cache erasers must be registered
+  // before resuming the revocations recovered from secure storage.
+  ref.watch(sessionsRepositoryProvider);
+  client.resumeSelectionErasures();
   ref.onDispose(repo.dispose);
   return repo;
 });
@@ -271,7 +283,10 @@ final revokedNoticeProvider =
 
 /// Organizations the phone is still connected to; the pairing screen offers
 /// them so the person can pick one explicitly.
+final _pairedOrganizationsRevision = StateProvider<int>((ref) => 0);
+
 final pairedOrganizationsProvider = Provider<List<PairedOrganization>>((ref) {
+  ref.watch(_pairedOrganizationsRevision);
   ref.watch(deviceProvider);
   return ref.watch(deviceRepositoryProvider).pairedOrganizations;
 });
@@ -312,13 +327,33 @@ class PairError {
   final Duration? retryAfter;
 }
 
+typedef _PinBinding = ({
+  String? organization,
+  String? pairing,
+  DeviceRole? role,
+  bool hasOrganizations,
+  DeviceInfo? memory,
+});
+
+class UnpairPermission {
+  UnpairPermission._(this._isCurrent);
+  final bool Function() _isCurrent;
+}
+
 /// The paired device; null sends the router to the pairing screen.
 class DeviceController extends Notifier<DeviceInfo?> {
+  int _buildEpoch = 0;
+
   @override
   DeviceInfo? build() {
+    final epoch = ++_buildEpoch;
+    ref.onDispose(() {
+      if (_buildEpoch == epoch) _buildEpoch++;
+    });
     final repo = ref.watch(deviceRepositoryProvider);
     final sub = repo.changes.listen((c) {
       state = c.device;
+      ref.read(_pairedOrganizationsRevision.notifier).state++;
       if (c.revoked) {
         ref
             .read(revokedNoticeProvider.notifier)
@@ -347,21 +382,83 @@ class DeviceController extends Notifier<DeviceInfo?> {
     return repo is ApiDeviceRepository && repo.hasPendingUnpair;
   }
 
+  bool get bindingChangePending {
+    final repo = ref.read(deviceRepositoryProvider);
+    return repo is ApiDeviceRepository && repo.bindingChangePending;
+  }
+
+  _PinBinding _pinBinding() {
+    final repo = ref.read(deviceRepositoryProvider);
+    final selected = repo is ApiDeviceRepository ? repo.selectedPairing : null;
+    return (
+      organization: selected?.organization,
+      pairing: selected?.pairing,
+      role: repo is ApiDeviceRepository ? selected?.role : state?.role,
+      hasOrganizations: selected?.hasOrganizations ?? state != null,
+      memory: repo is ApiDeviceRepository ? null : state,
+    );
+  }
+
+  Future<bool Function()?> _authorizePassExit(
+      Future<bool> Function()? confirmPin) async {
+    final binding = _pinBinding();
+    bool current() => !needsUnpairRecovery && _pinBinding() == binding;
+    if (binding.role == DeviceRole.organizer || !binding.hasOrganizations) {
+      return current() ? current : null;
+    }
+    try {
+      final pin = ref.read(organizerPinProvider);
+      final revision = await pin.readRevision();
+      if (revision != null && (confirmPin == null || !await confirmPin())) {
+        return null;
+      }
+      bool currentWithPin() => current() && pin.cachedRevision == revision;
+      return currentWithPin() ? currentWithPin : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<UnpairPermission?> authorizeUnpair(
+      Future<bool> Function() confirmPin) async {
+    final permission = await _authorizePassExit(confirmPin);
+    return permission == null ? null : UnpairPermission._(permission);
+  }
+
+  Future<bool> setOrganizerPin(String pin, {String? current}) async {
+    final binding = _pinBinding();
+    bool canSet() =>
+        !needsUnpairRecovery &&
+        binding.role == DeviceRole.organizer &&
+        _pinBinding() == binding;
+    return await ref.read(organizerPinProvider).set(
+          pin,
+          current: current,
+          canSet: canSet,
+        );
+  }
+
   /// Returns null on success, else why it failed. Never throws.
   /// [confirmUnsent] is asked when pairing an organization this phone already
   /// holds would lose scans that could not be sent (the count).
   Future<PairError?> pair(String linkOrCode,
       {String? controllerName,
       Future<bool> Function(int unsent)? confirmUnsent,
-      Future<bool> Function(KeptScans kept)? confirmKept}) async {
+      Future<bool> Function(KeptScans kept)? confirmKept,
+      Future<bool> Function()? confirmPin}) async {
     try {
+      final canPair = await _authorizePassExit(confirmPin);
+      if (canPair == null || !canPair()) {
+        return const PairError(PairFailure.pinRequired);
+      }
       final repo = ref.read(deviceRepositoryProvider);
       if (repo is ApiDeviceRepository) ref.read(sessionsRepositoryProvider);
       final info = repo is ApiDeviceRepository
           ? await repo.pairConfirming(linkOrCode,
               controllerName: controllerName,
               confirmUnsent: confirmUnsent,
-              confirmKept: confirmKept)
+              confirmKept: confirmKept,
+              canPair: canPair)
           : await repo.pair(linkOrCode, controllerName: controllerName);
       if (info == null) return const PairError(PairFailure.invalid);
       lastPairedCode = parsePairInput(linkOrCode) ?? linkOrCode.trim();
@@ -377,11 +474,30 @@ class DeviceController extends Notifier<DeviceInfo?> {
 
   /// Opens another organization the phone is connected to, only ever on the
   /// person's own choice.
-  Future<void> selectOrganization(String id) async {
-    final info =
-        await ref.read(deviceRepositoryProvider).selectOrganization(id);
-    if (info != null) ref.read(revokedNoticeProvider.notifier).set(null);
-    state = info;
+  Future<void> selectOrganization(String id,
+      {Future<bool> Function()? confirmPin,
+      void Function()? onAuthorized}) async {
+    final epoch = _buildEpoch;
+    if (_pinBinding().organization == id) return;
+    final canSelect = await _authorizePassExit(confirmPin);
+    if (canSelect == null || !canSelect()) return;
+    final repo = ref.read(deviceRepositoryProvider);
+    onAuthorized?.call();
+    try {
+      final info = repo is ApiDeviceRepository
+          ? await repo.selectOrganization(id, canSelect: canSelect)
+          : await repo.selectOrganization(id);
+      if (info != null) ref.read(revokedNoticeProvider.notifier).set(null);
+      state = info;
+    } on SelectionPublicationPending catch (pending) {
+      throw SelectionPublicationPending(pending.completion.then((changed) {
+        if (changed && _buildEpoch == epoch) {
+          state = repo.current;
+          if (state != null) ref.read(revokedNoticeProvider.notifier).set(null);
+        }
+        return changed;
+      }));
+    }
   }
 
   /// A route said the pass is closed and the screen in front must stop at
@@ -401,11 +517,21 @@ class DeviceController extends Notifier<DeviceInfo?> {
   }
 
   /// The person disconnects the phone: no "revoked" sentence afterwards.
-  Future<void> unpair() async {
+  Future<void> unpair({UnpairPermission? permission}) async {
     final repo = ref.read(deviceRepositoryProvider);
+    if (!needsUnpairRecovery) {
+      final canUnpair =
+          permission?._isCurrent ?? await _authorizePassExit(null);
+      if (canUnpair == null || !canUnpair())
+        throw StateError('PIN verification required');
+    }
     if (repo is ApiDeviceRepository) ref.read(sessionsRepositoryProvider);
     try {
       await repo.unpair();
+      if (repo is! ApiDeviceRepository) {
+        final store = ref.read(organizerPinProvider).store;
+        if (store is MemoryOrganizerPinStore) store.clearAfterUnpair();
+      }
       lastPairedCode = null;
       ref.read(pendingPairCodeProvider.notifier).set(null);
     } finally {

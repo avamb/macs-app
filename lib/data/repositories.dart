@@ -17,6 +17,8 @@ enum PairFailure {
   passFull,
   tooManyAttempts,
   network,
+  pinRequired,
+  storagePending,
 
   /// The server answered, but not with what the contract promises.
   badResponse,

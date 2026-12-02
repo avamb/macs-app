@@ -76,6 +76,9 @@ class ApiDeviceRepository implements DeviceRepository {
   bool get hasPendingUnpair =>
       _unpairFlight != null || _client.phoneWipePending;
 
+  bool get bindingChangePending =>
+      _client.committingBindingChange || _client.hasPendingPairPublication;
+
   /// Organizations where a route answered 403 `pass_closed`: the pass counts
   /// as closed even before `me` says so.
   final Set<String> _closedSeen = {};
@@ -119,6 +122,27 @@ class ApiDeviceRepository implements DeviceRepository {
   @override
   DeviceInfo? get current => _current;
 
+  ({
+    String? organization,
+    String? pairing,
+    DeviceRole? role,
+    bool hasOrganizations,
+  }) get selectedPairing {
+    final tokens = _client.state.current;
+    final me = tokens?.me;
+    final role = switch (me?['kind']) {
+      'pass' => DeviceRole.controller,
+      'organizer' when me?['pass'] == null => DeviceRole.organizer,
+      _ => null,
+    };
+    return (
+      organization: tokens?.orgId,
+      pairing: tokens?.pairingId,
+      role: role,
+      hasOrganizations: _client.state.orgs.isNotEmpty,
+    );
+  }
+
   @override
   Stream<DeviceChange> get changes => _changes.stream;
 
@@ -138,8 +162,19 @@ class ApiDeviceRepository implements DeviceRepository {
   }
 
   @override
-  Future<DeviceInfo?> selectOrganization(String id) async {
-    await _client.selectOrganization(id);
+  Future<DeviceInfo?> selectOrganization(String id,
+      {bool Function()? canSelect}) async {
+    try {
+      await _client.selectOrganization(id, canSelect: canSelect);
+    } on SelectionPublicationPending catch (pending) {
+      throw SelectionPublicationPending(pending.completion.then((changed) {
+        if (changed) {
+          _current = _fromState();
+          if (!_changes.isClosed) _changes.add(DeviceChange(_current));
+        }
+        return changed;
+      }));
+    }
     return _current = _fromState();
   }
 
@@ -299,9 +334,13 @@ class ApiDeviceRepository implements DeviceRepository {
   Future<DeviceInfo?> pairConfirming(String linkOrCode,
       {String? controllerName,
       Future<bool> Function(int unsent)? confirmUnsent,
-      Future<bool> Function(KeptScans kept)? confirmKept}) async {
+      Future<bool> Function(KeptScans kept)? confirmKept,
+      bool Function()? canPair}) async {
     if (hasPendingUnpair) {
       throw const PairException(PairFailure.network);
+    }
+    if (_client.hasPendingPairPublication) {
+      throw const PairException(PairFailure.storagePending);
     }
     final pairEpoch = _pairEpoch;
     // Checked here, so a wrong length, a foreign host or scheme never
@@ -316,8 +355,12 @@ class ApiDeviceRepository implements DeviceRepository {
     }
     final name = controllerName?.trim() ?? '';
     final originalBindings = _client.state.orgs.values.toList(growable: false);
+    final selectionAtStart = _client.state.selected;
     Map<String, dynamic>? provisionalPair;
     try {
+      if (canPair?.call() == false) {
+        throw const PairException(PairFailure.pinRequired);
+      }
       final res = await _client.postPublic('/v1/scanner-app/pair', {
         'code': code,
         'platform': platform,
@@ -325,7 +368,7 @@ class ApiDeviceRepository implements DeviceRepository {
         if (name.isNotEmpty) 'controller_name': name,
       });
       provisionalPair = res;
-      if (pairEpoch != _pairEpoch)
+      if (pairEpoch != _pairEpoch || canPair?.call() == false)
         throw const PairException(PairFailure.network);
       final org = _orgOf(res);
       final e = _offline;
@@ -337,7 +380,8 @@ class ApiDeviceRepository implements DeviceRepository {
         }
         await _client.addDevice(res,
             eraseUnboundData: _offline != null || _sessionsCache != null,
-            canPublish: () => pairEpoch == _pairEpoch);
+            canPublish: () =>
+                pairEpoch == _pairEpoch && canPair?.call() != false);
         provisionalPair = null;
       } finally {
         if (e != null && org != null) e.resumeQueueWrites();
@@ -358,12 +402,28 @@ class ApiDeviceRepository implements DeviceRepository {
       throw const PairException(PairFailure.badResponse);
     } on NetworkException {
       throw const PairException(PairFailure.network);
+    } on PairPublicationPending catch (pending) {
+      final waiting = provisionalPair;
+      provisionalPair = null;
+      unawaited(pending.completion.then<void>((_) {
+        _current = _fromState();
+        if (!_changes.isClosed) _changes.add(DeviceChange(_current));
+      }, onError: (Object _, StackTrace __) async {
+        if (waiting != null) {
+          await _client.revokeProvisionalPair(waiting, originalBindings);
+        }
+      }));
+      throw const PairException(PairFailure.storagePending);
     } on LocalErasureException {
       throw const PairException(PairFailure.network);
     } finally {
       final abandoned = provisionalPair;
       if (abandoned != null) {
         await _client.revokeProvisionalPair(abandoned, originalBindings);
+      }
+      if (_client.state.selected != selectionAtStart) {
+        _current = _fromState();
+        if (!_changes.isClosed) _changes.add(DeviceChange(_current));
       }
     }
     return _current = _fromState();
@@ -375,6 +435,9 @@ class ApiDeviceRepository implements DeviceRepository {
   Future<void> unpair() {
     final active = _unpairFlight;
     if (active != null) return active;
+    if (_client.committingBindingChange) {
+      return Future.error(const LocalErasureException());
+    }
     _pairEpoch++;
     return _unpairFlight = _unpairAll().whenComplete(() {
       _unpairFlight = null;

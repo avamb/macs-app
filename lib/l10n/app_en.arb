@@ -520,5 +520,21 @@
   "supportNoAddress": "The support address is not set in this version of the app.",
   "supportMailSubject": "Arena scanner: help needed",
   "supportMailIntro": "Describe what happened:",
-  "supportMailFailed": "No mail app was found on this phone."
+  "supportMailFailed": "No mail app was found on this phone.",
+  "organizerPinTitle": "Organizer PIN",
+  "organizerPinPrompt": "Enter the organizer PIN to leave this controller pass.",
+  "organizerPinCurrent": "Current PIN",
+  "organizerPinNew": "New PIN",
+  "organizerPinRepeat": "Repeat new PIN",
+  "organizerPinSixDigits": "Use a six-digit PIN.",
+  "organizerPinMismatch": "The new PINs do not match.",
+  "organizerPinWrong": "The PIN could not be verified.",
+  "organizerPinLocked": "Too many attempts. Try again later.",
+  "organizerPinUnavailable": "Could not access the PIN on this phone.",
+  "organizerPinForgot": "Forgot PIN",
+  "organizerPinRequired": "Enter the organizer PIN to continue.",
+  "pairErrorStoragePending": "This pairing is still being saved. You can keep scanning in the organization already in use.",
+  "organizationSelectionPending": "The organization is still switching. Keep the phone with you until this message closes.",
+  "organizationSelectionFailed": "Could not save your choice of organization. Try again.",
+  "organizationRefreshUncertain": "The last sign-in could not be confirmed. Ask your organizer for a new pairing code. Pending scans are still on this phone. Review the saved scans warning before pairing again."
 }

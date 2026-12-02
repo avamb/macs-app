@@ -1061,4 +1061,59 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get supportMailFailed => 'На телефоне не найдено почтовое приложение.';
+
+  @override
+  String get organizerPinTitle => 'PIN организатора';
+
+  @override
+  String get organizerPinPrompt =>
+      'Введите PIN организатора, чтобы выйти из пропуска контролёра.';
+
+  @override
+  String get organizerPinCurrent => 'Текущий PIN';
+
+  @override
+  String get organizerPinNew => 'Новый PIN';
+
+  @override
+  String get organizerPinRepeat => 'Повторите новый PIN';
+
+  @override
+  String get organizerPinSixDigits => 'Введите шестизначный PIN.';
+
+  @override
+  String get organizerPinMismatch => 'Новые PIN-коды не совпадают.';
+
+  @override
+  String get organizerPinWrong => 'Не удалось подтвердить PIN.';
+
+  @override
+  String get organizerPinLocked => 'Слишком много попыток. Повторите позже.';
+
+  @override
+  String get organizerPinUnavailable =>
+      'Не удалось открыть хранилище PIN на телефоне.';
+
+  @override
+  String get organizerPinForgot => 'Забыл PIN';
+
+  @override
+  String get organizerPinRequired =>
+      'Введите PIN организатора, чтобы продолжить.';
+
+  @override
+  String get pairErrorStoragePending =>
+      'Новая привязка ещё сохраняется. Можно продолжать сканирование в текущей организации.';
+
+  @override
+  String get organizationSelectionPending =>
+      'Организация ещё переключается. Не передавайте телефон, пока это сообщение не закроется.';
+
+  @override
+  String get organizationSelectionFailed =>
+      'Не удалось сохранить выбор организации. Повторите попытку.';
+
+  @override
+  String get organizationRefreshUncertain =>
+      'Не удалось подтвердить последний вход. Попросите у организатора новый код привязки. Неотправленные сканы остались на телефоне. Перед повторной привязкой прочтите предупреждение о сохранённых сканах.';
 }

@@ -14,6 +14,7 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
 import '../common/kept_scans_dialog.dart';
+import '../common/organizer_pin_dialog.dart';
 
 /// Language names are shown in their own language on purpose.
 const _languageNames = {
@@ -28,6 +29,10 @@ class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   Future<void> _unpair(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(deviceProvider.notifier);
+    final permission = await notifier.authorizeUnpair(
+        () => confirmOrganizerPin(context, ref, allowForgot: true));
+    if (permission == null || !context.mounted) return;
     final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
@@ -45,7 +50,6 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    final notifier = ref.read(deviceProvider.notifier);
     // Try uploading first, then check what would be lost on disconnect.
     var scans = await _withProgress(
         context, 'unpair-uploading', notifier.uploadBeforeUnpair);
@@ -56,7 +60,7 @@ class SettingsScreen extends ConsumerWidget {
       try {
         await _withProgress(context, 'unpair-erasing', () async {
           await clearShareCache();
-          await notifier.unpair();
+          await notifier.unpair(permission: permission);
           DiagLog.instance.clear();
         });
         return;
@@ -145,6 +149,13 @@ class SettingsScreen extends ConsumerWidget {
                   title: Text(l.settingsSignedInAs),
                   subtitle: Text(
                       '${device.name} · ${device.role == DeviceRole.organizer ? l.roleOrganizer : l.roleController}'),
+                ),
+              if (device?.isOrganizer == true)
+                ListTile(
+                  key: const ValueKey('organizer-pin-settings'),
+                  leading: const Icon(Icons.lock_outline),
+                  title: Text(l.organizerPinTitle),
+                  onTap: () => showOrganizerPinSettings(context, ref),
                 ),
               SwitchListTile.adaptive(
                 title: Text(l.settingsSound),
