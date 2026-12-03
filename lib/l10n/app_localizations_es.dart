@@ -216,6 +216,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get controllersTitle => 'Controladores';
 
   @override
+  String get controllersBotInstructions =>
+      'Cuando la función esté activada, selecciona la misma organización en el bot de Telegram para organizadores y abre el evento → Ventas y pedidos → Controladores. Selecciona un pase para ver o revocar sus dispositivos. Los nombres del menú dependen del idioma del bot.';
+
+  @override
   String get devicesSection => 'Dispositivos';
 
   @override

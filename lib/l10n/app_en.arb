@@ -126,6 +126,7 @@
   "openScan": "Scan",
   "openSummary": "Summary",
   "controllersTitle": "Controllers",
+  "controllersBotInstructions": "When the feature is enabled, select the same organization in the organizer Telegram bot and open your event → Sales and orders → Controllers. Select a pass to view or revoke its devices. Menu names depend on the bot language.",
   "devicesSection": "Devices",
   "passValidUntil": "Valid until {date}",
   "@passValidUntil": {

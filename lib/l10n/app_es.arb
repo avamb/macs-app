@@ -64,6 +64,7 @@
   "openScan": "Escanear",
   "openSummary": "Resumen",
   "controllersTitle": "Controladores",
+  "controllersBotInstructions": "Cuando la función esté activada, selecciona la misma organización en el bot de Telegram para organizadores y abre el evento → Ventas y pedidos → Controladores. Selecciona un pase para ver o revocar sus dispositivos. Los nombres del menú dependen del idioma del bot.",
   "devicesSection": "Dispositivos",
   "passValidUntil": "Válido hasta {date}",
   "passGuestList": "Puede ver la lista de invitados",

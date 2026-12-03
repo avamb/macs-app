@@ -13,6 +13,18 @@ class ControllersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
+    if (ref.watch(dataSourceProvider) == DataSource.api) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l.controllersTitle)),
+        body: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(l.controllersBotInstructions,
+                style: Theme.of(context).textTheme.bodyLarge),
+          ],
+        ),
+      );
+    }
     final passes = ref.watch(passesProvider);
     return Scaffold(
       appBar: AppBar(title: Text(l.controllersTitle)),

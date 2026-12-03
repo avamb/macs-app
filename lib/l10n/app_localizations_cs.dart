@@ -217,6 +217,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get controllersTitle => 'Kontroloři';
 
   @override
+  String get controllersBotInstructions =>
+      'Je-li funkce zapnuta, vyberte v telegramovém botu pro pořadatele stejnou organizaci a otevřete akci → Sales and orders → Controllers. Vyberte průkaz a zobrazte nebo odeberte jeho zařízení. Názvy položek závisí na jazyce bota.';
+
+  @override
   String get devicesSection => 'Zařízení';
 
   @override

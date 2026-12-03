@@ -213,6 +213,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get controllersTitle => 'בודקים';
 
   @override
+  String get controllersBotInstructions =>
+      'כשהתכונה פעילה, בחרו את אותו ארגון בבוט הטלגרם למארגנים ופתחו את האירוע → Sales and orders → Controllers. בחרו אישור כדי לראות או לבטל את המכשירים שלו. שמות הפריטים תלויים בשפת הבוט.';
+
+  @override
   String get devicesSection => 'מכשירים';
 
   @override

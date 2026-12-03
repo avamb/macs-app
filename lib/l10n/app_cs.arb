@@ -64,6 +64,7 @@
   "openScan": "Skenovat",
   "openSummary": "Přehled",
   "controllersTitle": "Kontroloři",
+  "controllersBotInstructions": "Je-li funkce zapnuta, vyberte v telegramovém botu pro pořadatele stejnou organizaci a otevřete akci → Sales and orders → Controllers. Vyberte průkaz a zobrazte nebo odeberte jeho zařízení. Názvy položek závisí na jazyce bota.",
   "devicesSection": "Zařízení",
   "passValidUntil": "Platí do {date}",
   "passGuestList": "Vidí seznam hostů",

@@ -220,6 +220,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get controllersTitle => 'Контролёры';
 
   @override
+  String get controllersBotInstructions =>
+      'Если функция включена, выберите ту же организацию в Telegram-боте организатора и откройте карточку мероприятия → «Продажи и заказы» → «Контролёры». Выберите пропуск, чтобы посмотреть или отозвать его устройства. Названия пунктов зависят от языка бота.';
+
+  @override
   String get devicesSection => 'Устройства';
 
   @override

@@ -64,6 +64,7 @@
   "openScan": "סרוק",
   "openSummary": "סיכום",
   "controllersTitle": "בודקים",
+  "controllersBotInstructions": "כשהתכונה פעילה, בחרו את אותו ארגון בבוט הטלגרם למארגנים ופתחו את האירוע → Sales and orders → Controllers. בחרו אישור כדי לראות או לבטל את המכשירים שלו. שמות הפריטים תלויים בשפת הבוט.",
   "devicesSection": "מכשירים",
   "passValidUntil": "בתוקף עד {date}",
   "passGuestList": "יכול לראות את רשימת האורחים",

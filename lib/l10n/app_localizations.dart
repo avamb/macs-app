@@ -446,6 +446,12 @@ abstract class AppLocalizations {
   /// **'Controllers'**
   String get controllersTitle;
 
+  /// No description provided for @controllersBotInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'When the feature is enabled, select the same organization in the organizer Telegram bot and open your event → Sales and orders → Controllers. Select a pass to view or revoke its devices. Menu names depend on the bot language.'**
+  String get controllersBotInstructions;
+
   /// No description provided for @devicesSection.
   ///
   /// In en, this message translates to:
