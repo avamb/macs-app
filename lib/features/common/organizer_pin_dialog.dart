@@ -84,6 +84,9 @@ Future<void> selectOrganizationWithPin(
   }
 }
 
+/// True only when the PIN was entered and verified. With [allowForgot] the
+/// dialog has "Forgot PIN": it explains that the organizer revokes this
+/// phone in the bot, and never lets anything past the PIN.
 Future<bool> confirmOrganizerPin(BuildContext context, WidgetRef ref,
     {bool allowForgot = false}) async {
   if (!context.mounted) return false;
@@ -155,6 +158,7 @@ class _PinDialogState extends State<_PinDialog> {
   final _repeat = TextEditingController();
   String? _error;
   bool _busy = false;
+  bool _forgotHelp = false;
 
   @override
   void dispose() {
@@ -269,13 +273,23 @@ class _PinDialogState extends State<_PinDialog> {
               child: Text(error,
                   style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
+          if (_forgotHelp) ...[
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: Text(l.organizerPinForgotHelp,
+                  key: const ValueKey('organizer-pin-forgot-help')),
+            ),
+          ],
         ],
       ),
       actions: [
-        if (widget.allowForgot)
+        // Forgetting the PIN opens nothing: only the organizer can take
+        // this phone off by revoking it in the bot.
+        if (widget.allowForgot && !_forgotHelp)
           TextButton(
             key: const ValueKey('organizer-pin-forgot'),
-            onPressed: _busy ? null : () => _complete(true),
+            onPressed: _busy ? null : () => setState(() => _forgotHelp = true),
             child: Text(l.organizerPinForgot),
           ),
         TextButton(

@@ -404,6 +404,40 @@ class KeptScans {
   bool get any => notAccepted > 0 || unreadable > 0 || unknown;
 }
 
+/// Records of scans left on the phone after the server revoked its device
+/// (A.3): they can no longer be uploaded (there is no token), so they are
+/// kept until the person clears them. [unsent] were never uploaded,
+/// [notAccepted] the server refused, [unreadable] are saved files the phone
+/// cannot open (counted apart, as in [KeptScans]).
+class KeptAfterRevocation {
+  const KeptAfterRevocation({
+    required this.orgId,
+    this.orgName = '',
+    this.unsent = 0,
+    this.notAccepted = 0,
+    this.unreadable = 0,
+  });
+
+  final String orgId;
+
+  /// Empty when the name was never known.
+  final String orgName;
+  final int unsent;
+  final int notAccepted;
+  final int unreadable;
+
+  /// The records of entries that did not reach the server.
+  int get records => unsent + notAccepted;
+  bool get any => records > 0 || unreadable > 0;
+}
+
+/// What was kept after a revocation changed after the person confirmed its
+/// clearing: nothing was deleted, [now] is what is kept now.
+class KeptRecordsChanged implements Exception {
+  const KeptRecordsChanged(this.now);
+  final KeptAfterRevocation now;
+}
+
 /// A single check of what the phone would lose by deleting its local data.
 typedef UnpairScans = ({int unsent, KeptScans kept});
 

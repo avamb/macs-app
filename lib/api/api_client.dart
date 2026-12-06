@@ -96,6 +96,11 @@ typedef _Renewal = ({
   DateTime? refreshEnds,
 });
 
+/// Removes the local data of an organization (see
+/// [ApiClient.addScanKeepingEraser]).
+typedef LocalEraser = Future<void> Function(String orgId,
+    {required bool strict, required bool keepScans, String? orgName});
+
 class ApiClient implements OrganizerPinStore {
   ApiClient({
     required this.baseUrl,
@@ -275,6 +280,12 @@ class ApiClient implements OrganizerPinStore {
       throw const LocalErasureException();
     }
     _replacing.add(org);
+    // A new pairing starts the organization's erase bookkeeping afresh: its
+    // next revocation tells the erase listeners again (names kept in memory
+    // must go with it).
+    _erasureAnnounced.remove(org);
+    _erasureFailures.remove(org);
+    _erasureNames.remove(org);
     try {
       // Requests that already sent a refresh credential must finish storing
       // its replacement before we start the secure publication transaction.
@@ -1014,7 +1025,7 @@ class ApiClient implements OrganizerPinStore {
     if (_closed || _state.orgs[org]?.pairingId != binding.pairingId) return;
     final wasSelected = _state.selected == org;
     if (journaled) _journalErasures.add(org);
-    _eraseAutomatically(org);
+    _eraseAutomatically(org, orgName: binding.orgName);
     final written = _forgetTokens(org);
     if (revoked && !_revoked.isClosed) {
       _revoked
@@ -1024,43 +1035,145 @@ class ApiClient implements OrganizerPinStore {
   }
 
   final List<void Function(String orgId)> _erasedListeners = [];
-  final List<Future<void> Function(String orgId, {required bool strict})>
-      _localErasers = [];
+  final List<LocalEraser> _localErasers = [];
 
   /// Resume scoped journal cleanups once all local erasers are registered.
+  /// Also an automatic erase that failed earlier (its organization is still
+  /// in [deferredErasure] with no tokens) is tried again here: at start, and
+  /// a second after a failure.
   void resumeSelectionErasures() {
     _journalRecoveryStarted = true;
     if (_closed || _phoneWipeRecorded || _localErasers.isEmpty) return;
-    for (final org in _journalErasures.toList()) {
+    final waitingPublication = hasPendingPairPublication ||
+        _pendingSelectionWrite != null ||
+        _selectingOrganization ||
+        _repairingSelection;
+    for (final org in {..._journalErasures, ..._deferredErasure}) {
       if (!_state.orgs.containsKey(org) &&
           !_automaticErasures.containsKey(org) &&
-          !_replacing.contains(org)) {
-        _eraseAutomatically(org);
+          !_replacing.contains(org) &&
+          !_leaving.contains(org) &&
+          !_erasureRetries.containsKey(org) &&
+          (_journalErasures.contains(org) || !waitingPublication)) {
+        _eraseAutomatically(org, orgName: _erasureNames[org]);
       }
     }
+    unawaited(dropPinIfUnused());
   }
 
-  void _eraseAutomatically(String org) {
+  /// Failed automatic erases: how many tries failed, the timer of the next
+  /// one, the organization's name as the first try knew it.
+  final Map<String, int> _erasureFailures = {};
+  final Map<String, Timer> _erasureRetries = {};
+  final Map<String, String> _erasureNames = {};
+
+  /// Organizations whose erase listeners were told in this run: a retry
+  /// calls only the local erasers (the tokens are long gone, and a listener
+  /// must not reset the organization in use every time).
+  final Set<String> _erasureAnnounced = {};
+
+  static const _maxErasureRetry = Duration(minutes: 5);
+
+  void _retryErasureLater(String org) {
+    if (_closed || _erasureRetries.containsKey(org)) return;
+    final n = _erasureFailures[org] = (_erasureFailures[org] ?? 0) + 1;
+    final seconds = 1 << (n - 1).clamp(0, 9);
+    final wait = Duration(seconds: seconds) < _maxErasureRetry
+        ? Duration(seconds: seconds)
+        : _maxErasureRetry;
+    _erasureRetries[org] = Timer(wait, () {
+      _erasureRetries.remove(org);
+      if (_closed ||
+          _phoneWipeRecorded ||
+          _state.orgs.containsKey(org) ||
+          !_deferredErasure.contains(org) ||
+          _automaticErasures.containsKey(org) ||
+          _replacing.contains(org) ||
+          _leaving.contains(org)) {
+        return;
+      }
+      if (hasPendingPairPublication ||
+          _pendingSelectionWrite != null ||
+          _selectingOrganization ||
+          _repairingSelection) {
+        _erasureFailures[org] = n - 1; // not a failed try: wait as long again
+        _retryErasureLater(org);
+        return;
+      }
+      _eraseAutomatically(org, orgName: _erasureNames[org]);
+    });
+  }
+
+  /// Asked before the PIN of a phone with no organization is let go: whether
+  /// records of scans are still kept after a revocation (their clearing
+  /// needs the PIN). Set by the offline engine; null means nothing is kept.
+  Future<bool> Function()? keptRecordsCheck;
+
+  /// The organizer PIN protects the organizations on this phone and the
+  /// records kept after a revocation. With neither left (the organizer
+  /// revoked the phone, or the kept records were cleared) there is nothing
+  /// to protect: the PIN goes, so a phone whose PIN was forgotten is free
+  /// again after a revocation in the bot.
+  Future<void> dropPinIfUnused() async {
+    bool unused() =>
+        _loaded &&
+        !_closed &&
+        !_phoneWipeRecorded &&
+        _organizerPin != null &&
+        _state.orgs.isEmpty &&
+        _deferredErasure.isEmpty &&
+        _automaticErasures.isEmpty &&
+        _unrecordedInvalidations.isEmpty &&
+        !committingBindingChange &&
+        !hasPendingPairPublication;
+    if (!unused()) return;
+    final pin = _organizerPin;
+    final check = keptRecordsCheck;
+    try {
+      if (check != null && await check()) return;
+    } catch (_) {
+      return; // not known: the PIN stays
+    }
+    if (!unused() || _organizerPin != pin) return;
+    _organizerPin = null;
+    _dirty = true;
+    await _persist();
+  }
+
+  /// A revocation, a forgotten binding or a journaled erase found at start:
+  /// the tokens and the offline copies go, the records of scans the server
+  /// has not taken stay on the phone until the person clears them.
+  void _eraseAutomatically(String org, {String? orgName}) {
     _deferredErasure = Set.unmodifiable({..._deferredErasure, org});
-    final cleanup = _notifyErased(org, strict: true);
+    if (orgName != null && orgName.trim().isNotEmpty) {
+      _erasureNames[org] = orgName;
+    }
+    final announce = _erasureAnnounced.add(org);
+    final cleanup = _notifyErased(org,
+        strict: true,
+        keepScans: true,
+        orgName: orgName ?? _erasureNames[org],
+        listeners: announce);
     _automaticErasures[org] = cleanup;
     unawaited(cleanup.then((_) {
       if (!identical(_automaticErasures[org], cleanup)) return;
       _automaticErasures.remove(org);
       _journalErasures.remove(org);
+      _erasureFailures.remove(org);
+      _erasureNames.remove(org);
+      _erasureAnnounced.remove(org);
       if (_phoneWipeRecorded) return;
       _deferredErasure = Set.unmodifiable(_deferredErasure.difference({org}));
       _dirty = true;
       unawaited(_persist());
+      unawaited(dropPinIfUnused());
     }, onError: (Object _, StackTrace __) {
       if (identical(_automaticErasures[org], cleanup)) {
         _automaticErasures.remove(org);
-        if (_journalErasures.contains(org) && !_closed) {
-          _journalErasureRetry ??= Timer(const Duration(seconds: 1), () {
-            _journalErasureRetry = null;
-            resumeSelectionErasures();
-          });
-        }
+        // The organization stays in [deferredErasure] (nothing of it is
+        // used) until a later try succeeds: tried again after 1, 2, 4...
+        // seconds, at most every 5 minutes, and at the next start.
+        _retryErasureLater(org);
       }
     }));
   }
@@ -1075,13 +1188,26 @@ class ApiClient implements OrganizerPinStore {
 
   /// Registers persistent local data that must be removed with an organization.
   void Function() addLocalEraser(
-      Future<void> Function(String orgId, {required bool strict}) eraser) {
+          Future<void> Function(String orgId, {required bool strict}) eraser) =>
+      addScanKeepingEraser((org,
+              {required strict, required keepScans, orgName}) =>
+          eraser(org, strict: strict));
+
+  /// Like [addLocalEraser], for data that holds records of scans: with
+  /// `keepScans` (an erase the person did not ask for: a revocation) those
+  /// records stay, everything else of the organization goes. [orgName] is
+  /// the organization's name when it is known.
+  void Function() addScanKeepingEraser(LocalEraser eraser) {
     _localErasers.add(eraser);
     return () => _localErasers.remove(eraser);
   }
 
-  Future<void> _notifyErased(String orgId, {bool strict = false}) async {
-    for (final l in List.of(_erasedListeners)) {
+  Future<void> _notifyErased(String orgId,
+      {bool strict = false,
+      bool keepScans = false,
+      String? orgName,
+      bool listeners = true}) async {
+    for (final l in listeners ? List.of(_erasedListeners) : const []) {
       try {
         l(orgId);
       } catch (_) {
@@ -1091,7 +1217,8 @@ class ApiClient implements OrganizerPinStore {
     try {
       await Future.wait([
         for (final eraser in List.of(_localErasers))
-          Future.sync(() => eraser(orgId, strict: strict)),
+          Future.sync(() => eraser(orgId,
+              strict: strict, keepScans: keepScans, orgName: orgName)),
       ]);
     } catch (_) {
       if (strict) rethrow;
@@ -1689,6 +1816,10 @@ class ApiClient implements OrganizerPinStore {
     _rawRecoveryRenewals.clear();
     _invalidationRetry?.cancel();
     _journalErasureRetry?.cancel();
+    for (final t in _erasureRetries.values) {
+      t.cancel();
+    }
+    _erasureRetries.clear();
     if (!_revoked.isClosed) unawaited(_revoked.close());
     try {
       _http.close();

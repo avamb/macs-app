@@ -9,7 +9,7 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get appTitle => 'Arena: контроль входа';
+  String get appTitle => 'Arena MACS';
 
   @override
   String get navSessions => 'Сеансы';
@@ -1048,7 +1048,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'В журнале нет номеров билетов, имён гостей, адресов почты и ключей доступа. Куда отправить его, решаете вы.';
 
   @override
-  String get logShareSubject => 'Журнал сканера Arena';
+  String get logShareSubject => 'Журнал Arena MACS';
 
   @override
   String get logShareFailed => 'Не удалось открыть меню «Поделиться».';
@@ -1058,7 +1058,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'В этой версии приложения не указан адрес поддержки.';
 
   @override
-  String get supportMailSubject => 'Сканер Arena: нужна помощь';
+  String get supportMailSubject => 'Arena MACS: нужна помощь';
 
   @override
   String get supportMailIntro => 'Опишите, что произошло:';
@@ -1120,4 +1120,70 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get organizationRefreshUncertain =>
       'Не удалось подтвердить последний вход. Попросите у организатора новый код привязки. Неотправленные сканы остались на телефоне. Перед повторной привязкой прочтите предупреждение о сохранённых сканах.';
+
+  @override
+  String keptRevokedRecords(int count, String org) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count записи о входах не дошли до сервера (организация «$org», телефон отозван).',
+      many:
+          '$count записей о входах не дошли до сервера (организация «$org», телефон отозван).',
+      few:
+          '$count записи о входах не дошли до сервера (организация «$org», телефон отозван).',
+      one:
+          '$count запись о входе не дошла до сервера (организация «$org», телефон отозван).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String keptRevokedFilesOnly(String org) {
+    return 'Организация «$org» отозвала этот телефон. На нём остались сохранённые записи о входах.';
+  }
+
+  @override
+  String get keptRevokedHint =>
+      'С этого телефона их уже не выгрузить на сервер. Отправьте выгрузку организатору.';
+
+  @override
+  String get keptRevokedExport => 'Отправить выгрузку';
+
+  @override
+  String get keptRevokedExportSubject =>
+      'Arena: записи о входах, не дошедшие до сервера';
+
+  @override
+  String get keptRevokedClear => 'Очистить';
+
+  @override
+  String get keptRevokedClearTitle => 'Удалить записи о входах?';
+
+  @override
+  String keptRevokedClearBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count записи о входах будут удалены с телефона навсегда. Сначала отправьте выгрузку.',
+      many:
+          '$count записей о входах будут удалены с телефона навсегда. Сначала отправьте выгрузку.',
+      few:
+          '$count записи о входах будут удалены с телефона навсегда. Сначала отправьте выгрузку.',
+      one:
+          '$count запись о входе будет удалена с телефона навсегда. Сначала отправьте выгрузку.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptRevokedClearConfirm => 'Удалить';
+
+  @override
+  String get keptRevokedClearFailed => 'Записи не удалены.';
+
+  @override
+  String get organizerPinForgotHelp =>
+      'PIN знает организатор. Если PIN забыт, организатор отзывает этот телефон в боте: «Контролёры» → устройство. Отвязать телефон без PIN нельзя.';
 }

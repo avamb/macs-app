@@ -9,7 +9,7 @@ class AppLocalizationsHe extends AppLocalizations {
   AppLocalizationsHe([String locale = 'he']) : super(locale);
 
   @override
-  String get appTitle => 'Arena: בקרת כניסה';
+  String get appTitle => 'Arena MACS';
 
   @override
   String get navSessions => 'מופעים';
@@ -992,7 +992,7 @@ class AppLocalizationsHe extends AppLocalizations {
       'היומן אינו כולל מספרי כרטיסים, שמות אורחים, כתובות דוא\"ל או מפתחות גישה. אתם בוחרים לאן לשלוח אותו.';
 
   @override
-  String get logShareSubject => 'יומן סורק Arena';
+  String get logShareSubject => 'יומן Arena MACS';
 
   @override
   String get logShareFailed => 'לא ניתן היה לפתוח את תפריט השיתוף.';
@@ -1001,7 +1001,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get supportNoAddress => 'בגרסה זו של האפליקציה לא הוגדרה כתובת תמיכה.';
 
   @override
-  String get supportMailSubject => 'סורק Arena: נדרשת עזרה';
+  String get supportMailSubject => 'Arena MACS: נדרשת עזרה';
 
   @override
   String get supportMailIntro => 'תארו מה קרה:';
@@ -1061,4 +1061,57 @@ class AppLocalizationsHe extends AppLocalizations {
   @override
   String get organizationRefreshUncertain =>
       'לא ניתן לאמת את הכניסה האחרונה. בקשו מהמארגנים קוד שיוך חדש. הסריקות שממתינות לשליחה עדיין בטלפון. לפני השיוך מחדש, קראו את האזהרה על הסריקות השמורות.';
+
+  @override
+  String keptRevokedRecords(int count, String org) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count רשומות כניסה לא הגיעו לשרת (הארגון $org, הטלפון בוטל).',
+      one: 'רשומת כניסה אחת לא הגיעה לשרת (הארגון $org, הטלפון בוטל).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String keptRevokedFilesOnly(String org) {
+    return 'הארגון $org ביטל את הטלפון הזה. נשארו בו רשומות כניסה שמורות.';
+  }
+
+  @override
+  String get keptRevokedHint =>
+      'הטלפון הזה כבר לא יכול להעלות אותן. שלחו את הייצוא למארגן.';
+
+  @override
+  String get keptRevokedExport => 'שליחת ייצוא';
+
+  @override
+  String get keptRevokedExportSubject => 'Arena: רשומות כניסה שלא הגיעו לשרת';
+
+  @override
+  String get keptRevokedClear => 'ניקוי';
+
+  @override
+  String get keptRevokedClearTitle => 'למחוק את רשומות הכניסה?';
+
+  @override
+  String keptRevokedClearBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count רשומות כניסה יימחקו מהטלפון לצמיתות. שלחו קודם את הייצוא.',
+      one: 'רשומת כניסה אחת תימחק מהטלפון לצמיתות. שלחו קודם את הייצוא.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptRevokedClearConfirm => 'מחיקה';
+
+  @override
+  String get keptRevokedClearFailed => 'הרשומות לא נמחקו.';
+
+  @override
+  String get organizerPinForgotHelp =>
+      'המארגן יודע את הקוד. אם הקוד נשכח, המארגן מבטל את הטלפון הזה בבוט: „בודקים“ ← המכשיר. אי אפשר לנתק את הטלפון בלי הקוד.';
 }

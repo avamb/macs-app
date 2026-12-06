@@ -903,7 +903,13 @@ class ApiScanRepository
         _now = now ?? DateTime.now,
         _random = random ?? Random.secure(),
         _offline = offline {
-    _removeListener = _client.addErasedListener((_) => _forget());
+    // Only an erase of the organization in use (or with none in use) drops
+    // what this screen remembers: a scan of the organization in use stays
+    // valid while another one is erased.
+    _removeListener = _client.addErasedListener((org) {
+      final selected = _client.state.selected;
+      if (selected == null || selected == org) _forget();
+    });
     final e = _offline;
     if (e != null) {
       e.onLink = (ok) => ok ? _ok() : _failed();

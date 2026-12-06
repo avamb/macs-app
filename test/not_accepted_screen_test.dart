@@ -8,6 +8,7 @@ import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
 import 'package:arenasoldout_macs/features/scan/not_accepted_screen.dart';
 import 'package:arenasoldout_macs/features/scan/scan_screen.dart';
+import 'package:arenasoldout_macs/security/organizer_pin.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -162,6 +163,49 @@ void main() {
         reason: 'exactly the records shown');
     expect(find.byType(ScanScreen), findsOneWidget);
     expect(key('not-accepted'), findsNothing);
+  });
+
+  testWidgets('with an organizer PIN set, nothing is deleted without it',
+      (tester) async {
+    final pin = OrganizerPin(MemoryOrganizerPinStore(), iterations: 2);
+    await pin.set('123456');
+    final scan = _Scan(List.of(_records));
+    final c = await pumpApp(tester,
+        device: organizer,
+        go: '/sessions',
+        engine: FakeScanEngine(),
+        overrides: [
+          scanRepositoryProvider.overrideWithValue(scan),
+          organizerPinProvider.overrideWithValue(pin),
+        ]);
+    unawaited(routerOf(c).push('/session/s1/scan'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('not-accepted-open'));
+    await tester.pumpAndSettle();
+    Future<void> toPin() async {
+      await tester.tap(key('not-accepted-delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('not-accepted-delete-yes'));
+      await tester.pumpAndSettle();
+      expect(key('organizer-pin-dialog'), findsOneWidget);
+    }
+
+    await toPin();
+    await tester.tap(key('organizer-pin-forgot'));
+    await tester.pumpAndSettle();
+    expect(key('organizer-pin-forgot-help'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(scan.cleared, isEmpty);
+    expect(find.byType(NotAcceptedScreen), findsOneWidget);
+
+    await toPin();
+    await tester.enterText(key('organizer-pin-current'), '123456');
+    await tester.tap(key('organizer-pin-submit'));
+    await tester.pumpAndSettle();
+    expect(scan.clearedIds, [
+      ['a']
+    ]);
   });
 
   testWidgets('a closed pass shows them too; deleting finishes the close',

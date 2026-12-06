@@ -9,7 +9,7 @@ class AppLocalizationsCs extends AppLocalizations {
   AppLocalizationsCs([String locale = 'cs']) : super(locale);
 
   @override
-  String get appTitle => 'Arena: kontrola vstupu';
+  String get appTitle => 'Arena MACS';
 
   @override
   String get navSessions => 'Představení';
@@ -1047,7 +1047,7 @@ class AppLocalizationsCs extends AppLocalizations {
       'Záznam neobsahuje čísla vstupenek, jména hostů, e-mailové adresy ani přístupové klíče. Kam ho pošlete, rozhodujete vy.';
 
   @override
-  String get logShareSubject => 'Záznam skeneru Arena';
+  String get logShareSubject => 'Záznam Arena MACS';
 
   @override
   String get logShareFailed => 'Nabídku sdílení se nepodařilo otevřít.';
@@ -1057,7 +1057,7 @@ class AppLocalizationsCs extends AppLocalizations {
       'V této verzi aplikace není nastavena adresa podpory.';
 
   @override
-  String get supportMailSubject => 'Skener Arena: potřebuji pomoc';
+  String get supportMailSubject => 'Arena MACS: potřebuji pomoc';
 
   @override
   String get supportMailIntro => 'Popište, co se stalo:';
@@ -1118,4 +1118,70 @@ class AppLocalizationsCs extends AppLocalizations {
   @override
   String get organizationRefreshUncertain =>
       'Poslední přihlášení se nepodařilo ověřit. Požádejte organizátora o nový párovací kód. Neodeslané skeny zůstaly v telefonu. Před novým párováním si přečtěte upozornění na uložené skeny.';
+
+  @override
+  String keptRevokedRecords(int count, String org) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count záznamů o vstupech se nedostalo na server (organizace $org, telefon odvolán).',
+      many:
+          '$count záznamů o vstupech se nedostalo na server (organizace $org, telefon odvolán).',
+      few:
+          '$count záznamy o vstupech se nedostaly na server (organizace $org, telefon odvolán).',
+      one:
+          '$count záznam o vstupu se nedostal na server (organizace $org, telefon odvolán).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String keptRevokedFilesOnly(String org) {
+    return 'Organizace $org odvolala tento telefon. Uložené záznamy o vstupech v něm zůstaly.';
+  }
+
+  @override
+  String get keptRevokedHint =>
+      'Z tohoto telefonu je už na server nahrát nelze. Pošlete export organizátorovi.';
+
+  @override
+  String get keptRevokedExport => 'Odeslat export';
+
+  @override
+  String get keptRevokedExportSubject =>
+      'Arena: záznamy o vstupech, které se nedostaly na server';
+
+  @override
+  String get keptRevokedClear => 'Vymazat';
+
+  @override
+  String get keptRevokedClearTitle => 'Smazat záznamy o vstupech?';
+
+  @override
+  String keptRevokedClearBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count záznamů o vstupech bude z telefonu natrvalo smazáno. Nejdřív odešlete export.',
+      many:
+          '$count záznamů o vstupech bude z telefonu natrvalo smazáno. Nejdřív odešlete export.',
+      few:
+          '$count záznamy o vstupech budou z telefonu natrvalo smazány. Nejdřív odešlete export.',
+      one:
+          '$count záznam o vstupu bude z telefonu natrvalo smazán. Nejdřív odešlete export.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptRevokedClearConfirm => 'Smazat';
+
+  @override
+  String get keptRevokedClearFailed => 'Záznamy nebyly smazány.';
+
+  @override
+  String get organizerPinForgotHelp =>
+      'PIN zná organizátor. Pokud je zapomenutý, organizátor odvolá tento telefon v botu: „Kontroloři“ → zařízení. Bez PIN telefon odpojit nelze.';
 }

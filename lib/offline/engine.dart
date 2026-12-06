@@ -10,9 +10,12 @@
 /// when the whole answer arrived.
 ///
 /// Everything is per organization: its files and key are erased together when
-/// the client erases its tokens (disconnect, forget, revocation, pairing
-/// again). Nothing here throws to the caller; a failure leaves the copy and
-/// the queue as they were.
+/// the client erases its tokens on the person's request (disconnect, pairing
+/// again). An erase the person did not ask for (revocation, forget) takes the
+/// copies but keeps the records the server has not taken, with their key,
+/// until the person clears them ([keptAfterRevocation], [clearKept]).
+/// Nothing here throws to the caller; a failure leaves the copy and the queue
+/// as they were.
 library;
 
 import 'dart:async';
@@ -28,6 +31,7 @@ import '../data/repositories.dart'
         ScanNotConfirmedException;
 import '../domain/models.dart';
 import 'copy.dart';
+import 'crypto.dart';
 import 'decider.dart';
 import 'store.dart';
 import 'sync.dart';
@@ -62,7 +66,8 @@ class OfflineEngine {
         _now = now ?? DateTime.now,
         _down = downloader ?? CopyDownloader(client),
         _storageCheck = storageCheck {
-    _removeListener = client.addLocalEraser(_onErased);
+    _removeListener = client.addScanKeepingEraser(_onErased);
+    client.keptRecordsCheck = hasKeptRecords;
     _removeClockListener = this.clock.addListener(_onClockChanged);
     store.onDropped = (s) {
       s.namesTimer?.cancel();
@@ -165,6 +170,9 @@ class OfflineEngine {
   void dispose() {
     _closed = true;
     _removeListener();
+    if (client.keptRecordsCheck == hasKeptRecords) {
+      client.keptRecordsCheck = null;
+    }
     _removeClockListener();
     for (final s in store.loadedAll()) {
       s.namesTimer?.cancel();
@@ -231,7 +239,8 @@ class OfflineEngine {
 
   // ---- erase --------------------------------------------------------------
 
-  Future<void> _onErased(String org, {required bool strict}) {
+  Future<void> _onErased(String org,
+      {required bool strict, bool keepScans = false, String? orgName}) {
     // every hold of the old device, the upload's ('up|<org>') included
     _holdUntil.removeWhere(
         (k, _) => k.startsWith('$org|') || k == org || k == 'up|$org');
@@ -250,7 +259,9 @@ class OfflineEngine {
           // A new wipe retries local deletions that failed earlier.
         }
       }
-      await store.eraseOrg(org, strict: strict);
+      await store.eraseOrg(org,
+          strict: strict, keepScans: keepScans, orgName: orgName);
+      if (keepScans) _keptChanged();
     })();
     _erasing[org] = f;
     return f.whenComplete(() {
@@ -1488,6 +1499,175 @@ class OfflineEngine {
       store.hasUnattributedScannerData(organizations);
 
   Future<void> eraseRemainingScannerData() => store.eraseRemainingScannerData();
+
+  // ---- kept after a revocation -------------------------------------------
+
+  /// Called whenever what is kept after a revocation may have changed (a
+  /// revocation's erase ended, the person cleared it).
+  void Function()? onKeptChanged;
+
+  void _keptChanged() {
+    try {
+      onKeptChanged?.call();
+    } catch (_) {}
+  }
+
+  Future<void> _afterAllErasing() async {
+    for (final erasing in _erasing.values.toList()) {
+      try {
+        await erasing;
+      } catch (_) {
+        // what is on disk now is what is shown
+      }
+    }
+  }
+
+  /// Whether any kept store holds anything (asked before the PIN of a phone
+  /// with no organization is let go). True when that cannot be checked.
+  Future<bool> hasKeptRecords() => store.hasKeptFiles();
+
+  /// The records of scans kept on this phone after a revocation, per
+  /// organization ([keptStoreId]): never uploaded, never decided by, shown
+  /// until the person clears them. Throws when the storage cannot be listed.
+  Future<List<KeptAfterRevocation>> keptAfterRevocation() async {
+    if (client.phoneWipePending) return const [];
+    await _afterAllErasing();
+    final out = <KeptAfterRevocation>[];
+    for (final kid in await store.keptStoreIds()) {
+      final kept = await _keptOf(kid);
+      if (kept.any) out.add(kept);
+    }
+    return out;
+  }
+
+  Future<KeptAfterRevocation> _keptOf(String kid) async {
+    final org = orgOfKeptStoreId(kid);
+    if (!await usable) {
+      return KeptAfterRevocation(
+          orgId: org, unreadable: await store.queueFilesOnDisk(kid));
+    }
+    final (:states, :setAside) = await store.requireCompleteListing(kid);
+    var unsent = 0;
+    var notAccepted = 0;
+    var unreadable = setAside;
+    var name = '';
+    for (final s in states) {
+      unsent += s.queue.length;
+      notAccepted += s.rejected.length;
+      if (s.unreadable) unreadable++;
+      if (name.isEmpty) name = s.keptOrgName ?? '';
+    }
+    return KeptAfterRevocation(
+        orgId: org,
+        orgName: name,
+        unsent: unsent,
+        notAccepted: notAccepted,
+        unreadable: unreadable);
+  }
+
+  /// The records kept for [org] after its revocation as plain text for the
+  /// share sheet: one line per record with the time of the scan, the ticket
+  /// number or code, the kind, the phone's decision and the session. Never a
+  /// name. Null when nothing is kept for [org].
+  Future<String?> exportKept(String org) async {
+    if (client.phoneWipePending) return null;
+    await _afterAllErasing();
+    final kid = keptStoreId(org);
+    final rows = <(DateTime, String)>[];
+    var unreadable = 0;
+    var unsent = 0;
+    var notAccepted = 0;
+    var name = '';
+    String cell(Object? v) =>
+        '${v ?? ''}'.replaceAll(RegExp(r'[;\r\n]'), ' ').trim();
+    String row(Map<String, dynamic> record, String ticket, String code,
+        String sessionId, String status) {
+      final o = record['offline'];
+      final verdict = o is Map ? o['verdict'] : null;
+      final ticketCell = ticket.isNotEmpty ? ticket : record['ticket_id'];
+      return [
+        record['scanned_at'],
+        record['kind'],
+        ticketCell,
+        code.isNotEmpty ? code : record['code'],
+        verdict,
+        sessionId,
+        status,
+        record['target_scan_id'],
+        record['scan_id'],
+      ].map(cell).join(';');
+    }
+
+    if (await usable) {
+      final (:states, :setAside) = await store.requireCompleteListing(kid);
+      unreadable = setAside;
+      for (final s in states) {
+        if (s.unreadable) unreadable++;
+        if (name.isEmpty) name = s.keptOrgName ?? '';
+        for (final q in s.queue) {
+          unsent++;
+          rows.add((
+            q.scannedAt,
+            row(q.record, q.ticketNumber ?? '', q.code, s.sessionId, 'unsent')
+          ));
+        }
+        for (final r in s.rejected) {
+          notAccepted++;
+          rows.add((
+            DateTime.tryParse('${r.record['scanned_at']}') ?? r.at,
+            row(r.record, r.ticketNumber ?? '', r.code, s.sessionId,
+                'not_accepted:${r.reason}')
+          ));
+        }
+      }
+    } else {
+      unreadable = await store.queueFilesOnDisk(kid);
+    }
+    if (unsent + notAccepted + unreadable == 0) return null;
+    rows.sort((a, b) => a.$1.compareTo(b.$1));
+    return [
+      'Arena scanner: records of entries not delivered to the server',
+      'organization: ${cell(name)} ($org)',
+      'device revoked; records: ${unsent + notAccepted} '
+          '(unsent $unsent, not accepted $notAccepted); '
+          'unreadable files: $unreadable',
+      'scanned_at;kind;ticket;code;phone_decision;session;status;'
+          'target_scan_id;scan_id',
+      for (final r in rows) r.$2,
+    ].join('\n');
+  }
+
+  /// The person cleared what was kept for [org] after its revocation (the
+  /// caller asked for the confirmation and the PIN): the kept store's files
+  /// and key go. A pairing of [org] is not touched. Afterwards a phone with
+  /// no organization and nothing kept lets its PIN go.
+  ///
+  /// With [expected] (what the person confirmed) only exactly that is
+  /// cleared: when the records changed meanwhile (the same organization was
+  /// revoked again during the question) nothing is deleted and
+  /// [KeptRecordsChanged] says what is kept now.
+  Future<bool> clearKept(String org, {KeptAfterRevocation? expected}) async {
+    if (client.phoneWipePending) return false;
+    final kid = keptStoreId(org);
+    await _afterAllErasing();
+    try {
+      await store.inKeptStore(kid, () async {
+        if (expected != null) {
+          final now = await _keptOf(kid);
+          if (now.unsent != expected.unsent ||
+              now.notAccepted != expected.notAccepted ||
+              now.unreadable != expected.unreadable) {
+            throw KeptRecordsChanged(now);
+          }
+        }
+        await store.eraseOrg(kid, strict: true);
+      });
+    } finally {
+      _keptChanged();
+    }
+    await client.dropPinIfUnused();
+    return true;
+  }
 
   /// Records the server did not accept, over all sessions of [org].
   Future<int> notAccepted(String org) async {

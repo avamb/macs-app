@@ -136,6 +136,9 @@ final Provider<OfflineEngine?> offlineEngineProvider =
     // iOS: no offline copy unless its directory is out of every backup
     storageCheck: files.prepare,
   );
+  engine.onKeptChanged = () => scheduleMicrotask(() {
+        if (active) ref.read(_keptAfterRevocationRevision.notifier).state++;
+      });
   engine.onWiped = (org) {
     final d = ref.read(deviceRepositoryProvider);
     if (d is ApiDeviceRepository) d.orgWiped(org);
@@ -336,9 +339,40 @@ typedef _PinBinding = ({
 });
 
 class UnpairPermission {
-  UnpairPermission._(this._isCurrent);
+  UnpairPermission._(this._isCurrent, this._pinVerified);
   final bool Function() _isCurrent;
+
+  /// The PIN was entered for this permission.
+  bool _pinVerified;
 }
+
+typedef _PassExit = ({bool Function() current, bool pinVerified});
+
+/// Bumped whenever what was kept after a revocation may have changed.
+final _keptAfterRevocationRevision = StateProvider<int>((ref) => 0);
+
+/// Records of scans left on this phone by organizations whose device the
+/// server revoked (no tokens, so they cannot be uploaded): shown on the
+/// pairing screen and in Settings until the person clears them. Empty in the
+/// demo build, in the browser and when the storage cannot be read.
+final keptAfterRevocationProvider =
+    FutureProvider.autoDispose<List<KeptAfterRevocation>>((ref) async {
+  ref.watch(_keptAfterRevocationRevision);
+  ref.watch(deviceProvider);
+  ref.watch(pairedOrganizationsProvider);
+  final OfflineEngine? engine;
+  try {
+    engine = ref.watch(offlineEngineProvider);
+  } catch (_) {
+    return const []; // a build or a test without the real client
+  }
+  if (engine == null) return const [];
+  try {
+    return await engine.keptAfterRevocation();
+  } catch (_) {
+    return const [];
+  }
+});
 
 /// The paired device; null sends the router to the pairing screen.
 class DeviceController extends Notifier<DeviceInfo?> {
@@ -358,6 +392,7 @@ class DeviceController extends Notifier<DeviceInfo?> {
         ref
             .read(revokedNoticeProvider.notifier)
             .set(RevokedInfo(c.revokedOrgName ?? ''));
+        ref.read(_keptAfterRevocationRevision.notifier).state++;
       }
     });
     ref.onDispose(sub.cancel);
@@ -400,11 +435,15 @@ class DeviceController extends Notifier<DeviceInfo?> {
   }
 
   Future<bool Function()?> _authorizePassExit(
+          Future<bool> Function()? confirmPin) async =>
+      (await _authorizePassExitWithPin(confirmPin))?.current;
+
+  Future<_PassExit?> _authorizePassExitWithPin(
       Future<bool> Function()? confirmPin) async {
     final binding = _pinBinding();
     bool current() => !needsUnpairRecovery && _pinBinding() == binding;
     if (binding.role == DeviceRole.organizer || !binding.hasOrganizations) {
-      return current() ? current : null;
+      return current() ? (current: current, pinVerified: false) : null;
     }
     try {
       final pin = ref.read(organizerPinProvider);
@@ -413,7 +452,9 @@ class DeviceController extends Notifier<DeviceInfo?> {
         return null;
       }
       bool currentWithPin() => current() && pin.cachedRevision == revision;
-      return currentWithPin() ? currentWithPin : null;
+      return currentWithPin()
+          ? (current: currentWithPin, pinVerified: revision != null)
+          : null;
     } catch (_) {
       return null;
     }
@@ -421,8 +462,81 @@ class DeviceController extends Notifier<DeviceInfo?> {
 
   Future<UnpairPermission?> authorizeUnpair(
       Future<bool> Function() confirmPin) async {
-    final permission = await _authorizePassExit(confirmPin);
-    return permission == null ? null : UnpairPermission._(permission);
+    final permission = await _authorizePassExitWithPin(confirmPin);
+    return permission == null
+        ? null
+        : UnpairPermission._(permission.current, permission.pinVerified);
+  }
+
+  /// Records on this phone (unsent, not accepted, unreadable, kept after a
+  /// revocation) are deleted only with the PIN when one is set: asked here
+  /// unless it was already entered for [permission]. False on "cancel", a
+  /// wrong PIN or a PIN that cannot be read.
+  Future<bool> confirmPinForErasing(
+      UnpairPermission permission, Future<bool> Function() confirmPin) async {
+    if (permission._pinVerified) return true;
+    final ok = await _pinForErasing(confirmPin);
+    if (ok) permission._pinVerified = true;
+    return ok;
+  }
+
+  /// Records on this phone are deleted only with the PIN when one is set
+  /// (the list of scans the server did not accept, for one): true when no
+  /// PIN is set or it was entered.
+  Future<bool> confirmPinForDeletingRecords(
+          Future<bool> Function() confirmPin) =>
+      _pinForErasing(confirmPin);
+
+  Future<bool> _pinForErasing(Future<bool> Function()? confirmPin) async {
+    try {
+      final pin = ref.read(organizerPinProvider);
+      if (await pin.readRevision() == null) return true;
+      return confirmPin != null && await confirmPin();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  OfflineEngine? _offlineEngine() {
+    try {
+      return ref.read(offlineEngineProvider);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The records kept for [org] after its device was revoked, as text for
+  /// the share sheet (never a name). Null when there is nothing to send.
+  Future<String?> exportKeptAfterRevocation(String org) async {
+    try {
+      return await _offlineEngine()?.exportKept(org);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Clears the records kept for [org] after its device was revoked. The
+  /// caller asked the person to confirm (with the count); the PIN is asked
+  /// here when one is set. True when they are gone.
+  ///
+  /// [expected] is what the person confirmed: when the kept records changed
+  /// meanwhile nothing is deleted and [KeptRecordsChanged] is thrown, for
+  /// the question to be asked again.
+  Future<bool> clearKeptAfterRevocation(
+      String org, Future<bool> Function() confirmPin,
+      {KeptAfterRevocation? expected}) async {
+    final engine = _offlineEngine();
+    if (engine == null) return false;
+    try {
+      if (!await _pinForErasing(confirmPin)) return false;
+      return await engine.clearKept(org, expected: expected);
+    } on KeptRecordsChanged {
+      rethrow;
+    } catch (_) {
+      return false;
+    } finally {
+      ref.read(_keptAfterRevocationRevision.notifier).state++;
+    }
   }
 
   Future<bool> setOrganizerPin(String pin, {String? current}) async {
@@ -447,17 +561,32 @@ class DeviceController extends Notifier<DeviceInfo?> {
       Future<bool> Function(KeptScans kept)? confirmKept,
       Future<bool> Function()? confirmPin}) async {
     try {
-      final canPair = await _authorizePassExit(confirmPin);
+      final exit = await _authorizePassExitWithPin(confirmPin);
+      final canPair = exit?.current;
       if (canPair == null || !canPair()) {
         return const PairError(PairFailure.pinRequired);
       }
+      // Pairing an organization again deletes what the phone kept of it:
+      // only after the question with the count, and with the PIN when one
+      // is set (asked once).
+      var pinVerified = exit!.pinVerified;
+      Future<bool> withPin(bool confirmed) async {
+        if (!confirmed) return false;
+        if (pinVerified) return true;
+        return pinVerified = await _pinForErasing(confirmPin);
+      }
+
       final repo = ref.read(deviceRepositoryProvider);
       if (repo is ApiDeviceRepository) ref.read(sessionsRepositoryProvider);
       final info = repo is ApiDeviceRepository
           ? await repo.pairConfirming(linkOrCode,
               controllerName: controllerName,
-              confirmUnsent: confirmUnsent,
-              confirmKept: confirmKept,
+              confirmUnsent: confirmUnsent == null
+                  ? null
+                  : (n) async => withPin(await confirmUnsent(n)),
+              confirmKept: confirmKept == null
+                  ? null
+                  : (k) async => withPin(await confirmKept(k)),
               canPair: canPair)
           : await repo.pair(linkOrCode, controllerName: controllerName);
       if (info == null) return const PairError(PairFailure.invalid);
@@ -469,6 +598,8 @@ class DeviceController extends Notifier<DeviceInfo?> {
       return PairError(e.failure, retryAfter: e.retryAfter);
     } catch (_) {
       return const PairError(PairFailure.network);
+    } finally {
+      ref.read(_keptAfterRevocationRevision.notifier).state++;
     }
   }
 
@@ -536,6 +667,7 @@ class DeviceController extends Notifier<DeviceInfo?> {
       ref.read(pendingPairCodeProvider.notifier).set(null);
     } finally {
       ref.read(revokedNoticeProvider.notifier).set(null);
+      ref.read(_keptAfterRevocationRevision.notifier).state++;
       state = repo.current;
     }
   }

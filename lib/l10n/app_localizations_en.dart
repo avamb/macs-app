@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Arena Entry';
+  String get appTitle => 'Arena MACS';
 
   @override
   String get navSessions => 'Sessions';
@@ -1016,7 +1016,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The log has no ticket codes, guest names, e-mail addresses or tokens. You choose where to send it.';
 
   @override
-  String get logShareSubject => 'Arena scanner log';
+  String get logShareSubject => 'Arena MACS log';
 
   @override
   String get logShareFailed => 'Could not open the share menu.';
@@ -1026,7 +1026,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'The support address is not set in this version of the app.';
 
   @override
-  String get supportMailSubject => 'Arena scanner: help needed';
+  String get supportMailSubject => 'Arena MACS: help needed';
 
   @override
   String get supportMailIntro => 'Describe what happened:';
@@ -1087,4 +1087,62 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get organizationRefreshUncertain =>
       'The last sign-in could not be confirmed. Ask your organizer for a new pairing code. Pending scans are still on this phone. Review the saved scans warning before pairing again.';
+
+  @override
+  String keptRevokedRecords(int count, String org) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count entry records did not reach the server (organization $org, phone revoked).',
+      one:
+          '1 entry record did not reach the server (organization $org, phone revoked).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String keptRevokedFilesOnly(String org) {
+    return 'Organization $org revoked this phone. Saved entry records are still on it.';
+  }
+
+  @override
+  String get keptRevokedHint =>
+      'This phone can no longer upload them. Send the export to your organizer.';
+
+  @override
+  String get keptRevokedExport => 'Send export';
+
+  @override
+  String get keptRevokedExportSubject =>
+      'Arena scanner: entry records not delivered to the server';
+
+  @override
+  String get keptRevokedClear => 'Clear';
+
+  @override
+  String get keptRevokedClearTitle => 'Delete the entry records?';
+
+  @override
+  String keptRevokedClearBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count entry records will be deleted from this phone for good. Send the export first.',
+      one:
+          '1 entry record will be deleted from this phone for good. Send the export first.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptRevokedClearConfirm => 'Delete';
+
+  @override
+  String get keptRevokedClearFailed => 'The records were not deleted.';
+
+  @override
+  String get organizerPinForgotHelp =>
+      'The organizer knows the PIN. If it is forgotten, the organizer revokes this phone in the bot: “Controllers” → the device. This phone cannot be disconnected without the PIN.';
 }

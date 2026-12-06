@@ -8,6 +8,7 @@ import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
+import '../common/organizer_pin_dialog.dart';
 
 /// The route of [NotAcceptedScreen].
 const notAcceptedRoute = '/not-accepted';
@@ -49,6 +50,12 @@ class NotAcceptedScreen extends ConsumerWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
+    // deleted only with the organizer PIN, when one is set
+    if (!await ref.read(deviceProvider.notifier).confirmPinForDeletingRecords(
+            () => confirmOrganizerPin(context, ref, allowForgot: true)) ||
+        !context.mounted) {
+      return;
+    }
     final scan = ref.read(scanRepositoryProvider);
     if (scan is NotAcceptedSource) {
       final closed = ref.read(deviceProvider)?.passClosed ?? false;

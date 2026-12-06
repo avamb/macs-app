@@ -1,4 +1,4 @@
-# Декларации для магазинов: Arena Entry (рабочее имя) — 2026-11-28
+# Декларации для магазинов: Arena MACS — 2026-11-28
 
 Все источники прочитаны 2026-11-28. Ответы для форм (английский) готовы к вставке. Это не юридическая консультация; GDPR и местное право в этом исследовании не читались (см. раздел 7).
 
@@ -110,9 +110,9 @@
 
 ### Текст страницы (EN, ~190 слов)
 
-> **Delete your data — Arena Entry**
+> **Delete your data — Arena MACS**
 >
-> Arena Entry (Arena Sold Out) has no user accounts. A phone is paired to an organizer, or opens a temporary door-staff pass. You can remove your data in either way below.
+> Arena MACS (Arena Sold Out) has no user accounts. A phone is paired to an organizer, or opens a temporary door-staff pass. You can remove your data in either way below.
 >
 > **In the app:** Settings → "Delete data and unpair this phone". This signs the phone out, erases the offline ticket list, the scan queue and the stored tokens from the phone, and asks our server to delete this device's registration and its label.
 >
@@ -126,9 +126,9 @@
 
 ### Текст страницы (RU, ~190 слов)
 
-> **Удаление данных — Arena Entry**
+> **Удаление данных — Arena MACS**
 >
-> В Arena Entry (Arena Sold Out) нет учётных записей. Телефон привязывается к организатору или открывает временный пропуск для персонала на входе. Данные можно удалить двумя способами.
+> В Arena MACS (Arena Sold Out) нет учётных записей. Телефон привязывается к организатору или открывает временный пропуск для персонала на входе. Данные можно удалить двумя способами.
 >
 > **В приложении:** Настройки → «Удалить данные и отвязать телефон». Телефон выходит из системы, с него стираются офлайн-список билетов, очередь сканов и токены, а на сервере удаляется регистрация устройства и его название.
 >
@@ -170,7 +170,7 @@ Google Play (G-PAY): Play billing обязателен для цифровых �
 
 **Review notes (Apple, English, для вставки):**
 
-> Arena Entry is a free app for door staff of event organizers who use the Arena Sold Out ticketing platform (B2B). It has no user accounts and no in-app purchases. A phone is paired with an organizer by a short code or link issued in the organizer's Telegram bot; temporary staff open a pass link from the organizer. Scanning tickets sold on the platform is free. Organizations may separately buy, on our website and by invoice, an optional service to scan tickets sold elsewhere. This is sold directly to organizations for their own staff (Guideline 3.1.3(c)); the app shows no prices, no purchase buttons and no links to purchase, and the option is enabled server-side per organization. To review: open the pass link [DEMO LINK] or enter code [DEMO CODE] (permanent, no 2FA), choose the demo event, and scan the test barcode images attached/at [URL]. The camera is used only to read barcodes. Data deletion: Settings → "Delete data and unpair this phone"; web page: [URL].
+> Arena MACS is a free app for door staff of event organizers who use the Arena Sold Out ticketing platform (B2B). It has no user accounts and no in-app purchases. A phone is paired with an organizer by a short code or link issued in the organizer's Telegram bot; temporary staff open a pass link from the organizer. Scanning tickets sold on the platform is free. Organizations may separately buy, on our website and by invoice, an optional service to scan tickets sold elsewhere. This is sold directly to organizations for their own staff (Guideline 3.1.3(c)); the app shows no prices, no purchase buttons and no links to purchase, and the option is enabled server-side per organization. To review: open the pass link [DEMO LINK] or enter code [DEMO CODE] (permanent, no 2FA), choose the demo event, and scan the test barcode images attached/at [URL]. The camera is used only to read barcodes. Data deletion: Settings → "Delete data and unpair this phone"; web page: [URL].
 
 ---
 
@@ -180,11 +180,11 @@ Apple 5.1.1(ii): строки назначения должны быть «clear
 
 | Язык | Строка |
 |---|---|
-| en | Arena Entry uses the camera only to read ticket barcodes at the entrance. Photos and video are not saved or sent. |
-| ru | Arena Entry использует камеру только для считывания штрихкодов билетов на входе. Фото и видео не сохраняются и не отправляются. |
-| es | Arena Entry usa la cámara solo para leer los códigos de barras de las entradas en el acceso. Las fotos y el vídeo no se guardan ni se envían. |
-| he | Arena Entry משתמשת במצלמה רק לקריאת ברקודים של כרטיסים בכניסה. תמונות ווידאו אינם נשמרים ואינם נשלחים. |
-| cs | Arena Entry používá fotoaparát pouze ke čtení čárových kódů vstupenek u vstupu. Fotografie ani video se neukládají ani neodesílají. |
+| en | Arena MACS uses the camera only to read ticket barcodes at the entrance. Photos and video are not saved or sent. |
+| ru | Arena MACS использует камеру только для считывания штрихкодов билетов на входе. Фото и видео не сохраняются и не отправляются. |
+| es | Arena MACS usa la cámara solo para leer los códigos de barras de las entradas en el acceso. Las fotos y el vídeo no se guardan ni se envían. |
+| he | Arena MACS משתמשת במצלמה רק לקריאת ברקודים של כרטיסים בכניסה. תמונות ווידאו אינם נשמרים ואינם נשלחים. |
+| cs | Arena MACS používá fotoaparát pouze ke čtení čárových kódů vstupenek u vstupu. Fotografie ani video se neukládají ani neodesílají. |
 
 Иврит и чешский переведены без носителя; показать носителям перед релизом. Имя приложения подставить финальное.
 
@@ -222,12 +222,12 @@ Apple 5.1.1(ii): строки назначения должны быть «clear
 
 ## 7. Открытые вопросы к владельцу
 
-1. Какое юрлицо — продавец (Seller) в App Store и в Google Play? От этого зависят DSA trader status в ЕС, 5.1.1(ix) и имя в листинге. Сейчас оба листинга живут под `com.arenasoldout.macs`: переиспользуем их или заводим новые?
+1. **Решено 06.12: продавец ABH TEAM OÜ, название Arena MACS.** Было: какое юрлицо — продавец (Seller) в App Store и в Google Play? От этого зависят DSA trader status в ЕС, 5.1.1(ix) и имя в листинге. Сейчас оба листинга живут под `com.arenasoldout.macs`: переиспользуем их или заводим новые?
 2. Какой инструмент отчётов о падениях? От него зависят ответы о Linked, sharing, шифровании и Privacy Manifest. Пока я принял «без id устройства и имени».
 3. Хранение сканов после удаления данных телефона: сколько месяцев и стирается ли имя контролёра (раздел 3, значения [N])?
 4. Кто контроллер данных гостей: организатор (платформа — процессор)? Нужен юрист, GDPR не читался.
 5. Готовы ли подтвердить срок обработки запросов на удаление (предложено 30 дней) и способ подтверждения (код на контакт организатора)?
 6. Будет ли когда-нибудь в приложении любой показ цены, кнопка или ссылка на платную опцию? Если да, вердикт раздела 4 неприменим.
 7. Хотите ли отправить Google Play письменный вопрос о B2B-оплате вне Play billing, чтобы закрыть неопределённость?
-8. Финальное имя приложения («Arena Entry» — рабочее) и носители иврита и чешского для строки камеры.
+8. Финальное имя приложения — **решено 06.12: Arena MACS**; остаются и носители иврита и чешского для строки камеры.
 9. Экспортное шифрование (`ITSAppUsesNonExemptEncryption`) и возрастной рейтинг — отдельно не исследовались.

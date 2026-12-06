@@ -9,7 +9,7 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
-  String get appTitle => 'Arena: control de acceso';
+  String get appTitle => 'Arena MACS';
 
   @override
   String get navSessions => 'Sesiones';
@@ -1023,7 +1023,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'El registro no contiene códigos de entradas, nombres de invitados, correos ni claves de acceso. Tú eliges adónde enviarlo.';
 
   @override
-  String get logShareSubject => 'Registro del escáner Arena';
+  String get logShareSubject => 'Registro de Arena MACS';
 
   @override
   String get logShareFailed => 'No se pudo abrir el menú de compartir.';
@@ -1033,7 +1033,7 @@ class AppLocalizationsEs extends AppLocalizations {
       'Esta versión de la aplicación no tiene una dirección de soporte.';
 
   @override
-  String get supportMailSubject => 'Escáner Arena: necesito ayuda';
+  String get supportMailSubject => 'Arena MACS: necesito ayuda';
 
   @override
   String get supportMailIntro => 'Describe lo que ha pasado:';
@@ -1097,4 +1097,62 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get organizationRefreshUncertain =>
       'No se pudo confirmar el último inicio de sesión. Pide a la organización un código de vinculación nuevo. Los escaneos pendientes siguen en el teléfono. Lee el aviso sobre los escaneos guardados antes de volver a vincularlo.';
+
+  @override
+  String keptRevokedRecords(int count, String org) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count registros de entrada no llegaron al servidor (organización $org, teléfono revocado).',
+      one:
+          '1 registro de entrada no llegó al servidor (organización $org, teléfono revocado).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String keptRevokedFilesOnly(String org) {
+    return 'La organización $org revocó este teléfono. Siguen en él registros de entrada guardados.';
+  }
+
+  @override
+  String get keptRevokedHint =>
+      'Este teléfono ya no puede subirlos. Envía la exportación a tu organizador.';
+
+  @override
+  String get keptRevokedExport => 'Enviar exportación';
+
+  @override
+  String get keptRevokedExportSubject =>
+      'Arena: registros de entrada que no llegaron al servidor';
+
+  @override
+  String get keptRevokedClear => 'Borrar';
+
+  @override
+  String get keptRevokedClearTitle => '¿Eliminar los registros de entrada?';
+
+  @override
+  String keptRevokedClearBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count registros de entrada se eliminarán de este teléfono para siempre. Envía antes la exportación.',
+      one:
+          '1 registro de entrada se eliminará de este teléfono para siempre. Envía antes la exportación.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get keptRevokedClearConfirm => 'Eliminar';
+
+  @override
+  String get keptRevokedClearFailed => 'Los registros no se eliminaron.';
+
+  @override
+  String get organizerPinForgotHelp =>
+      'El organizador conoce el PIN. Si se olvidó, el organizador revoca este teléfono en el bot: «Controladores» → el dispositivo. Sin el PIN no se puede desconectar este teléfono.';
 }

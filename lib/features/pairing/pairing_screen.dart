@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../data/providers.dart';
 import '../../data/repositories.dart';
 import '../../l10n/app_localizations.dart';
+import '../common/kept_after_revocation_panel.dart';
 import '../common/kept_scans_dialog.dart';
 import '../common/organizer_pin_dialog.dart';
 
@@ -180,6 +181,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                             : l.pairRevokedBy(revoked.orgName),
                         style: TextStyle(color: scheme.error)),
                   ],
+                  const KeptAfterRevocationPanel(),
                   if (others.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     Text(l.pairOtherOrgsTitle),

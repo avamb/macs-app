@@ -919,12 +919,19 @@ void main() {
         expect(store.saved.deferredErasure, isEmpty);
         expect(store.saved.orgs.keys, ['o2']);
         expect(store.saved.organizerPin, 'persisted-pin');
-        expect(await keys.organizationIds(), {'o2'});
+        // An erase nobody asked for keeps the records of scans (here a queue
+        // file that does not open) apart, in the kept store of o1; the copy,
+        // the key and the cached sessions of o1 go.
+        expect(await keys.organizationIds(), {keptStoreId('o1'), 'o2'});
         expect(await cache.organizationIds(), {'o2'});
-        expect(await files.list(), [
+        final listed = await files.list();
+        expect(listed.take(2), [
           '${offlineFilePrefix('o2')}s1.sealed',
           '${offlineFilePrefix('o2')}s1.queue',
         ]);
+        expect(listed.skip(2).single,
+            startsWith('${offlineQueueFileName(keptStoreId('o1'), 's1')}.'));
+        expect(listed.skip(2).single, endsWith('.bad'));
       });
     }
 

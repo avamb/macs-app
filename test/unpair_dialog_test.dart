@@ -67,7 +67,7 @@ Future<void> _startUnpair(WidgetTester tester, _Device d) async {
 
 void main() {
   testWidgets(
-      'a forgotten controller PIN is cleared only after all wipe confirmations',
+      '"Forgot PIN" explains the revocation in the bot and never disconnects',
       (tester) async {
     final store = MemoryOrganizerPinStore();
     final pin = OrganizerPin(store, iterations: 2);
@@ -79,27 +79,78 @@ void main() {
     ]);
     final disconnect = find.text('Delete data and unpair this phone');
     await tester.scrollUntilVisible(disconnect, 200);
-    Future<void> forgot() async {
-      await tester.tap(disconnect);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('organizer-pin-forgot')));
-      await tester.pumpAndSettle();
-    }
+    await tester.tap(disconnect);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('organizer-pin-forgot')));
+    await tester.pumpAndSettle();
 
-    await forgot();
+    // the dialog stays, with the instruction and without a way around it
+    expect(find.byKey(const ValueKey('organizer-pin-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('organizer-pin-forgot-help')),
+        findsOneWidget);
+    expect(find.textContaining('“Controllers” → the device'), findsOneWidget);
+    expect(find.byKey(const ValueKey('organizer-pin-forgot')), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Disconnect'), findsNothing);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('organizer-pin-dialog')), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Disconnect'), findsNothing);
     expect(await pin.isConfigured(), isTrue);
+    expect(device.uploads, 0);
     expect(device.unpairs, 0);
 
-    await forgot();
+    // only the PIN itself opens the way
+    await tester.tap(disconnect);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('organizer-pin-current')), '123456');
+    await tester.tap(find.byKey(const ValueKey('organizer-pin-submit')));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
     await tester.pumpAndSettle();
-    expect(await pin.isConfigured(), isTrue);
     expect(device.unpairs, 0);
     await tester.tap(find.byKey(const ValueKey('unpair-anyway')));
     await tester.pumpAndSettle();
-    expect(await pin.isConfigured(), isFalse);
+    expect(find.byKey(const ValueKey('organizer-pin-dialog')), findsNothing,
+        reason: 'the PIN was already entered for this disconnect');
+    expect(device.unpairs, 1);
+  });
+
+  testWidgets(
+      'an organizer device with a PIN deletes unsent scans only with the PIN',
+      (tester) async {
+    final pin = OrganizerPin(MemoryOrganizerPinStore(), iterations: 2);
+    await pin.set('123456');
+    final device = _Device(2);
+    await pumpApp(tester, device: organizer, go: '/settings', overrides: [
+      deviceRepositoryProvider.overrideWithValue(device),
+      organizerPinProvider.overrideWithValue(pin),
+    ]);
+    final disconnect = find.text('Delete data and unpair this phone');
+    await tester.scrollUntilVisible(disconnect, 200);
+    Future<void> toPin() async {
+      await tester.tap(disconnect);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('unpair-anyway')));
+      await tester.pumpAndSettle();
+      expect(
+          find.byKey(const ValueKey('organizer-pin-dialog')), findsOneWidget);
+    }
+
+    await toPin();
+    await tester.tap(find.byKey(const ValueKey('organizer-pin-forgot')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(device.unpairs, 0);
+
+    await toPin();
+    await tester.enterText(
+        find.byKey(const ValueKey('organizer-pin-current')), '123456');
+    await tester.tap(find.byKey(const ValueKey('organizer-pin-submit')));
+    await tester.pumpAndSettle();
     expect(device.unpairs, 1);
   });
 

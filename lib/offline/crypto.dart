@@ -338,4 +338,17 @@ String offlineQueueFileName(String org, String session) =>
 
 String offlineFilePrefix(String org) => '${_safe(org)}__';
 
+const _keptStore = 'kept~';
+
+/// Where the records of scans of [org] are kept after its device was
+/// revoked: files and a key of their own, apart from any later pairing of
+/// the same organization.
+String keptStoreId(String org) => '$_keptStore$org';
+
+bool isKeptStoreId(String id) => id.startsWith(_keptStore);
+
+/// The organization a kept store belongs to.
+String orgOfKeptStoreId(String id) =>
+    isKeptStoreId(id) ? id.substring(_keptStore.length) : id;
+
 String _safe(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9-]'), '_');

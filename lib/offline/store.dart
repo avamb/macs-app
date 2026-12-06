@@ -203,6 +203,9 @@ class SessionState {
     overlay.clear();
     rejected.clear();
     _readLists(j);
+    revoked = j['revoked'] == true;
+    final name = j['org_name'];
+    keptOrgName = name is String ? name : null;
     final n = (j['next_seq'] as num?)?.toInt() ?? 0;
     if (n > nextSeq) nextSeq = n;
     for (final q in queue) {
@@ -252,6 +255,13 @@ class SessionState {
   final List<OwnEntry> overlay = [];
   final List<RejectedScan> rejected = [];
   int nextSeq = 0;
+
+  /// Kept after the device was revoked: only the records the server has not
+  /// taken are left (no copy, no names), until the person clears them.
+  bool revoked = false;
+
+  /// The organization's name, as known when the device was revoked.
+  String? keptOrgName;
 
   /// The organization's erase count when this state was made. After an
   /// erase an older state is an orphan: its changes are never written.
@@ -434,6 +444,8 @@ class SessionState {
               'log': [for (final n in log) n.toJson()],
               'overlay': [for (final o in overlay) o.toJson()],
               'rejected': [for (final r in rejected) r.toJson()],
+              if (revoked) 'revoked': true,
+              if (keptOrgName != null) 'org_name': keptOrgName,
             });
 }
 
@@ -917,10 +929,22 @@ class OfflineStore {
       if (s.dropped) return false;
       await files.write(name, bytes);
       if ((_erasures[s.orgId] ?? 0) != gen) {
+        // Erased meanwhile: this write is not on disk. An erase that keeps
+        // the records gets the queue as it was before this write (what was
+        // shown as written stays, what was not is not kept); any other erase
+        // gets no file.
         try {
-          await files.delete(name);
+          final before = s._qWritten;
+          if (_erasureKeeps[s.orgId] == true && before != null) {
+            await files.write(
+                name,
+                await _sealer.seal(key, s.orgId, s.sessionId, before,
+                    queue: true));
+          } else {
+            await files.delete(name);
+          }
         } catch (_) {}
-        return false; // erased meanwhile: not on disk
+        return false;
       }
       s._qWritten = body;
       return true;
@@ -989,9 +1013,22 @@ class OfflineStore {
     }
   }
 
-  /// Everything of [org]: files, key, memory.
-  Future<void> eraseOrg(String org, {bool strict = false}) async {
+  /// Everything of [org]: files, key, memory. With [keepScans] (the device
+  /// was revoked, the person asked for nothing) the records of scans the
+  /// server has not taken are first moved into the organization's kept store
+  /// ([keptStoreId]): the unsent and the not accepted records (names never
+  /// among them) and the queue files that do not open. The kept store has
+  /// files and a key of its own, so a new pairing of the same organization
+  /// never meets them; it is cleared only on the person's request. A file
+  /// whose records could not be moved is not deleted (nor the key that opens
+  /// it) and the erase fails, to be tried again.
+  ///
+  /// A kept store ([isKeptStoreId]) loses its key only once every one of its
+  /// files is gone.
+  Future<void> eraseOrg(String org,
+      {bool strict = false, bool keepScans = false, String? orgName}) async {
     _erasures[org] = (_erasures[org] ?? 0) + 1;
+    _erasureKeeps[org] = keepScans;
     _listed.remove(org);
     _keyCache.remove(org);
     for (final id
@@ -1008,10 +1045,22 @@ class OfflineStore {
       ]);
     }
     Object? failure;
+    final prefix = offlineFilePrefix(org);
+    // sessions whose files may still hold records that are not moved yet
+    final unmoved = <String>{};
+    if (keepScans) {
+      final kid = keptStoreId(org);
+      try {
+        await _keptLocked(
+            kid, () => _moveToKept(org, _erasures[org] ?? 0, orgName, unmoved));
+      } catch (error) {
+        failure = error;
+      }
+    }
     try {
-      final prefix = offlineFilePrefix(org);
       for (final name in await files.list()) {
         if (!name.startsWith(prefix)) continue;
+        if (_holdsUnmoved(name.substring(prefix.length), unmoved)) continue;
         try {
           await files.delete(name);
         } catch (error) {
@@ -1021,13 +1070,259 @@ class OfflineStore {
     } catch (error) {
       failure ??= error;
     }
-    try {
-      await keys.delete(org);
-    } catch (error) {
-      failure ??= error;
+    // After a revocation, or for a kept store, the key goes only with every
+    // file it opens: a retry moves (again, without doubles) what is left.
+    final keyLast = keepScans || isKeptStoreId(org);
+    if (unmoved.isEmpty && (!keyLast || failure == null)) {
+      try {
+        await keys.delete(org);
+      } catch (error) {
+        failure ??= error;
+      }
     }
     if (strict && failure != null) throw failure;
   }
+
+  /// [rest] (a file name without the organization's prefix) may hold records
+  /// of a session in [unmoved]: its queue, a queue set aside, or a copy file
+  /// (an older version kept the queue in it).
+  bool _holdsUnmoved(String rest, Set<String> unmoved) {
+    if (unmoved.isEmpty) return false;
+    if (_isSetAsideQueue(rest)) return true;
+    if (unmoved.contains('*')) {
+      return rest.endsWith('.queue') || rest.endsWith('.sealed');
+    }
+    final match = _sessionFile.firstMatch(rest);
+    final session = match?.group(1);
+    if (session == null || !unmoved.contains(session)) return false;
+    return rest.endsWith('.queue') || rest.endsWith('.sealed');
+  }
+
+  /// Whether the last erase of [org] kept its records of scans.
+  final Map<String, bool> _erasureKeeps = {};
+
+  /// Moves into and clears of one kept store run one after another.
+  final Map<String, Future<void>> _keptChains = {};
+
+  Future<T> _keptLocked<T>(String kid, Future<T> Function() f) {
+    final prev = _keptChains[kid] ?? Future<void>.value();
+    final done = Completer<void>();
+    _keptChains[kid] = done.future;
+    return prev.then((_) => f()).whenComplete(() {
+      done.complete();
+      if (identical(_keptChains[kid], done.future)) _keptChains.remove(kid);
+    });
+  }
+
+  /// Runs [f] (a count, then a clear) with no move into [kid] in between.
+  Future<T> inKeptStore<T>(String kid, Future<T> Function() f) =>
+      _keptLocked(kid, f);
+
+  static const _keptFilePrefix = 'kept_';
+
+  /// Ids of the kept stores on this phone, read from the FILES (a key alone
+  /// keeps nothing; files without a key are kept records that cannot be
+  /// read). A key of a kept store with no file left is deleted. Throws when
+  /// the directory or the keystore cannot be listed.
+  Future<List<String>> keptStoreIds() async {
+    final byPrefix = <String, String>{
+      for (final id in await keys.organizationIds())
+        if (isKeptStoreId(id)) offlineFilePrefix(id): id,
+    };
+    final found = <String>{};
+    final out = <String>{};
+    for (final name in await files.list()) {
+      if (!name.startsWith(_keptFilePrefix)) continue;
+      final cut = name.indexOf('__');
+      if (cut < 0) continue;
+      final prefix = name.substring(0, cut + 2);
+      found.add(prefix);
+      out.add(byPrefix[prefix] ??
+          keptStoreId(
+              prefix.substring(_keptFilePrefix.length, prefix.length - 2)));
+    }
+    // A key with no file is deleted under the kept store's lock, and only
+    // when no file is there even then: a move may be writing files under it.
+    for (final e in byPrefix.entries) {
+      if (found.contains(e.key)) continue;
+      try {
+        await _keptLocked(e.value, () async {
+          if ((await files.list()).any((n) => n.startsWith(e.key))) return;
+          await keys.delete(e.value);
+        });
+      } catch (_) {}
+    }
+    return out.toList()..sort();
+  }
+
+  /// Whether any kept file is on disk. True when that cannot be told.
+  Future<bool> hasKeptFiles() async {
+    try {
+      return (await files.list())
+          .any((n) => n.startsWith(_keptFilePrefix) && n.contains('__'));
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// The key of the kept store [kid], made when it has none. Kept files with
+  /// no key: the keystore may answer "nothing" for a while (locked,
+  /// restored), so that is a failed try (made again later), never a reason
+  /// to set them aside or to make a new key over them.
+  Future<List<int>> _keptKey(String kid) async {
+    final have = await keys.read(kid);
+    if (have != null) return have;
+    final prefix = offlineFilePrefix(kid);
+    if ((await files.list())
+        .any((n) => n.startsWith(prefix) && n.endsWith('.queue'))) {
+      throw const _NoKeyForFiles();
+    }
+    final key = _sealer.newKey();
+    await keys.write(kid, key);
+    return key;
+  }
+
+  /// Moves the records of scans of a revoked [org] into its kept store.
+  /// Throws when the key of [org] cannot be read or a kept file cannot be
+  /// written; [unmoved] then names the sessions ('*': all) whose files may
+  /// still hold records, which the caller does not delete.
+  Future<void> _moveToKept(
+      String org, int gen, String? orgName, Set<String> unmoved) async {
+    final prefix = offlineFilePrefix(org);
+    final kid = keptStoreId(org);
+    final kprefix = offlineFilePrefix(kid);
+    final names = await files.list();
+    final sessions = <String>{};
+    final setAside = <String>[];
+    for (final name in names) {
+      if (!name.startsWith(prefix)) continue;
+      final rest = name.substring(prefix.length);
+      final match = _sessionFile.firstMatch(rest);
+      if (match != null) sessions.add(match.group(1)!);
+      if (_isSetAsideQueue(rest)) setAside.add(rest);
+    }
+    if (sessions.isEmpty && setAside.isEmpty) return;
+    unmoved.add('*');
+    // A key that cannot be read, or no key while its files are there (the
+    // keystore may answer "nothing" for a while): a failed try, made again
+    // later; nothing of the files is touched.
+    final key = await keys.read(org);
+    if (key == null && sessions.isNotEmpty) throw const _NoKeyForFiles();
+    unmoved
+      ..remove('*')
+      ..addAll(sessions);
+    // The kept store changes on disk: what memory held of it goes.
+    _erasures[kid] = (_erasures[kid] ?? 0) + 1;
+    _listed.remove(kid);
+    _keyCache.remove(kid);
+    for (final id
+        in _states.keys.where((k) => k.startsWith('$kid|')).toList()) {
+      final s = _states.remove(id)!;
+      s._dirty = false;
+      onDropped?.call(s);
+    }
+    final kkey = await _keptKey(kid);
+    for (final session in sessions.toList()..sort()) {
+      await _locked(_id(kid, session), () async {
+        if ((_erasures[org] ?? 0) != gen) {
+          throw StateError('erased again meanwhile');
+        }
+        final copyName = offlineFileName(org, session);
+        final queueName = offlineQueueFileName(org, session);
+        final copyBytes = await files.read(copyName);
+        final queueBytes = await files.read(queueName);
+        var s = SessionState(org, session);
+        if (copyBytes != null && key != null) {
+          try {
+            s = SessionState.fromJson(
+                org,
+                session,
+                (jsonDecode(await _sealer.open(key, org, session, copyBytes))
+                        as Map)
+                    .cast<String, dynamic>());
+          } catch (_) {
+            // a copy that does not open holds nothing to keep
+          }
+        }
+        var queueOpened = false;
+        if (queueBytes != null && key != null) {
+          try {
+            s.applyQueueJson((jsonDecode(await _sealer
+                    .open(key, org, session, queueBytes, queue: true)) as Map)
+                .cast<String, dynamic>());
+            queueOpened = true;
+          } catch (_) {
+            // moved below as it is, a file that cannot be read
+          }
+        }
+        // what an earlier revocation of the same organization kept
+        final target = offlineQueueFileName(kid, session);
+        final kept = SessionState(kid, session);
+        final keptBytes = await files.read(target);
+        if (keptBytes != null) {
+          try {
+            kept.applyQueueJson((jsonDecode(await _sealer
+                    .open(kkey, kid, session, keptBytes, queue: true)) as Map)
+                .cast<String, dynamic>());
+          } catch (_) {
+            // a kept file that does not open is set aside, never lost
+            await _keepAside(target, throwOnFailure: true);
+          }
+        }
+        for (final q in s.queue) {
+          if (kept.queue.any((x) => x.scanId == q.scanId)) continue;
+          kept.queue.add(QueuedScan.fromJson(_withoutNames(q.toJson()))
+            ..seq = kept.nextSeq++);
+        }
+        for (final r in s.rejected) {
+          if (kept.rejected.any((x) => x.scanId == r.scanId)) continue;
+          kept.rejected.add(RejectedScan.fromJson(_withoutNames(r.toJson())));
+        }
+        kept.overlay.clear();
+        kept.log.clear();
+        kept.revoked = true;
+        if (orgName != null && orgName.trim().isNotEmpty) {
+          kept.keptOrgName = orgName;
+        }
+        final body = kept.encodeQueue();
+        if (body != null) {
+          await files.write(target,
+              await _sealer.seal(kkey, kid, session, body, queue: true));
+        }
+        // A queue that did not open moves as it is (moved, never copied:
+        // a retry finds nothing to move twice).
+        if (queueBytes != null && !queueOpened) {
+          final n = '${DateTime.now().microsecondsSinceEpoch}${_asideSeq++}';
+          await files.rename(queueName, '$target.$n.bad');
+        }
+        // Everything of the session is in the kept store now.
+        await files.delete(queueName);
+        await files.delete(copyName);
+        unmoved.remove(session);
+      });
+    }
+    unmoved.add('*aside');
+    for (final rest in setAside) {
+      await files.rename('$prefix$rest', '$kprefix$rest');
+    }
+    unmoved.remove('*aside');
+    // nothing ended up kept: the kept store has no reason to exist
+    final left = (await files.list()).any((n) => n.startsWith(kprefix));
+    if (!left) await keys.delete(kid);
+  }
+
+  static const _nameKeys = {'holder_name', 'guest_name', 'name'};
+
+  static Map<String, dynamic> _withoutNames(Map<String, dynamic> m) => {
+        for (final e in m.entries)
+          if (!_nameKeys.contains(e.key)) e.key: _scrub(e.value),
+      };
+
+  static Object? _scrub(Object? v) => switch (v) {
+        Map() => _withoutNames(v.cast<String, dynamic>()),
+        List() => [for (final x in v) _scrub(x)],
+        _ => v,
+      };
 
   static final _scannerFile = RegExp(
       r'^[A-Za-z0-9_-]+__[A-Za-z0-9_-]+\.(?:queue(?:\.tmp|\.\d+\.bad)?|sealed(?:\.tmp|\.\d+\.bad|\.discard(?:\.tmp)?)?)$');

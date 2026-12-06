@@ -151,7 +151,7 @@ class DiagLog {
   /// The text file the person shares: a short header, then the lines.
   String export({String? deviceInfo, String? locale}) {
     final b = StringBuffer()
-      ..writeln('Arena Sold Out scanner log')
+      ..writeln('Arena MACS scanner log')
       ..writeln('app: $kAppVersion');
     if (deviceInfo != null && deviceInfo.isNotEmpty) {
       b.writeln('device: ${redact(deviceInfo)}');

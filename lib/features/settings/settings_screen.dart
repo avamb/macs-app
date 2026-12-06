@@ -13,6 +13,7 @@ import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
+import '../common/kept_after_revocation_panel.dart';
 import '../common/kept_scans_dialog.dart';
 import '../common/organizer_pin_dialog.dart';
 
@@ -54,6 +55,14 @@ class SettingsScreen extends ConsumerWidget {
     var scans = await _withProgress(
         context, 'unpair-uploading', notifier.uploadBeforeUnpair);
     while (context.mounted && await _confirmScans(context, scans)) {
+      if (!context.mounted) return;
+      // Records on the phone go only with the PIN, when one is set.
+      final (unsent: left, :kept) = scans;
+      if ((left > 0 || kept.any) &&
+          !await notifier.confirmPinForErasing(permission,
+              () => confirmOrganizerPin(context, ref, allowForgot: true))) {
+        return;
+      }
       if (!context.mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       final clearShareCache = ref.read(diagnosticCacheCleanupProvider);
@@ -150,6 +159,10 @@ class SettingsScreen extends ConsumerWidget {
                   subtitle: Text(
                       '${device.name} · ${device.role == DeviceRole.organizer ? l.roleOrganizer : l.roleController}'),
                 ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: KeptAfterRevocationPanel(),
+              ),
               if (device?.isOrganizer == true)
                 ListTile(
                   key: const ValueKey('organizer-pin-settings'),

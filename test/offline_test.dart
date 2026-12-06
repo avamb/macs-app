@@ -1173,17 +1173,27 @@ void main() {
     });
 
     test(
-        'revocation (401): the files and the key are gone, nothing is '
-        'written back', () async {
-      final r = await Rig().ready(tickets: [tk('t1')]);
-      r.server.unauthorized = true;
+        'revocation (401): the copy and the tokens are gone, the unsent '
+        'scan and its key stay, nothing is written back', () async {
+      final r = await Rig().ready(tickets: [tk('t1'), tk('t2')]);
+      r.server.offline = true;
+      await r.repo.submit('s1', 'CODE-t1');
+      r.server
+        ..offline = false
+        ..unauthorized = true;
       await r.engine.syncSession('o1', 's1');
       await r.engine.idle;
-      expect(r.files.files, isEmpty);
-      expect(r.keys.keys, isEmpty);
+      final kept = offlineQueueFileName(keptStoreId('o1'), 's1');
+      expect(r.client.state.orgs, isEmpty);
+      expect(r.files.files.keys, [kept],
+          reason: 'moved apart from any later pairing of o1');
+      expect(r.keys.keys.keys, [keptStoreId('o1')]);
+      final queue = List.of(r.files.files[kept]!);
       await r.engine.syncSession('o1', 's1');
       await r.engine.idle;
-      expect(r.files.files, isEmpty);
+      expect(r.files.files.keys, [kept]);
+      expect(r.files.files[kept], queue);
+      expect((await r.engine.keptAfterRevocation()).single.unsent, 1);
       await r.close();
     });
 
@@ -1506,7 +1516,9 @@ void main() {
       }
     });
 
-    test('a revocation erases at once and asks nothing', () async {
+    test(
+        'a revocation asks nothing and keeps the unsent scan; a later '
+        'disconnect counts it before deleting', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.offline = true;
       await r.repo.submit('s1', 'CODE-t1');
@@ -1514,7 +1526,15 @@ void main() {
         ..offline = false
         ..unauthorized = true;
       final d = device(r);
-      expect((await d.uploadBeforeUnpair()).unsent, 0);
+      await d.uploadBeforeUnpair();
+      await r.engine.idle;
+      expect(r.client.state.orgs, isEmpty);
+      expect(
+          r.files.files.keys, [offlineQueueFileName(keptStoreId('o1'), 's1')]);
+      expect(r.keys.keys.keys, [keptStoreId('o1')]);
+      expect((await d.uploadBeforeUnpair()).unsent, 1,
+          reason: 'the kept record is counted before anything deletes it');
+      await d.unpair();
       await r.engine.idle;
       expect(r.files.files, isEmpty);
       expect(r.keys.keys, isEmpty);

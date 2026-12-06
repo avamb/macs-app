@@ -4,13 +4,11 @@
 review notes, страница удаления). Здесь: тексты карточки, анкеты по тому, что
 код RC1 реально хранит и отправляет, и список снимков экрана.
 
-Решения владельца помечены так: **[НАЗВАНИЕ]** — имя приложения в магазинах
-(рабочее «Arena Entry»; сейчас в сборке «MACS ArenaSoldOut»),
-**[ПРОДАВЕЦ]** — юрлицо-продавец (в App Store сейчас Astrokvantit Oy),
-**[ПОЧТА]** — адрес поддержки в карточке (в приложении стоит
-`support@arenasoldout.com` из политики приватности сайта; подтвердить, что
-его читают по вопросам приложения), **[ПОЛИТИКА]** — ссылка на раздел
-политики об этом приложении.
+Решения владельца (06.12): название **Arena MACS**, продавец **ABH TEAM OÜ**
+(App Store и Google Play; в App Store прежний листинг под Astrokvantit Oy —
+перенос приложения на новое юрлицо владелец делает в App Store Connect).
+Адрес поддержки `support@arenasoldout.com` подтверждён владельцем 06.12.
+Осталась пометка **[ПОЛИТИКА]** — ссылка на раздел политики об этом приложении.
 
 ---
 
@@ -66,16 +64,18 @@ Tracking: No. ATT не нужен. `PrivacyInfo.xcprivacy`: собранные �
 
 ## 4. Тексты карточки
 
+Продавец (Seller / Developer name): ABH TEAM OÜ.
+
 ### RU
 
-**Название:** [НАЗВАНИЕ]
+**Название:** Arena MACS
 **Краткое описание (Google, до 80 знаков):**
 Проверка билетов Arena Sold Out на входе: камера, без связи, несколько телефонов
 
 **Подзаголовок (Apple, до 30 знаков):** Контроль входа на мероприятия
 
 **Полное описание:**
-[НАЗВАНИЕ] — приложение для контроля входа на мероприятия, билеты на которые
+Arena MACS — приложение для контроля входа на мероприятия, билеты на которые
 продаются через платформу Arena Sold Out. Для организаторов и персонала на
 входе; покупателям билетов оно не нужно.
 
@@ -94,18 +94,18 @@ Tracking: No. ATT не нужен. `PrivacyInfo.xcprivacy`: собранные �
 Приложение бесплатное, покупок внутри нет. Чтобы начать, нужен аккаунт
 организатора на Arena Sold Out или пропуск от организатора.
 
-Поддержка: [ПОЧТА]. Политика конфиденциальности: [ПОЛИТИКА].
+Поддержка: support@arenasoldout.com. Политика конфиденциальности: [ПОЛИТИКА].
 
 ### EN
 
-**Name:** [НАЗВАНИЕ]
+**Name:** Arena MACS
 **Short description (Google, ≤80):**
 Check Arena Sold Out tickets at the door: camera, offline, several phones
 
 **Subtitle (Apple, ≤30):** Event entry control
 
 **Full description:**
-[НАЗВАНИЕ] checks tickets at the entrance of events sold on the Arena Sold Out
+Arena MACS checks tickets at the entrance of events sold on the Arena Sold Out
 ticketing platform. It is for organizers and door staff; ticket buyers do not
 need it.
 
@@ -124,7 +124,7 @@ theme, tablets and landscape.
 Free, no in-app purchases. You need an organizer account on Arena Sold Out or
 a pass from your organizer.
 
-Support: [ПОЧТА]. Privacy policy: [ПОЛИТИКА].
+Support: support@arenasoldout.com. Privacy policy: [ПОЛИТИКА].
 
 Ключевые слова Apple (до 100 знаков, EN): `tickets,scanner,check-in,door,entry,event,barcode,QR,offline,guest list`
 

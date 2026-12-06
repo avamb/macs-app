@@ -12,7 +12,7 @@
     </queries>
 
     <application
-        android:label="MACS ArenaSoldOut "
+        android:label="Arena MACS"
         tools:replace="android:label"
         android:icon="@mipmap/launcher_icon"
         android:allowBackup="false"

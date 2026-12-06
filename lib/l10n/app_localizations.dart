@@ -107,7 +107,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'Arena Entry'**
+  /// **'Arena MACS'**
   String get appTitle;
 
   /// No description provided for @navSessions.
@@ -1704,7 +1704,7 @@ abstract class AppLocalizations {
   /// No description provided for @logShareSubject.
   ///
   /// In en, this message translates to:
-  /// **'Arena scanner log'**
+  /// **'Arena MACS log'**
   String get logShareSubject;
 
   /// No description provided for @logShareFailed.
@@ -1722,7 +1722,7 @@ abstract class AppLocalizations {
   /// No description provided for @supportMailSubject.
   ///
   /// In en, this message translates to:
-  /// **'Arena scanner: help needed'**
+  /// **'Arena MACS: help needed'**
   String get supportMailSubject;
 
   /// No description provided for @supportMailIntro.
@@ -1832,6 +1832,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The last sign-in could not be confirmed. Ask your organizer for a new pairing code. Pending scans are still on this phone. Review the saved scans warning before pairing again.'**
   String get organizationRefreshUncertain;
+
+  /// No description provided for @keptRevokedRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 entry record did not reach the server (organization {org}, phone revoked).} other{{count} entry records did not reach the server (organization {org}, phone revoked).}}'**
+  String keptRevokedRecords(int count, String org);
+
+  /// No description provided for @keptRevokedFilesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization {org} revoked this phone. Saved entry records are still on it.'**
+  String keptRevokedFilesOnly(String org);
+
+  /// No description provided for @keptRevokedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone can no longer upload them. Send the export to your organizer.'**
+  String get keptRevokedHint;
+
+  /// No description provided for @keptRevokedExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Send export'**
+  String get keptRevokedExport;
+
+  /// No description provided for @keptRevokedExportSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Arena scanner: entry records not delivered to the server'**
+  String get keptRevokedExportSubject;
+
+  /// No description provided for @keptRevokedClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get keptRevokedClear;
+
+  /// No description provided for @keptRevokedClearTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the entry records?'**
+  String get keptRevokedClearTitle;
+
+  /// No description provided for @keptRevokedClearBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 entry record will be deleted from this phone for good. Send the export first.} other{{count} entry records will be deleted from this phone for good. Send the export first.}}'**
+  String keptRevokedClearBody(int count);
+
+  /// No description provided for @keptRevokedClearConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get keptRevokedClearConfirm;
+
+  /// No description provided for @keptRevokedClearFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The records were not deleted.'**
+  String get keptRevokedClearFailed;
+
+  /// No description provided for @organizerPinForgotHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The organizer knows the PIN. If it is forgotten, the organizer revokes this phone in the bot: “Controllers” → the device. This phone cannot be disconnected without the PIN.'**
+  String get organizerPinForgotHelp;
 }
 
 class _AppLocalizationsDelegate
