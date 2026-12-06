@@ -1283,6 +1283,11 @@ void main() {
       final r = Rig();
       r.phone = now;
       r.server
+        // names are kept at most 2 h past the end: the end follows real time
+        ..session = {
+          ...r.server.session,
+          'end_at': now.add(const Duration(hours: 1)).toIso8601String(),
+        }
         ..namesIncluded = true
         ..namesEraseAt = now.add(const Duration(milliseconds: 150));
       await r.client.init();

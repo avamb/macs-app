@@ -15,9 +15,10 @@ import 'dart:collection';
 const String kAppVersion =
     String.fromEnvironment('APP_VERSION', defaultValue: '2.0.0+26');
 
-/// Where "Write to support" goes. PLACEHOLDER: the owner fills it in before a
-/// release; while it is empty the button explains that no address is set.
-const String kSupportEmail = '';
+/// Where "Write to support" goes. The address is taken from the published
+/// privacy policy at arenasoldout.com (legal/privacy); the owner confirms it
+/// before the store releases.
+const String kSupportEmail = 'support@arenasoldout.com';
 
 final _url = RegExp(r'https?://[^\s"<>)]+', caseSensitive: false);
 final _query = RegExp(r'\?[^\s"<>]+');

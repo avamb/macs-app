@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
+import 'device_info.dart';
 import 'diag_log.dart';
 
 abstract class SupportActions {
@@ -85,8 +86,11 @@ String describeDevice(BuildContext context) {
   final view = View.of(context);
   final size = view.physicalSize;
   final String os;
+  final cached = cachedDeviceInfo;
   if (kIsWeb) {
     os = 'web';
+  } else if (cached != null) {
+    os = cached;
   } else {
     try {
       os = '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';

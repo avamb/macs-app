@@ -500,6 +500,19 @@ class OfflineEngine {
     }
   }
 
+  /// The fence after an admitting record was written. A record that reached
+  /// the disk and still waits in the queue will be uploaded as an entry, so
+  /// a pass closed during the write does not take the decision back: the
+  /// screen shows what the file holds, and the next scan meets the closure.
+  /// An erase or another pairing meanwhile (a new session identity) still
+  /// throws, and so does a closure when nothing was stored.
+  void _requireOpenPassUnlessStored(String org, _SessionIdentity identity,
+      int epoch, bool saved, QueuedScan? q) {
+    _requireSessionIdentity(org, identity);
+    if (saved && q != null && findQueued(org, q.scanId) != null) return;
+    _requireOpenPass(org, identity, epoch);
+  }
+
   Future<void> _syncSession(String org, String sid) async {
     final identity = _sessionIdentity(org);
     final epoch = copyEpoch(org);
@@ -899,7 +912,9 @@ class OfflineEngine {
   /// the new one ([undo] takes it back out of the old one). Returns whether
   /// it reached the disk. When it did not, [rollback] runs on the state
   /// BEFORE anything else may write it, so what it takes out never reaches a
-  /// later write; what it leaves stays in memory and is written later.
+  /// later write; what it leaves stays in memory and is written later. When
+  /// every state it went into was dropped, [ScanNotConfirmedException] is
+  /// thrown ([undo] already took it out).
   Future<bool> _addDurably(
     String org,
     String sessionId,
@@ -942,7 +957,9 @@ class OfflineEngine {
       }
       undo(s);
     }
-    return false;
+    // Every state it went into was dropped: nothing reached the disk and
+    // [undo] took it back out, so nothing may be shown as stored.
+    throw const ScanNotConfirmedException();
   }
 
   /// The phone refused a manual mark itself and wrote nothing, but the
@@ -1072,7 +1089,11 @@ class OfflineEngine {
           st.overlay.removeWhere((o) => o.scanId == scanId);
           rolledBack = true;
         });
-    _requireOpenPass(org, identity, epoch);
+    if (d.admitted) {
+      _requireOpenPassUnlessStored(org, identity, epoch, saved, q);
+    } else {
+      _requireOpenPass(org, identity, epoch);
+    }
     // The queue reaches the disk BEFORE the decision is shown: a scan that was
     // let in must never be lost with the app.
     if (!saved && q != null) {
@@ -1164,7 +1185,11 @@ class OfflineEngine {
           st.overlay.removeWhere((o) => o.scanId == scanId);
           rolledBack = true;
         });
-    _requireOpenPass(org, identity, epoch);
+    if (d.admitted) {
+      _requireOpenPassUnlessStored(org, identity, epoch, saved, q);
+    } else {
+      _requireOpenPass(org, identity, epoch);
+    }
     if (!d.admitted) {
       _keepRefusedManual(org, sessionId, scanId, ticketId);
       return d;
@@ -1288,7 +1313,7 @@ class OfflineEngine {
           takeBack(s);
           rolledBack = true;
         });
-    if (admits) _requireOpenPass(org, identity, epoch);
+    if (admits) _requireOpenPassUnlessStored(org, identity, epoch, saved, q);
     if (saved || q == null) return;
     if (rolledBack) {
       _keepRolledBack(org, sessionId, q!, undoTarget: undoes);

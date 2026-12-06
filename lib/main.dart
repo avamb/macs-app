@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,7 @@ import 'api/api_client.dart';
 import 'api/token_store.dart';
 import 'app.dart';
 import 'data/providers.dart';
+import 'diagnostics/device_info.dart';
 import 'diagnostics/diag_log.dart';
 
 Future<void> main() async {
@@ -22,6 +25,7 @@ Future<void> main() async {
     return false;
   };
   DiagLog.instance.add('app', 'start $kAppVersion');
+  unawaited(loadDeviceInfo());
   final overrides = <Override>[];
   if (!kDemoBuild) {
     // The browser has no secure storage: the web build keeps tokens in memory.
