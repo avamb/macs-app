@@ -1632,6 +1632,33 @@ void main() {
       }
     });
 
+    test('direction PIN prompt is invalidated when selected pairing changes',
+        () async {
+      final rig = Rig((_) => json(200, meBody('o1')),
+          initial: stateOf([tokens('o1'), tokens('o2')], 'o1'));
+      await rig.client.init();
+      final pin = OrganizerPin(rig.client, iterations: 2);
+      await pin.set('123456');
+      final repository = ApiDeviceRepository(rig.client, platform: 'android');
+      final providers = ProviderContainer(overrides: [
+        deviceRepositoryProvider.overrideWithValue(repository),
+        organizerPinProvider.overrideWithValue(pin),
+      ]);
+      addTearDown(providers.dispose);
+      addTearDown(repository.dispose);
+      final device = providers.read(deviceProvider.notifier);
+      final started = Completer<void>();
+      final answer = Completer<bool>();
+      final pending = device.authorizeDirectionChange(() {
+        started.complete();
+        return answer.future;
+      }, contextIsCurrent: () => true, contextEpoch: () => 1);
+      await started.future;
+      await rig.client.selectOrganization('o2', canSelect: () => true);
+      answer.complete(true);
+      expect(await pending, isNull);
+    });
+
     test('a revoked selection cannot bypass PIN after restarting', () async {
       final stored = MemoryTokenStore(stateOf([
         tokens('o1').copyWith(me: meBody('o1', kind: 'pass')),

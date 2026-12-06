@@ -81,6 +81,32 @@ class ScanNotConfirmedException implements Exception {
   String toString() => 'ScanNotConfirmedException';
 }
 
+/// Informational staging status only. It is not a request or proof to ACK,
+/// and cannot activate offline exit or alter any scan decision.
+class UnverifiedFreezeStatus {
+  const UnverifiedFreezeStatus({
+    required this.orgId,
+    required this.pairingId,
+    required this.deviceId,
+    required this.sessionId,
+    required this.roundId,
+    required this.sourceRevision,
+    required this.targetEnabled,
+  });
+  final String orgId;
+  final String pairingId;
+  final String deviceId;
+  final String sessionId;
+  final String roundId;
+  final int sourceRevision;
+  final bool targetEnabled;
+  bool get ackEligible => false;
+}
+
+abstract interface class UnverifiedFreezeStatusSource {
+  Future<UnverifiedFreezeStatus?> readUnverifiedFreezeStatus(String sessionId);
+}
+
 /// The phone could not write a decision (an admit on a yellow, an undo) to
 /// its storage: it was taken back and nothing was stored. The screen says so
 /// and never acts as if it were done.
@@ -195,6 +221,12 @@ abstract class ScanNoticeSource {
 
   /// The local log of such disagreements, oldest first.
   Future<List<SyncNotice>> noticeLog();
+}
+
+/// A durable acknowledgement of a specific exit notice.
+abstract class ExitNoticeAcknowledger {
+  Future<bool> acknowledgeExitNotice(String sessionId, String scanId,
+      {required bool identityMismatch});
 }
 
 /// A scan repository that keeps the scans the server did not accept

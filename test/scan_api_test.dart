@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:arenasoldout_macs/api/api_client.dart';
 import 'package:arenasoldout_macs/api/api_exception.dart';
@@ -76,6 +77,7 @@ Map<String, dynamic> _ticket({String? holder, Map<String, dynamic>? extra}) => {
 class Rig {
   Rig(
     this.handler, {
+    Duration? timeout,
     this.me,
     this.onClosed,
     this.more = const [],
@@ -92,6 +94,7 @@ class Rig {
       }, selected: 'o1')),
       now: () => _t0,
       writeRetryDelay: Duration.zero,
+      timeout: timeout ?? const Duration(seconds: 30),
       refreshBackoffBase: Duration.zero,
     );
     repo = ApiScanRepository(client,
@@ -149,6 +152,158 @@ Future<Rig> _ready(Rig r) async {
 }
 
 void main() {
+  group('unverified freeze status', () {
+    const sid = '11111111-1111-4111-8111-111111111111';
+    const round = '22222222-2222-4222-8222-222222222222';
+    Map<String, dynamic> body() => {
+          'round_id': round,
+          'session_id': sid,
+          'source_revision': 3,
+          'target_enabled': true,
+          'ack_eligible': false,
+          'state': 'staged_unverified',
+        };
+
+    test('explicit read is bound and does not enable acknowledgement',
+        () async {
+      final r = await _ready(Rig((_) => _json(200, body())));
+      expect(r.calls, isEmpty);
+      final result = await r.repo.readUnverifiedFreezeStatus(sid);
+      expect(result?.roundId, round);
+      expect(result?.orgId, 'o1');
+      expect(result?.pairingId, 'p-o1');
+      expect(result?.deviceId, 'd');
+      expect(result?.sessionId, sid);
+      expect(result?.ackEligible, isFalse);
+      expect(r.calls.single.headers['Authorization'], 'Bearer a-o1');
+      expect(r.calls.single.method, 'GET');
+      expect(r.calls.single.followRedirects, isFalse);
+      expect(r.scanCalls, isEmpty);
+    });
+
+    test('old server 404 is no status', () async {
+      final r = await _ready(Rig((_) => _json(404, {
+            'error': {'code': 'not_found'}
+          })));
+      expect(await r.repo.readUnverifiedFreezeStatus(sid), isNull);
+    });
+
+    test('server failure remains unknown', () async {
+      final r = await _ready(Rig((_) => _json(503, {
+            'error': {'code': 'scanner_app.freeze_unavailable'}
+          })));
+      await expectLater(r.repo.readUnverifiedFreezeStatus(sid),
+          throwsA(isA<ApiException>().having((e) => e.status, 'status', 503)));
+    });
+
+    test('network timeout remains unknown', () async {
+      final release = Completer<void>();
+      final r = await _ready(Rig((_) async {
+        await release.future;
+        return _json(200, body());
+      }, timeout: const Duration(milliseconds: 25)));
+      await expectLater(r.repo.readUnverifiedFreezeStatus(sid),
+          throwsA(isA<NetworkException>()));
+      release.complete();
+    });
+
+    test('redirect never forwards bearer to another origin', () async {
+      final destination =
+          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      var destinationCalls = 0;
+      destination.listen((request) async {
+        destinationCalls++;
+        request.response.statusCode = 200;
+        await request.response.close();
+      });
+      final origin = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      origin.listen((request) async {
+        request.response.statusCode = 302;
+        request.response.headers.set(HttpHeaders.locationHeader,
+            'http://127.0.0.1:${destination.port}/redirected');
+        await request.response.close();
+      });
+      final client = ApiClient(
+        baseUrl: 'http://127.0.0.1:${origin.port}',
+        http: http.Client(),
+        store: MemoryTokenStore(
+            TokenState(orgs: {'o1': _tokens('o1')}, selected: 'o1')),
+        now: () => _t0,
+      );
+      final repo = ApiScanRepository(client, now: () => _t0);
+      addTearDown(() async {
+        repo.dispose();
+        client.close();
+        await origin.close(force: true);
+        await destination.close(force: true);
+      });
+      await client.init();
+      await expectLater(repo.readUnverifiedFreezeStatus(sid),
+          throwsA(isA<ApiException>().having((e) => e.status, 'status', 302)));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(destinationCalls, 0);
+    });
+
+    test('invalid or eligible response never becomes status', () async {
+      final cases = [
+        {...body(), 'ack_eligible': true},
+        {...body(), 'ack_eligible': null},
+        {...body(), 'session_id': round},
+        {...body(), 'round_id': 'not-a-uuid'},
+        {...body(), 'round_id': '00000000-0000-0000-0000-000000000000'},
+        {...body(), 'source_revision': -1},
+        {...body(), 'source_revision': 1.0},
+        {...body(), 'state': 'ready'},
+        {...body(), 'target_enabled': 'true'},
+      ];
+      for (final invalid in cases) {
+        final r = await _ready(Rig((_) => _json(200, invalid)));
+        await expectLater(r.repo.readUnverifiedFreezeStatus(sid),
+            throwsA(isA<BadResponseException>()));
+      }
+    });
+
+    test('organization change while request is in flight drops response',
+        () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final r = await _ready(Rig((_) async {
+        entered.complete();
+        await release.future;
+        return _json(200, body());
+      }, more: ['o2']));
+      final reading = r.repo.readUnverifiedFreezeStatus(sid);
+      await entered.future;
+      await r.client.selectOrganization('o2');
+      release.complete();
+      await expectLater(reading, throwsA(isA<ScanNotConfirmedException>()));
+    });
+
+    test('replacement pairing while request is in flight drops response',
+        () async {
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      final r = await _ready(Rig((_) async {
+        entered.complete();
+        await release.future;
+        return _json(200, body());
+      }));
+      final reading = r.repo.readUnverifiedFreezeStatus(sid);
+      await entered.future;
+      await r.client.addDevice({
+        'access_token': 'a2',
+        'access_expires_at': _t0.add(const Duration(days: 1)).toIso8601String(),
+        'refresh_token': 'r2',
+        'me': {
+          'device': {'id': 'd2'},
+          'organization': {'id': 'o1', 'name': 'Org'},
+        },
+      });
+      release.complete();
+      await expectLater(reading, throwsA(isA<ScanNotConfirmedException>()));
+    });
+  });
+
   group('request', () {
     test('body: kind entry, session_ids, code, v4 scan_id, time, clock flag',
         () async {
@@ -871,6 +1026,44 @@ void main() {
           throwsFormatException);
     });
 
+    test('exit disagreement is optional, typed, and never inferred from text',
+        () {
+      Map<String, dynamic> body(Object? value, {bool include = true}) => {
+            'results': [
+              {
+                'scan_id': 'exit',
+                'kind': 'exit',
+                'verdict': 'refused',
+                'marked': true,
+                'ticket': {'ticket_id': 't1'},
+                if (include) 'decision_mismatch': value,
+              },
+            ],
+          };
+      expect(
+          ScanAnswer.fromBody(body(true), 'exit', kind: 'exit')
+              .decisionMismatch,
+          isTrue);
+      expect(
+          ScanAnswer.fromBody(body(null, include: false), 'exit', kind: 'exit')
+              .decisionMismatch,
+          isFalse);
+      expect(() => ScanAnswer.fromBody(body('true'), 'exit', kind: 'exit'),
+          throwsFormatException);
+      expect(
+          () => ScanAnswer.fromBody({
+                'results': [
+                  {
+                    'scan_id': 'exit',
+                    'kind': 'exit',
+                    'verdict': 'admitted',
+                    'marked': true,
+                  }
+                ]
+              }, 'exit', kind: 'exit'),
+          throwsFormatException);
+    });
+
     // (6) names
     test('holder_name sent: the guest has it', () async {
       final r = await _ready(Rig(answering((rec) => _result(
@@ -953,6 +1146,15 @@ void main() {
           parseSession(session({'exit_enabled': false})).exitEnabled, isFalse);
       expect(parseSession(session({'exit_enabled': true})).exitEnabled, isTrue);
       expect(parseSession(session({})).exitEnabled, isFalse);
+    });
+
+    test('a bare offline exit capability never enables the unfinished protocol',
+        () {
+      for (final value in [null, false, true, 'true', 1]) {
+        final item = parseSession(session({'offline_exit_v1': value}));
+        expect(item.offlineExitV1, isFalse, reason: 'wire value $value');
+      }
+      expect(parseSession(session({})).offlineExitV1, isFalse);
     });
 
     test('absent venue_timezone key parses to an empty zone', () {

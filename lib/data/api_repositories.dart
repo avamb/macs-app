@@ -888,7 +888,9 @@ class ApiScanRepository
     implements
         ScanRepository,
         ScanNoticeSource,
+        ExitNoticeAcknowledger,
         NotAcceptedSource,
+        UnverifiedFreezeStatusSource,
         SessionDetach {
   ApiScanRepository(
     this._client, {
@@ -969,6 +971,83 @@ class ApiScanRepository
     if (!_isCurrentBinding(binding)) throw const ScanNotConfirmedException();
   }
 
+  static final _freezeUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+  static bool _validFreezeUuid(String value) =>
+      _freezeUuid.hasMatch(value) &&
+      value != '00000000-0000-0000-0000-000000000000';
+
+  /// Explicitly requested, informational read: no polling, local freeze,
+  /// ACK or capability change follows this response.
+  @override
+  Future<UnverifiedFreezeStatus?> readUnverifiedFreezeStatus(
+      String sessionId) async {
+    if (!_validFreezeUuid(sessionId))
+      throw const BadResponseException('invalid session identity');
+    final binding = _captureBinding();
+    String? deviceOf() {
+      final device = _client.state.orgs[binding.org]?.me['device'];
+      final id = device is Map ? device['id'] : null;
+      return id is String && id.isNotEmpty ? id : null;
+    }
+
+    final deviceId = deviceOf();
+    if (deviceId == null) throw const ScanNotConfirmedException();
+    void requireCurrent() {
+      _requireBinding(binding);
+      if (_client.state.selected != binding.org || deviceOf() != deviceId) {
+        throw const ScanNotConfirmedException();
+      }
+    }
+
+    final Map<String, dynamic> body;
+    try {
+      body = await _client.authed(
+          'GET', '/v1/scanner-app/sessions/$sessionId/freeze-staging',
+          orgId: binding.org, followRedirects: false);
+    } on ApiException catch (error) {
+      requireCurrent();
+      if (error.status == 404) return null;
+      rethrow;
+    } catch (_) {
+      requireCurrent();
+      rethrow;
+    }
+    requireCurrent();
+    final round = body['round_id'];
+    final revision = body['source_revision'];
+    final target = body['target_enabled'];
+    if (round is! String ||
+        !_validFreezeUuid(round) ||
+        body['session_id'] != sessionId ||
+        revision is! int ||
+        revision < 0 ||
+        target is! bool ||
+        body['ack_eligible'] != false ||
+        body['state'] != 'staged_unverified') {
+      throw const BadResponseException('invalid unverified freeze status');
+    }
+    return UnverifiedFreezeStatus(
+      orgId: binding.org,
+      pairingId: binding.pairingId,
+      deviceId: deviceId,
+      sessionId: sessionId,
+      roundId: round,
+      sourceRevision: revision,
+      targetEnabled: target,
+    );
+  }
+
+  Future<bool> _requireNoStaged(_ScanBinding binding, String sessionId) async {
+    final engine = _offline;
+    if (engine == null || !await engine.usable) return false;
+    _requireBinding(binding);
+    final state = await engine.open(binding.org, sessionId);
+    _requireBinding(binding);
+    if (state.stagedIntents.isNotEmpty) throw const ScanNotConfirmedException();
+    return state.unreadable;
+  }
+
   /// `session|code` -> the `scan_id` of the latest answered scan, for
   /// `override`.
   final Map<String, String> _scanIds = {};
@@ -979,14 +1058,39 @@ class ApiScanRepository
   void dispose() => _removeListener();
 
   @override
-  Stream<SyncNotice> get notices => _offline?.notices ?? const Stream.empty();
+  Stream<SyncNotice> get notices =>
+      _offline?.notices.where((n) {
+        final org = _client.state.selected;
+        return org != null &&
+            n.sourceOrg == org &&
+            n.sourcePairing != null &&
+            n.sourcePairing == _client.state.orgs[org]?.pairingId;
+      }) ??
+      const Stream.empty();
 
   @override
   Future<List<SyncNotice>> noticeLog() async {
     final org = _client.state.selected;
     final e = _offline;
     if (org == null || e == null) return const [];
-    return e.log(org);
+    final binding = _captureBinding();
+    final result = await e.log(org);
+    _requireBinding(binding);
+    if (_client.state.selected != org) throw const ScanNotConfirmedException();
+    return result;
+  }
+
+  @override
+  Future<bool> acknowledgeExitNotice(String sessionId, String scanId,
+      {required bool identityMismatch}) async {
+    final binding = _captureBinding();
+    final engine = _offline;
+    if (engine == null) return false;
+    final saved = await engine.acknowledgeExitNotice(
+        binding.org, sessionId, scanId,
+        identityMismatch: identityMismatch);
+    _requireBinding(binding);
+    return saved;
   }
 
   void _forget() {
@@ -1165,25 +1269,46 @@ class ApiScanRepository
     _requireBinding(binding);
     final org = binding.org;
     final p = _pendingFor(key, fields);
-    final sent = _send(key, p, binding);
-    final eng = _offline;
-    if (eng == null || !offlineOn) return sent;
-    try {
-      final answer = await sent.timeout(decisionTimeout);
+    final sessionIds = fields['session_ids'];
+    if (offlineOn &&
+        _offline != null &&
+        sessionIds is List &&
+        sessionIds.length == 1 &&
+        sessionIds.first is String) {
+      await _offline!.guardStagedIntent(
+          org, sessionIds.first as String, binding.pairingId, p.record);
       _requireBinding(binding);
-      return answer;
-    } on TimeoutException {
-      unawaited(sent.then((a) {
-        if (_isCurrentBinding(binding)) eng.resolve(org, a);
-      }, onError: (Object _) {}));
-    } on ScanNotConfirmedException {
-      // no connection, 5xx, 429 or a broken body: the phone decides
     }
-    _requireBinding(binding);
-    _settle(key, p); // settled by the phone: a new scan is a new scan_id
-    await offline(org, p.record);
-    _requireBinding(binding);
-    return null;
+    final eng = _offline;
+    final asked = Completer<void>();
+    final late = Completer<void>();
+    eng?.trackScanFlight(
+        Future.wait([asked.future, late.future]).then<void>((_) {}));
+    var awaitingLate = false;
+    try {
+      final sent = _send(key, p, binding);
+      if (eng == null || !offlineOn) return await sent;
+      try {
+        final answer = await sent.timeout(decisionTimeout);
+        _requireBinding(binding);
+        return answer;
+      } on TimeoutException {
+        awaitingLate = true;
+        unawaited(sent.then<void>((a) {
+          if (_isCurrentBinding(binding)) eng.resolve(org, a);
+        }, onError: (Object _) {}).whenComplete(() => late.complete()));
+      } on ScanNotConfirmedException {
+        // no connection, 5xx, 429 or a broken body: the phone decides
+      }
+      _requireBinding(binding);
+      _settle(key, p); // settled by the phone: a new scan is a new scan_id
+      await offline(org, p.record);
+      _requireBinding(binding);
+      return null;
+    } finally {
+      asked.complete();
+      if (!awaitingLate) late.complete();
+    }
   }
 
   /// This phone let the ticket of [code] in by a record still in its queue:
@@ -1214,6 +1339,7 @@ class ApiScanRepository
   Future<ScanResult> submit(String sessionId, String code,
       {bool checkOnly = false}) async {
     final binding = _captureBinding();
+    final preflightUnreadable = await _requireNoStaged(binding, sessionId);
     final org = binding.org;
     final kind = checkOnly ? 'check' : 'entry';
     final key = '$kind|$sessionId|$code';
@@ -1224,13 +1350,14 @@ class ApiScanRepository
     };
     ScanResult? byPhone;
     final ScanAnswer? a;
-    final decideLocally = await _mustDecideLocally(binding, sessionId, code);
+    final decideLocally = preflightUnreadable ||
+        await _mustDecideLocally(binding, sessionId, code);
     _requireBinding(binding);
     if (decideLocally) {
       final p = _pendingFor(key, fields);
       _settle(key, p);
-      byPhone = await _offline!
-          .decide(org, sessionId, p.record, code, checkOnly: checkOnly);
+      byPhone = await _offline!.decide(org, sessionId, p.record, code,
+          checkOnly: checkOnly, forceUnknown: preflightUnreadable);
       a = null;
     } else {
       a = await _ask(binding, key, fields, offline: (org, record) async {
@@ -1284,6 +1411,9 @@ class ApiScanRepository
   Future<void> decide(String sessionId, String code,
       {required bool admit}) async {
     final binding = _captureBinding();
+    if (await _requireNoStaged(binding, sessionId)) {
+      throw const ScanNotConfirmedException();
+    }
     final target = _scanIds['$sessionId|$code'];
     if (target == null) {
       throw StateError('no scan of this code to decide on');
@@ -1355,6 +1485,9 @@ class ApiScanRepository
   /// [MarkRefusedException] when the server did not take it.
   Future<void> markManual(String sessionId, String ticketId) async {
     final binding = _captureBinding();
+    if (await _requireNoStaged(binding, sessionId)) {
+      throw const ScanNotConfirmedException();
+    }
     final key = 'manual|$sessionId|$ticketId';
     final fields = {
       'kind': 'manual',
@@ -1433,6 +1566,9 @@ class ApiScanRepository
   Future<void> _undoEntry(_ScanBinding binding, String sessionId, String scanId,
       {String? ticketId, void Function()? forget}) async {
     _requireBinding(binding);
+    if (await _requireNoStaged(binding, sessionId)) {
+      throw const ScanNotConfirmedException();
+    }
     final key = 'undo|$sessionId|$scanId';
     final fields = {
       'kind': 'undo',

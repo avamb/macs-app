@@ -660,6 +660,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String syncExitPhoneAllowed(String ticket) {
+    return 'This phone recorded the exit of $ticket; the server disagreed.';
+  }
+
+  @override
+  String syncExitPhoneRefused(String ticket) {
+    return 'This phone did not record the exit of $ticket; the server would have allowed it.';
+  }
+
+  @override
+  String syncExitIdentityMismatch(String ticket) {
+    return 'The saved exit for $ticket could not be matched to the server record. The scan remains on this phone; contact the organizer.';
+  }
+
+  @override
+  String get syncExitReview => 'Review exit notices';
+
+  @override
   String get syncNoticeOk => 'Got it';
 
   @override

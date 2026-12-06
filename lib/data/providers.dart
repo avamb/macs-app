@@ -340,6 +340,19 @@ class UnpairPermission {
   final bool Function() _isCurrent;
 }
 
+/// A direction change can only use this while its original binding,
+/// session and PIN revision still match.
+class DirectionChangePermission {
+  DirectionChangePermission._(this._isCurrent);
+  final bool Function() _isCurrent;
+  bool _used = false;
+  bool consume() {
+    if (_used) return false;
+    _used = true;
+    return _isCurrent();
+  }
+}
+
 /// The paired device; null sends the router to the pairing screen.
 class DeviceController extends Notifier<DeviceInfo?> {
   int _buildEpoch = 0;
@@ -423,6 +436,47 @@ class DeviceController extends Notifier<DeviceInfo?> {
       Future<bool> Function() confirmPin) async {
     final permission = await _authorizePassExit(confirmPin);
     return permission == null ? null : UnpairPermission._(permission);
+  }
+
+  /// Prepares a future direction switch. This does not enable exit mode.
+  /// [contextIsCurrent] checks the session and copy capability again.
+  /// [contextEpoch] increases for every binding/session/capability change,
+  /// even when the previous value is later restored.
+  Future<DirectionChangePermission?> authorizeDirectionChange(
+      Future<bool> Function() confirmPin,
+      {required bool Function() contextIsCurrent,
+      required int Function() contextEpoch}) async {
+    final binding = _pinBinding();
+    final int epoch;
+    try {
+      epoch = contextEpoch();
+    } catch (_) {
+      return null;
+    }
+    bool current() =>
+        !needsUnpairRecovery &&
+        binding.hasOrganizations &&
+        _pinBinding() == binding &&
+        contextEpoch() == epoch &&
+        contextIsCurrent();
+    try {
+      if (!current()) return null;
+      final pin = ref.read(organizerPinProvider);
+      final revision = await pin.readRevision();
+      if (!current()) return null;
+      if (revision != null && !await confirmPin()) return null;
+      bool valid() {
+        try {
+          return current() && pin.cachedRevision == revision;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      return valid() ? DirectionChangePermission._(valid) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<bool> setOrganizerPin(String pin, {String? current}) async {
@@ -691,6 +745,27 @@ final notAcceptedProvider =
   final scan = ref.watch(scanRepositoryProvider);
   if (scan is! NotAcceptedSource) return const [];
   return (scan as NotAcceptedSource).notAcceptedScans();
+});
+
+final _scanNoticeEventsProvider = StreamProvider.autoDispose<SyncNotice>((ref) {
+  ref.watch(deviceProvider);
+  final scan = ref.watch(scanRepositoryProvider);
+  return scan is ScanNoticeSource
+      ? (scan as ScanNoticeSource).notices
+      : const Stream.empty();
+});
+
+/// Saved exit disagreements that still need to be acknowledged.
+final unviewedExitNoticesProvider =
+    FutureProvider.autoDispose<List<SyncNotice>>((ref) async {
+  ref.watch(deviceProvider);
+  ref.watch(_scanNoticeEventsProvider);
+  final scan = ref.watch(scanRepositoryProvider);
+  if (scan is! ScanNoticeSource) return const [];
+  final notices = await (scan as ScanNoticeSource).noticeLog();
+  return notices
+      .where((n) => n.kind == 'exit' && !n.viewed && n.sessionId != null)
+      .toList();
 });
 
 final guestsProvider =

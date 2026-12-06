@@ -178,12 +178,17 @@ class CopySessionInfo {
   final String status;
   final bool exitEnabled;
 
+  /// A bare wire boolean is not a device/session/epoch-bound proof. Keep the
+  /// capability disabled until that proof and its checks are wired.
+  bool get offlineExitV1 => false;
+
   Map<String, dynamic> toJson() => {
         'start_at': startAt?.toUtc().toIso8601String(),
         'end_at': endAt?.toUtc().toIso8601String(),
         'doors_open_at': doorsOpenAt?.toUtc().toIso8601String(),
         'status': status,
         'exit_enabled': exitEnabled,
+        'offline_exit_v1': offlineExitV1,
       };
 }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/security/organizer_pin.dart';
 import 'package:flutter/material.dart';
@@ -5,7 +7,81 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
 
+class BrokenPinStore implements OrganizerPinStore {
+  @override
+  String? get cachedPin => null;
+  @override
+  Future<String?> readPin() async => throw StateError('unavailable');
+  @override
+  Future<void> writePin(String? previous, String encoded) async =>
+      throw StateError('unavailable');
+}
+
 void main() {
+  testWidgets('direction authorization without configured PIN is one-use',
+      (tester) async {
+    final pin = OrganizerPin(MemoryOrganizerPinStore(), iterations: 2);
+    final container = await pumpApp(tester, device: organizer, overrides: [
+      organizerPinProvider.overrideWithValue(pin),
+    ]);
+    var prompts = 0;
+    final permission = await container
+        .read(deviceProvider.notifier)
+        .authorizeDirectionChange(() async {
+      prompts++;
+      return true;
+    }, contextIsCurrent: () => true, contextEpoch: () => 1);
+    expect(prompts, 0);
+    expect(permission?.consume(), isTrue);
+    expect(permission?.consume(), isFalse);
+  });
+  testWidgets('direction authorization fails closed if PIN storage fails',
+      (tester) async {
+    final pin = OrganizerPin(BrokenPinStore(), iterations: 2);
+    final container = await pumpApp(tester, device: organizer, overrides: [
+      organizerPinProvider.overrideWithValue(pin),
+    ]);
+    final device = container.read(deviceProvider.notifier);
+    expect(
+        await device.authorizeDirectionChange(() async => true,
+            contextIsCurrent: () => true, contextEpoch: () => 1),
+        isNull);
+  });
+  testWidgets('direction authorization is bound to PIN and current context',
+      (tester) async {
+    final pin = OrganizerPin(MemoryOrganizerPinStore(), iterations: 2);
+    expect(await pin.set('123456'), isTrue);
+    final container = await pumpApp(tester, device: organizer, overrides: [
+      organizerPinProvider.overrideWithValue(pin),
+    ]);
+    final device = container.read(deviceProvider.notifier);
+    var sameContext = true;
+    var epoch = 0;
+    expect(
+        await device.authorizeDirectionChange(() async => false,
+            contextIsCurrent: () => sameContext, contextEpoch: () => epoch),
+        isNull);
+    final pending = Completer<bool>();
+    final request = device.authorizeDirectionChange(() => pending.future,
+        contextIsCurrent: () => sameContext, contextEpoch: () => epoch);
+    await tester.pump();
+    sameContext = false;
+    pending.complete(true);
+    expect(await request, isNull);
+    sameContext = true;
+    final permission = await device.authorizeDirectionChange(() async => true,
+        contextIsCurrent: () => sameContext, contextEpoch: () => epoch);
+    expect(permission?.consume(), isTrue);
+    expect(permission?.consume(), isFalse);
+    final stale = await device.authorizeDirectionChange(() async => true,
+        contextIsCurrent: () => sameContext, contextEpoch: () => epoch);
+    epoch += 2; // The context changed away and back.
+    expect(stale?.consume(), isFalse);
+    final oldPin = await device.authorizeDirectionChange(() async => true,
+        contextIsCurrent: () => sameContext, contextEpoch: () => epoch);
+    expect(await pin.set('654321', current: '123456'), isTrue);
+    expect(oldPin?.consume(), isFalse);
+  });
   testWidgets('the organizer sets a confirmed, obscured PIN in Settings',
       (tester) async {
     final pin = OrganizerPin(MemoryOrganizerPinStore(), iterations: 2);

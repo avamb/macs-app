@@ -57,12 +57,14 @@ class OfflineEngine {
     this.batchSize = 100,
     this.attachSyncGap = const Duration(seconds: 10),
     this.defaultRetry = const Duration(seconds: 60),
+    this.discardRetryDelay = const Duration(minutes: 1),
     Future<bool> Function()? storageCheck,
   })  : clock = clock ?? ServerClock(),
         _now = now ?? DateTime.now,
         _down = downloader ?? CopyDownloader(client),
         _storageCheck = storageCheck {
     _removeListener = client.addLocalEraser(_onErased);
+    _removeErasureCheck = client.addLocalErasureCheck(_checkErasure);
     _removeClockListener = this.clock.addListener(_onClockChanged);
     store.onDropped = (s) {
       s.namesTimer?.cancel();
@@ -79,6 +81,16 @@ class OfflineEngine {
   /// Whether the phone may keep offline data at all (iOS: its directory is
   /// out of every backup). Null: always.
   final Future<bool> Function()? _storageCheck;
+
+  late final void Function() _removeErasureCheck;
+
+  Future<void> _checkErasure(String org) async {
+    await Future.wait(_queueWrites.toList());
+    final states = (await store.requireCompleteListing(org)).states;
+    if (states.any((s) => s.stagedIntents.isNotEmpty)) {
+      throw const ScanNotConfirmedException();
+    }
+  }
 
   /// Whether offline mode is on: the storage check passed. While it is off
   /// nothing is downloaded, kept, queued or decided by the phone; scanning
@@ -128,6 +140,7 @@ class OfflineEngine {
 
   /// How long to wait after a 429 without a `Retry-After`.
   final Duration defaultRetry;
+  final Duration discardRetryDelay;
 
   /// A request succeeded (true) or got no answer (false).
   void Function(bool ok)? onLink;
@@ -145,9 +158,11 @@ class OfflineEngine {
   /// Closed passes that keep their tokens only for records the server did
   /// not accept: deleting those finishes the close.
   final Set<String> _closeWaiting = {};
+  final Map<String, int> _deferredCloses = {};
   final _notices = StreamController<SyncNotice>.broadcast();
   final Map<String, Future<void>> _flights = {};
   final Set<Future<bool>> _queueWrites = {};
+  final Set<Future<void>> _scanFlights = {};
   int _queueWritePauses = 0;
   final Map<String, Duration> _holdUntil = {};
   final Map<String, DateTime> _lastSync = {};
@@ -165,6 +180,7 @@ class OfflineEngine {
   void dispose() {
     _closed = true;
     _removeListener();
+    _removeErasureCheck();
     _removeClockListener();
     for (final s in store.loadedAll()) {
       s.namesTimer?.cancel();
@@ -216,7 +232,8 @@ class OfflineEngine {
   }
 
   Future<void> _housekeep(SessionState s) async {
-    if (_closed || s.dropped || s.unreadable) return;
+    if (_closed || s.dropped || s.unreadable || s.stagedIntents.isNotEmpty)
+      return;
     final c = s.copy;
     if (s.discardPending ||
         c != null &&
@@ -238,6 +255,8 @@ class OfflineEngine {
     _lastSync.removeWhere((k, _) => k.startsWith('$org|'));
     _attached.remove(org);
     _closeWaiting.remove(org);
+    _deferredCloses.remove(org);
+    _deferredClosureMarkers.remove(org);
     _closedCopyPairings.remove(org);
     _copyEpochs.remove(org);
     _rolledBack.removeWhere((_, r) => r.org == org);
@@ -265,6 +284,40 @@ class OfflineEngine {
   Future<SessionState> open(String org, String sessionId) =>
       _open(org, sessionId, _sessionIdentity(org));
 
+  // This switch must remain false until authenticated session binding, the
+  // durable result transition, and reconciliation are all implemented.
+  bool get intentProtocolEnabled => false;
+
+  /// Stages a future protocol's online intent in the same sealed file as the
+  /// queue. Until reconciliation exists, an intent always blocks the scan.
+  Future<void> guardStagedIntent(String org, String sessionId, String pairingId,
+      Map<String, dynamic> record) async {
+    final identity = _sessionIdentity(org);
+    _requireSessionIdentity(org, identity);
+    if (identity.pairingId != pairingId)
+      throw const ScanNotConfirmedException();
+    final s = await _open(org, sessionId, identity);
+    if (s.stagedIntents.isNotEmpty || (s.unreadable && intentProtocolEnabled)) {
+      throw const ScanNotConfirmedException();
+    }
+    if (!intentProtocolEnabled || s.copy?.session.offlineExitV1 != true) return;
+    final staged = <String, dynamic>{
+      'pairing_id': pairingId,
+      'record': Map<String, dynamic>.from(record),
+    };
+    final saved = await _addDurably(org, sessionId, (state) {
+      if (state.stagedIntents.isNotEmpty)
+        throw const ScanNotConfirmedException();
+      state.stagedIntents.add(staged);
+    }, (state) => state.stagedIntents.remove(staged),
+        identity: identity,
+        rollback: (state) => state.stagedIntents.remove(staged));
+    if (!saved) throw const ScanNotConfirmedException();
+    // Neither a network request nor a physical decision is safe until the
+    // durable-result and reconciliation protocol is connected.
+    throw const ScanNotConfirmedException();
+  }
+
   _SessionIdentity _sessionIdentity(String org) => (
         pairingId: client.state.orgs[org]?.pairingId,
         generation: store.generation(org),
@@ -290,13 +343,16 @@ class OfflineEngine {
     _requireSessionIdentity(org, identity);
     final s = await store.state(org, sessionId);
     _requireSessionIdentity(org, identity);
-    if (!s.unreadable && (s.discardPending || _copyIsObsolete(s))) {
+    if (!s.unreadable &&
+        s.stagedIntents.isEmpty &&
+        (s.discardPending || _copyIsObsolete(s))) {
       unawaited(_discardCopy(s));
     }
     if (s.copy?.namesIncluded == true) {
       await _clockReady();
       _requireSessionIdentity(org, identity);
-      if (_copyIsObsolete(s)) unawaited(_discardCopy(s));
+      if (s.stagedIntents.isEmpty && _copyIsObsolete(s))
+        unawaited(_discardCopy(s));
     }
     _checkNames(s);
     return s;
@@ -360,10 +416,11 @@ class OfflineEngine {
   /// With [again], a call that finds a sync already running makes it run
   /// once more when it ends: what the hint announced may have arrived after
   /// that sync had read the journal.
-  Future<void> syncSession(String org, String sessionId,
-          {bool again = false}) =>
-      _single('$org|$sessionId', () => _syncSession(org, sessionId),
-          again: again);
+  Future<void> syncSession(String org, String sessionId, {bool again = false}) {
+    if (_queueWritePauses > 0) return Future<void>.value();
+    return _single('$org|$sessionId', () => _syncSession(org, sessionId),
+        again: again);
+  }
 
   final Set<String> _rerun = {};
 
@@ -385,7 +442,7 @@ class OfflineEngine {
         do {
           _rerun.remove(key);
           await f();
-        } while (_rerun.contains(key) && !_closed);
+        } while (_rerun.contains(key) && !_closed && _queueWritePauses == 0);
       } catch (_) {
         // never reaches the caller
       } finally {
@@ -407,6 +464,7 @@ class OfflineEngine {
   final Map<String, String> _closedCopyPairings = {};
   final Map<String, int> _copyEpochs = {};
   final Map<String, Future<void>> _closingMarkers = {};
+  final Map<String, (_SessionIdentity, int)> _deferredClosureMarkers = {};
 
   int copyEpoch(String org) => _copyEpochs[org] ?? 0;
 
@@ -419,6 +477,18 @@ class OfflineEngine {
     }
     _closedCopyPairings[org] = pairing;
     final epoch = _copyEpochs[org] = copyEpoch(org) + 1;
+    if (_queueWritePauses > 0) {
+      _deferredClosureMarkers[org] = (identity, epoch);
+      return epoch;
+    }
+    _startPassClosure(org, identity, epoch);
+    return epoch;
+  }
+
+  void _startPassClosure(String org, _SessionIdentity identity, int epoch) {
+    if (!_isCurrentSessionIdentity(org, identity) ||
+        _closedCopyPairings[org] != identity.pairingId ||
+        copyEpoch(org) != epoch) return;
     final marker = _rememberPassClosure(org, identity, epoch);
     _closingMarkers[org] = marker;
     unawaited(marker.whenComplete(() {
@@ -429,7 +499,6 @@ class OfflineEngine {
         _eraseNames(s, copy);
       }
     }
-    return epoch;
   }
 
   Future<void> _rememberPassClosure(
@@ -461,6 +530,7 @@ class OfflineEngine {
     if (client.state.orgs[org]?.pairingId != pairing ||
         copyEpoch(org) != observedEpoch) return;
     _closedCopyPairings.remove(org);
+    _deferredClosureMarkers.remove(org);
     _copyEpochs[org] = observedEpoch + 1;
     _closeWaiting.remove(org);
     for (final s in store.loaded(org)) {
@@ -654,7 +724,7 @@ class OfflineEngine {
         await store.purgeDiscardedCopy(s);
       } catch (_) {
         if (!_closed && !s.dropped && s.gen == store.generation(s.orgId)) {
-          s.discardRetry = Timer(const Duration(minutes: 1), () {
+          s.discardRetry = Timer(discardRetryDelay, () {
             s.discardRetry = null;
             unawaited(_discardCopy(s));
           });
@@ -701,6 +771,10 @@ class OfflineEngine {
         _closedCopyPairings[org] == identity.pairingId &&
         copyEpoch(org) == closingEpoch;
     if (!stillClosing()) return Future.value();
+    if (_queueWritePauses > 0) {
+      _deferredCloses[org] = closingEpoch;
+      return Future.value();
+    }
     return _single('close|$org|${identity.pairingId}|$closingEpoch', () async {
       await _closingMarkers[org];
       if (!stillClosing()) return;
@@ -727,7 +801,7 @@ class OfflineEngine {
       for (final s in await store.allOf(org)) {
         if (!stillClosing()) return;
         if (s.unreadable) continue;
-        if (s.queue.isNotEmpty) {
+        if (s.queue.isNotEmpty || s.stagedIntents.isNotEmpty) {
           if (s.copy case final copy?) _eraseNames(s, copy);
           continue;
         }
@@ -751,10 +825,15 @@ class OfflineEngine {
         final (:states, :setAside) = await store.requireCompleteListing(org);
         if (!stillClosing()) return;
         if (setAside > 0 ||
-            states.any((s) => s.queue.isNotEmpty || s.unreadable)) {
+            states.any((s) =>
+                s.queue.isNotEmpty ||
+                s.stagedIntents.isNotEmpty ||
+                s.unreadable)) {
           return;
         }
-        if (states.any((s) => s.rejected.isNotEmpty)) {
+        if (states.any((s) =>
+            s.rejected.isNotEmpty ||
+            s.log.any((n) => n.kind == 'exit' && !n.viewed))) {
           _closeWaiting.add(org);
           return;
         }
@@ -997,6 +1076,7 @@ class OfflineEngine {
     Map<String, dynamic> record,
     String code, {
     required bool checkOnly,
+    bool forceUnknown = false,
   }) async {
     final identity = _sessionIdentity(org);
     final epoch = copyEpoch(org);
@@ -1007,8 +1087,10 @@ class OfflineEngine {
     final scanId = '${record['scan_id']}';
     var s = await _open(org, sessionId, identity);
     _requireOpenPass(org, identity, epoch);
+    if (s.stagedIntents.isNotEmpty) throw const ScanNotConfirmedException();
     OfflineDecision judge(SessionState st) => decideByCopy(
-        st.unreadable || _copyIsObsolete(st) ? null : st.copy, code,
+        forceUnknown || st.unreadable || _copyIsObsolete(st) ? null : st.copy,
+        code,
         serverNow: serverNow(),
         clockTrusted: clock.synced,
         ownEntryAt: st.ownEntryAtTicket,
@@ -1023,6 +1105,9 @@ class OfflineEngine {
         sessionId,
         (st) {
           _requireOpenPass(org, identity, epoch);
+          if (st.stagedIntents.isNotEmpty) {
+            throw const ScanNotConfirmedException();
+          }
           if (!identical(st, s)) {
             s = st;
             d = judge(st);
@@ -1088,7 +1173,7 @@ class OfflineEngine {
           decidedByPhone: true,
         );
       }
-      if (!d.admitted) _saveFailed(q!);
+      if (!d.admitted) _saveFailed(org, q!);
     }
     return result;
   }
@@ -1178,7 +1263,7 @@ class OfflineEngine {
 
   /// The scan is shown but could not be written to the phone's storage: the
   /// person is told (the queue still holds it in memory and tries again).
-  void _saveFailed(QueuedScan q) {
+  void _saveFailed(String org, QueuedScan q) {
     if (_notices.isClosed) return;
     _notices.add(SyncNotice(
       scanId: q.scanId,
@@ -1188,6 +1273,8 @@ class OfflineEngine {
       serverAdmitted: false,
       ticketNumber: q.ticketNumber,
       saveFailed: true,
+      sourceOrg: org,
+      sourcePairing: client.state.orgs[org]?.pairingId,
     ));
   }
 
@@ -1295,7 +1382,7 @@ class OfflineEngine {
       throw const EntryNotRecordedException();
     }
     if (admitsCode == null && admitsTicketId == null && undoes == null) {
-      _saveFailed(q!);
+      _saveFailed(org, q!);
     }
   }
 
@@ -1394,7 +1481,7 @@ class OfflineEngine {
     if (erasing != null) await erasing;
     var n = 0;
     for (final s in await store.allOf(org)) {
-      n += s.queue.length;
+      n += s.queue.length + s.stagedIntents.length;
     }
     return n;
   }
@@ -1429,9 +1516,11 @@ class OfflineEngine {
     var unreadable = setAside;
     final entries = <(bool, String)>{};
     for (final s in states) {
-      unsent += s.queue.length;
+      unsent += s.queue.length + s.stagedIntents.length;
       notAccepted += s.rejected.length;
       entries.addAll(s.queue.map((q) => (false, q.scanId)));
+      entries.addAll(s.stagedIntents.map(
+          (intent) => (false, (intent['record'] as Map)['scan_id'] as String)));
       entries.addAll(s.rejected.map((q) => (true, q.scanId)));
       if (s.unreadable) unreadable++;
     }
@@ -1450,12 +1539,48 @@ class OfflineEngine {
     await Future.wait([
       for (final writing in _queueWrites)
         writing.then<void>((_) {}, onError: (Object _) {}),
-      for (final flight in _flights.entries)
-        if (flight.key.startsWith('up|')) flight.value,
+      ..._scanFlights,
+      ..._flights.values,
     ]);
+    await Future.wait(_closingMarkers.values.toList());
+    await Future.wait(_discarding.toList());
+    await store.flush();
+    // flush() retries pending writes but deliberately does not report queue
+    // failures. A destructive drain needs an explicit durable result.
+    for (final state in store.loadedAll().toList()) {
+      // Legacy unreadable queues are handled by the existing explicit
+      // inventory/confirmation path. A readable staged intent is protected
+      // separately; unreadable future intents still require a durable marker.
+      if (state.unreadable && state.stagedIntents.isEmpty) continue;
+      if (!await store.persistQueue(state)) {
+        throw const ScanNotConfirmedException();
+      }
+    }
   }
 
-  void resumeQueueWrites() => _queueWritePauses--;
+  void resumeQueueWrites() {
+    _queueWritePauses--;
+    if (_queueWritePauses != 0) return;
+    final markers =
+        Map<String, (_SessionIdentity, int)>.of(_deferredClosureMarkers);
+    _deferredClosureMarkers.clear();
+    for (final entry in markers.entries) {
+      _startPassClosure(entry.key, entry.value.$1, entry.value.$2);
+    }
+    final deferred = Map<String, int>.of(_deferredCloses);
+    _deferredCloses.clear();
+    for (final entry in deferred.entries) {
+      unawaited(closeOrg(entry.key, epoch: entry.value));
+    }
+  }
+
+  /// Registers an online scan and its late-answer handling before the
+  /// request is sent. A destructive pause waits for the full lifecycle.
+  void trackScanFlight(Future<void> flight) {
+    if (_queueWritePauses > 0) throw const ScanNotConfirmedException();
+    _scanFlights.add(flight);
+    unawaited(flight.whenComplete(() => _scanFlights.remove(flight)));
+  }
 
   Future<Set<String>> localOrganizationIds() => store.localOrganizationIds();
 
@@ -1626,8 +1751,50 @@ class OfflineEngine {
   }
 
   void _notify(SessionState s, SyncNotice n) {
-    s.addNotice(n);
-    if (!_notices.isClosed) _notices.add(n);
+    final bound = SyncNotice.fromJson({
+      ...n.toJson(),
+      'source_org': s.orgId,
+      'source_pairing': client.state.orgs[s.orgId]?.pairingId,
+    });
+    s.addNotice(bound);
+    if (!_notices.isClosed) _notices.add(bound);
+  }
+
+  Future<bool> acknowledgeExitNotice(
+      String org, String sessionId, String scanId,
+      {required bool identityMismatch}) async {
+    final identity = _sessionIdentity(org);
+    if (!await usable) return false;
+    SyncNotice? old;
+    SyncNotice? updated;
+    var found = false;
+    void restore(SessionState s) {
+      final i = s.log.indexWhere((n) => identical(n, updated));
+      if (i >= 0 && old != null) s.log[i] = old!;
+    }
+
+    final saved = await _addDurably(org, sessionId, (s) {
+      final i = s.log.indexWhere((n) =>
+          n.kind == 'exit' &&
+          n.scanId == scanId &&
+          n.identityMismatch == identityMismatch);
+      if (i < 0) return;
+      found = true;
+      if (s.log[i].viewed) return;
+      old = s.log[i];
+      updated = SyncNotice.fromJson({...old!.toJson(), 'viewed': true});
+      s.log[i] = updated!;
+    }, restore, identity: identity, rollback: restore);
+    if (saved && found && _closeWaiting.contains(org)) {
+      final closing =
+          _flights['close|$org|${identity.pairingId}|${copyEpoch(org)}'];
+      if (closing != null) await closing;
+      if (_isCurrentSessionIdentity(org, identity) &&
+          _closeWaiting.contains(org)) {
+        unawaited(closeOrg(org));
+      }
+    }
+    return saved && found;
   }
 
   /// The answer to [scanId] has come (from the upload, or late from the
@@ -1708,6 +1875,29 @@ class OfflineEngine {
                 ticketNumber: ticketNumber,
                 serverReason: a.reason,
                 conflict: a.conflict,
+              ));
+        }
+      }
+      if (q.kind == 'exit') {
+        final phoneAdmitted = q.phoneVerdict == 'admitted';
+        final phoneRefused = q.phoneVerdict == 'refused';
+        final phoneDecided = phoneAdmitted || phoneRefused;
+        final differs = (phoneDecided && a.decisionMismatch) ||
+            (phoneAdmitted && !a.admitted) ||
+            (phoneRefused && a.admitted);
+        if (differs) {
+          _notify(
+              s,
+              SyncNotice(
+                scanId: q.scanId,
+                at: _now(),
+                code: q.code,
+                kind: 'exit',
+                sessionId: q.sessionId,
+                phoneAdmitted: phoneAdmitted,
+                serverAdmitted: a.admitted,
+                ticketNumber: ticketNumber,
+                serverReason: a.reason,
               ));
         }
       }
@@ -1824,7 +2014,13 @@ class OfflineEngine {
           });
         _requireSessionIdentity(org, identity);
         if (all.isEmpty) break;
-        final batch = all.take(batchSize).toList();
+        // Exit facts need a versioned endpoint. Keep records in their
+        // original order and never send an exit to an older server.
+        final exitBatch = all.first.$2.kind == 'exit';
+        final batch = all
+            .takeWhile((e) => (e.$2.kind == 'exit') == exitBatch)
+            .take(batchSize)
+            .toList();
         final answered = await _sendBatch(org, batch, gen);
         if (answered == null) break;
         if (answered == 0) break;
@@ -1841,12 +2037,15 @@ class OfflineEngine {
   /// 429, 5xx, device gone).
   Future<int?> _sendBatch(
       String org, List<(SessionState, QueuedScan)> batch, int gen) async {
+    final exitBatch = batch.first.$2.kind == 'exit';
     final Map<String, dynamic> body;
     try {
-      body = await client
-          .authed('POST', '/v1/scanner-app/scans', orgId: org, body: {
-        'scans': [for (final e in batch) e.$2.record],
-      });
+      body = await client.authed('POST',
+          exitBatch ? '/v1/scanner-app/scans-exit-v1' : '/v1/scanner-app/scans',
+          orgId: org,
+          body: {
+            'scans': [for (final e in batch) e.$2.record],
+          });
     } on NetworkException {
       onLink?.call(false);
       return null;
@@ -1866,6 +2065,42 @@ class OfflineEngine {
           n += r;
         }
         return n;
+      } else if (exitBatch &&
+          e.status == 409 &&
+          e.code == 'scanner_app.scan_identity_mismatch') {
+        if (batch.length > 1) {
+          var n = 0;
+          for (final one in batch) {
+            final r = await _sendBatch(org, [one], gen);
+            if (r == null) return n == 0 ? null : n;
+            n += r;
+          }
+          return n;
+        }
+        if (store.generation(org) != gen) return null;
+        final (state, scan) = batch.single;
+        if (!state.log
+            .any((n) => n.scanId == scan.scanId && n.identityMismatch)) {
+          _notify(
+              state,
+              SyncNotice(
+                scanId: scan.scanId,
+                at: _now(),
+                code: scan.code,
+                kind: 'exit',
+                sessionId: scan.sessionId,
+                phoneAdmitted: scan.phoneVerdict == 'admitted',
+                serverAdmitted: false,
+                ticketNumber: scan.ticketNumber,
+                identityMismatch: true,
+              ));
+          store.save(state);
+        }
+        return null;
+      } else if (exitBatch && e.status == 404) {
+        // An older server may not implement the versioned route. It must not
+        // receive the fact on the legacy route and the queue must stay intact.
+        return null;
       } else if (e.status == 400 || e.status == 403 || e.status == 404) {
         // Refused, and it would be every time: sending it again would block
         // the queue for ever. Set aside, counted and shown, never dropped.
@@ -1897,7 +2132,16 @@ class OfflineEngine {
     final st = DateTime.tryParse('${body['server_time']}');
     if (answers.length == batch.length && st != null) _observe(st);
     for (final answer in answers) {
-      resolve(org, answer);
+      final item = batch.firstWhere((e) => e.$2.scanId == answer.scanId);
+      if (item.$2.kind == 'exit' &&
+          item.$2.phoneVerdict == 'admitted' &&
+          !answer.marked) {
+        // The server could not associate this physical fact with a ticket.
+        // Keep it for review instead of treating the answer as an ack.
+        _rejected(item, answer.reason ?? 'not_recorded');
+      } else {
+        resolve(org, answer);
+      }
     }
     return answers.length;
   }

@@ -176,6 +176,8 @@ class ApiClient implements OrganizerPinStore {
 
   /// Organizations being disconnected by the person: no "revoked" notice.
   final Set<String> _leaving = {};
+  final Map<String, int> _erasureFences = {};
+  bool _phoneErasureFence = false;
   final Set<String> _replacing = {};
   final Set<String> _invalidatingPairings = {};
   bool get publishingPairing => _replacing.isNotEmpty;
@@ -224,6 +226,8 @@ class ApiClient implements OrganizerPinStore {
 
   bool _isErasingOrganization(String org) =>
       _leaving.contains(org) ||
+      (_erasureFences[org] ?? 0) > 0 ||
+      _phoneErasureFence ||
       _replacing.contains(org) ||
       _invalidatingPairings.contains(_state.orgs[org]?.pairingId) ||
       _deferredErasure.contains(org) ||
@@ -289,6 +293,7 @@ class ApiClient implements OrganizerPinStore {
         final previous = _automaticErasures[org];
         if (previous != null) await previous.catchError((_) {});
         requireActive();
+        await _checkLocalErasure(org);
         // The persisted marker can itself trigger erasure after a restart.
         // Once it is staged, finish the authorized replacement even if a
         // background event changes the previous selection.
@@ -806,6 +811,16 @@ class ApiClient implements OrganizerPinStore {
   /// write replaces the disk tokens with the list of organizations to erase.
   /// Current memory tokens are available only for bounded server revocation.
   Future<void> beginPhoneUnpair(Iterable<String> localOrganizations) async {
+    if (_phoneErasureFence) throw const LocalErasureException();
+    _phoneErasureFence = true;
+    try {
+      await _beginPhoneUnpair(localOrganizations);
+    } finally {
+      _phoneErasureFence = false;
+    }
+  }
+
+  Future<void> _beginPhoneUnpair(Iterable<String> localOrganizations) async {
     if (committingBindingChange) throw const LocalErasureException();
     try {
       await Future.wait(_pendingReplacementWrites.values
@@ -838,6 +853,9 @@ class ApiClient implements OrganizerPinStore {
       }
     }
     if (committingBindingChange) throw const LocalErasureException();
+    for (final org in organizations) {
+      await _checkLocalErasure(org);
+    }
     _pendingErasure = Set.unmodifiable(organizations);
     _phoneWipeRecorded = true;
     await _persistStrictly();
@@ -895,6 +913,11 @@ class ApiClient implements OrganizerPinStore {
   /// and waits for local erasure whatever the answer. A storage failure can
   /// be retried, and the server response never becomes a revocation notice.
   Future<void> unpair(String orgId) async {
+    await _withErasureFence(orgId, () => _unpair(orgId));
+  }
+
+  Future<void> _unpair(String orgId) async {
+    await _checkLocalErasure(orgId);
     final oldPairingId = _state.orgs[orgId]?.pairingId;
     _leaving.add(orgId);
     try {
@@ -938,6 +961,13 @@ class ApiClient implements OrganizerPinStore {
 
   Future<void> _removeBinding(OrgTokens binding,
       {required bool revoked}) async {
+    await _withErasureFence(binding.orgId,
+        () => _removeBindingUnderFence(binding, revoked: revoked));
+  }
+
+  Future<void> _removeBindingUnderFence(OrgTokens binding,
+      {required bool revoked}) async {
+    await _checkLocalErasure(binding.orgId);
     final pairing = binding.pairingId;
     final pending = _invalidationWrites[pairing];
     if (pending != null) {
@@ -1026,6 +1056,37 @@ class ApiClient implements OrganizerPinStore {
   final List<void Function(String orgId)> _erasedListeners = [];
   final List<Future<void> Function(String orgId, {required bool strict})>
       _localErasers = [];
+  final List<Future<void> Function(String orgId)> _localErasureChecks = [];
+
+  Future<void> _withErasureFence(
+      String org, Future<void> Function() work) async {
+    _erasureFences[org] = (_erasureFences[org] ?? 0) + 1;
+    try {
+      await work();
+    } finally {
+      final remaining = _erasureFences[org]! - 1;
+      if (remaining == 0) {
+        _erasureFences.remove(org);
+      } else {
+        _erasureFences[org] = remaining;
+      }
+    }
+  }
+
+  void Function() addLocalErasureCheck(Future<void> Function(String) check) {
+    _localErasureChecks.add(check);
+    return () => _localErasureChecks.remove(check);
+  }
+
+  Future<void> _checkLocalErasure(String org) async {
+    try {
+      for (final check in List.of(_localErasureChecks)) {
+        await check(org);
+      }
+    } catch (_) {
+      throw const LocalErasureException();
+    }
+  }
 
   /// Resume scoped journal cleanups once all local erasers are registered.
   void resumeSelectionErasures() {
@@ -1387,8 +1448,10 @@ class ApiClient implements OrganizerPinStore {
     String path, {
     Map<String, dynamic>? body,
     String? orgId,
+    bool followRedirects = true,
   }) async =>
-      _decode(await authedResponse(method, path, body: body, orgId: orgId));
+      _decode(await authedResponse(method, path,
+          body: body, orgId: orgId, followRedirects: followRedirects));
 
   /// Same sign-in and renewal rules as [authed], but hands back the whole
   /// response (headers too). [headers] are extra request headers; with
@@ -1399,8 +1462,13 @@ class ApiClient implements OrganizerPinStore {
     Map<String, dynamic>? body,
     String? orgId,
     Map<String, String>? headers,
+    bool followRedirects = true,
   }) =>
-      _authedResponse(method, path, body: body, orgId: orgId, headers: headers);
+      _authedResponse(method, path,
+          body: body,
+          orgId: orgId,
+          headers: headers,
+          followRedirects: followRedirects);
 
   Future<http.Response> _authedResponse(
     String method,
@@ -1409,6 +1477,7 @@ class ApiClient implements OrganizerPinStore {
     String? orgId,
     Map<String, String>? headers,
     String? requiredPairingId,
+    bool followRedirects = true,
   }) async {
     _flushIfDirty();
     final org = orgId ?? _state.selected;
@@ -1432,7 +1501,10 @@ class ApiClient implements OrganizerPinStore {
       forRequest(tokens);
       try {
         return await _send(method, path,
-            body: body, bearer: tokens.accessToken, headers: headers);
+            body: body,
+            bearer: tokens.accessToken,
+            headers: headers,
+            followRedirects: followRedirects);
       } finally {
         forRequest(tokens);
       }
@@ -1600,11 +1672,13 @@ class ApiClient implements OrganizerPinStore {
     String? bearer,
     Map<String, String>? headers,
     bool waitForTransport = false,
+    bool followRedirects = true,
   }) async {
     if (_closed) throw const NetworkException('client closed');
     final abort = Completer<void>();
     final req = http.AbortableRequest(method, Uri.parse('$baseUrl$path'),
         abortTrigger: abort.future);
+    req.followRedirects = followRedirects;
     req.headers['Accept'] = 'application/json';
     req.headers['X-Client-Channel'] = _channel;
     if (bearer != null) req.headers['Authorization'] = 'Bearer $bearer';

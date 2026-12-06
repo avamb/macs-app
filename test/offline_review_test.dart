@@ -473,6 +473,42 @@ void main() {
   });
 
   group('4: a read that fails is never an empty state', () {
+    test('an unreadable queue does not overwrite a staged intent', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final state = r.store.peek('o1', 's1')!;
+      state.stagedIntents.add({
+        'pairing_id': 'p',
+        'record': {'scan_id': 'staged-1', 'kind': 'entry'},
+      });
+      expect(await r.store.persistQueue(state), isTrue);
+      final keys = FlakyKeys()..keys.addAll(r.keys.keys);
+      keys.failReads = 3;
+      final app = restart(r, keys: keys);
+      final before = Map.of(r.files.files);
+      final result = await offline(r, 'CODE-t1', repo: app.repo);
+      expect(result.verdict, ScanVerdict.needsDecision);
+      expect(r.files.files, before);
+      expect((await app.engine.open('o1', 's1')).stagedIntents, hasLength(1));
+      app.engine.dispose();
+      await r.close();
+    });
+
+    test('manual mark does not proceed after an unreadable preflight',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final keys = FlakyKeys()..keys.addAll(r.keys.keys);
+      keys.failReads = 3;
+      final app = restart(r, keys: keys);
+      final before = Map.of(r.files.files);
+      final calls = r.server.scanBatches.length;
+      await expectLater(app.repo.markManual('s1', 't1'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      expect(r.server.scanBatches.length, calls);
+      expect(r.files.files, before);
+      app.engine.dispose();
+      await r.close();
+    });
+
     test(
         'a key read error: yellow, nothing written over the files; the '
         'next access reads them and keeps both scans', () async {

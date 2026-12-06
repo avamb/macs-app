@@ -78,6 +78,9 @@ class EventSession {
   /// The session has an exit mode; false hides it.
   final bool exitEnabled;
 
+  /// Always false until the device/session/epoch capability proof is wired.
+  bool get offlineExitV1 => false;
+
   bool get isCancelled => status == 'cancelled';
 }
 
@@ -449,6 +452,12 @@ class SyncNotice {
     this.conflict = false,
     this.saveFailed = false,
     this.undoRefused = false,
+    this.kind = 'entry',
+    this.identityMismatch = false,
+    this.sessionId,
+    this.viewed = false,
+    this.sourceOrg,
+    this.sourcePairing,
   });
 
   factory SyncNotice.fromJson(Map<String, dynamic> j) => SyncNotice(
@@ -462,6 +471,12 @@ class SyncNotice {
         conflict: j['conflict'] == true,
         saveFailed: j['save_failed'] == true,
         undoRefused: j['undo_refused'] == true,
+        kind: j['kind'] == 'exit' ? 'exit' : 'entry',
+        identityMismatch: j['identity_mismatch'] == true,
+        sessionId: j['session_id'] as String?,
+        viewed: j['viewed'] == true,
+        sourceOrg: j['source_org'] as String?,
+        sourcePairing: j['source_pairing'] as String?,
       );
 
   final String scanId;
@@ -469,6 +484,14 @@ class SyncNotice {
   final String code;
   final bool phoneAdmitted;
   final bool serverAdmitted;
+
+  /// Older saved notices have no kind and represent entries.
+  final String kind;
+  final bool identityMismatch;
+  final String? sessionId;
+  final bool viewed;
+  final String? sourceOrg;
+  final String? sourcePairing;
 
   /// The number printed on the ticket, when known.
   final String? ticketNumber;
@@ -498,6 +521,12 @@ class SyncNotice {
         'conflict': conflict,
         'save_failed': saveFailed,
         'undo_refused': undoRefused,
+        if (kind == 'exit') 'kind': kind,
+        if (identityMismatch) 'identity_mismatch': true,
+        if (sessionId != null) 'session_id': sessionId,
+        if (viewed) 'viewed': true,
+        if (sourceOrg != null) 'source_org': sourceOrg,
+        if (sourcePairing != null) 'source_pairing': sourcePairing,
       };
 }
 

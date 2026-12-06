@@ -647,6 +647,24 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
+  String syncExitPhoneAllowed(String ticket) {
+    return 'הטלפון רשם יציאה עבור $ticket; השרת לא הסכים.';
+  }
+
+  @override
+  String syncExitPhoneRefused(String ticket) {
+    return 'הטלפון לא רשם יציאה עבור $ticket; השרת היה מאשר אותה.';
+  }
+
+  @override
+  String syncExitIdentityMismatch(String ticket) {
+    return 'היציאה השמורה עבור $ticket אינה תואמת לרישום בשרת. הסריקה נשארת בטלפון; יש לפנות למארגן.';
+  }
+
+  @override
+  String get syncExitReview => 'בדיקת הודעות על יציאות';
+
+  @override
   String get syncNoticeOk => 'הבנתי';
 
   @override

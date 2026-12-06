@@ -666,6 +666,24 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String syncExitPhoneAllowed(String ticket) {
+    return 'Este teléfono registró la salida de $ticket; el servidor no estuvo de acuerdo.';
+  }
+
+  @override
+  String syncExitPhoneRefused(String ticket) {
+    return 'Este teléfono no registró la salida de $ticket; el servidor la habría permitido.';
+  }
+
+  @override
+  String syncExitIdentityMismatch(String ticket) {
+    return 'La salida guardada de $ticket no coincide con el registro del servidor. El escaneo sigue en el teléfono; contacte con el organizador.';
+  }
+
+  @override
+  String get syncExitReview => 'Revisar avisos de salida';
+
+  @override
   String get syncNoticeOk => 'Entendido';
 
   @override

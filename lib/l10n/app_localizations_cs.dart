@@ -664,6 +664,24 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String syncExitPhoneAllowed(String ticket) {
+    return 'Tento telefon zaznamenal odchod pro $ticket; server nesouhlasil.';
+  }
+
+  @override
+  String syncExitPhoneRefused(String ticket) {
+    return 'Tento telefon nezaznamenal odchod pro $ticket; server by jej povolil.';
+  }
+
+  @override
+  String syncExitIdentityMismatch(String ticket) {
+    return 'Uložený odchod pro $ticket neodpovídá záznamu serveru. Sken zůstává v telefonu; kontaktujte pořadatele.';
+  }
+
+  @override
+  String get syncExitReview => 'Zobrazit oznámení o odchodech';
+
+  @override
   String get syncNoticeOk => 'Rozumím';
 
   @override

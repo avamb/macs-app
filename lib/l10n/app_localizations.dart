@@ -1221,6 +1221,30 @@ abstract class AppLocalizations {
   /// **'Another entry of {ticket} came first. The server counts that one.'**
   String syncNoticeConflict(String ticket);
 
+  /// No description provided for @syncExitPhoneAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone recorded the exit of {ticket}; the server disagreed.'**
+  String syncExitPhoneAllowed(String ticket);
+
+  /// No description provided for @syncExitPhoneRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone did not record the exit of {ticket}; the server would have allowed it.'**
+  String syncExitPhoneRefused(String ticket);
+
+  /// No description provided for @syncExitIdentityMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved exit for {ticket} could not be matched to the server record. The scan remains on this phone; contact the organizer.'**
+  String syncExitIdentityMismatch(String ticket);
+
+  /// No description provided for @syncExitReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review exit notices'**
+  String get syncExitReview;
+
   /// No description provided for @syncNoticeOk.
   ///
   /// In en, this message translates to:

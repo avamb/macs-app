@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../api/scanner_models.dart';
 import '../../api/scanner_socket.dart';
+import '../../data/api_repositories.dart';
 import '../../data/providers.dart';
 import '../../diagnostics/diag_log.dart';
 import '../../data/repositories.dart';
@@ -73,6 +74,64 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   /// The server's late answer differed from this phone's decision.
   StreamSubscription<SyncNotice>? _noticeSub;
   SyncNotice? _notice;
+  final List<SyncNotice> _exitNotices = [];
+  final Set<(String, bool)> _acknowledgedExitNotices = {};
+  bool _noticeSaving = false;
+  DeviceRepository? _noticeDeviceRepo;
+  DeviceInfo? _noticeDevice;
+  Object? _noticePairing;
+
+  bool get _noticeBindingCurrent {
+    final repo = _noticeDeviceRepo;
+    if (repo == null || !identical(repo, ref.read(deviceRepositoryProvider))) {
+      return false;
+    }
+    return repo is ApiDeviceRepository
+        ? repo.selectedPairing == _noticePairing
+        : identical(_noticeDevice, ref.read(deviceProvider));
+  }
+
+  void _offerExitNotice(SyncNotice n) {
+    if (n.viewed ||
+        n.sessionId != widget.sessionId ||
+        _acknowledgedExitNotices.contains((n.scanId, n.identityMismatch))) {
+      return;
+    }
+    if (!_exitNotices.any((x) =>
+        x.scanId == n.scanId && x.identityMismatch == n.identityMismatch)) {
+      _exitNotices.add(n);
+    }
+    _notice ??= _exitNotices.first;
+  }
+
+  Future<void> _dismissNotice() async {
+    final shown = _notice;
+    if (shown == null || _noticeSaving || !_noticeBindingCurrent) return;
+    if (shown.kind == 'exit') {
+      final source = ref.read(scanRepositoryProvider);
+      if (source is! ExitNoticeAcknowledger) return;
+      setState(() => _noticeSaving = true);
+      bool saved;
+      try {
+        saved = await (source as ExitNoticeAcknowledger).acknowledgeExitNotice(
+            widget.sessionId, shown.scanId,
+            identityMismatch: shown.identityMismatch);
+      } catch (_) {
+        saved = false;
+      }
+      if (!mounted) return;
+      setState(() => _noticeSaving = false);
+      if (!_noticeBindingCurrent) return;
+      if (!saved) return;
+      ref.invalidate(unviewedExitNoticesProvider);
+      _acknowledgedExitNotices.add((shown.scanId, shown.identityMismatch));
+      _exitNotices.removeWhere((n) =>
+          n.scanId == shown.scanId &&
+          n.identityMismatch == shown.identityMismatch);
+    }
+    if (!mounted || !identical(_notice, shown)) return;
+    setState(() => _notice = _exitNotices.isEmpty ? null : _exitNotices.first);
+  }
 
   /// Scans waiting on this phone, from the latest status.
   int _unsynced = 0;
@@ -109,16 +168,36 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _deviceClosed = ref.read(deviceProvider)?.passClosed ?? false;
     final repo = ref.read(scanRepositoryProvider);
     if (repo is ScanNoticeSource) {
-      _noticeSub = (repo as ScanNoticeSource).notices.listen((n) {
-        if (!mounted) return;
+      final device = ref.read(deviceProvider);
+      final deviceRepo = ref.read(deviceRepositoryProvider);
+      final pairing =
+          deviceRepo is ApiDeviceRepository ? deviceRepo.selectedPairing : null;
+      _noticeDevice = device;
+      _noticeDeviceRepo = deviceRepo;
+      _noticePairing = pairing;
+      unawaited((repo as ScanNoticeSource).noticeLog().then((items) {
+        if (!mounted || !_noticeBindingCurrent) return;
         setState(() {
-          _notice = n;
+          for (final n in items.where((n) => n.kind == 'exit')) {
+            _offerExitNotice(n);
+          }
+        });
+      }, onError: (Object _) {}));
+      _noticeSub = (repo as ScanNoticeSource).notices.listen((n) {
+        if (!mounted || !_noticeBindingCurrent) return;
+        setState(() {
+          if (n.kind == 'exit') {
+            _offerExitNotice(n);
+          } else {
+            _notice = n;
+          }
           // The server let in the person this phone answered yellow for: the
           // yellow and its admit / don't-admit buttons give way to the
           // server's green, so no contradicting choice is offered.
           final r = _result;
           if (r != null &&
               r.scanId == n.scanId &&
+              n.kind != 'exit' &&
               r.verdict == ScanVerdict.needsDecision &&
               !n.phoneAdmitted &&
               n.serverAdmitted &&
@@ -625,7 +704,17 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (_closed) {
       return Scaffold(
         appBar: AppBar(title: Text(session?.name ?? l.scanTitle)),
-        body: const _PassClosedView(),
+        body: Column(children: [
+          if (_notice != null &&
+              _noticeBindingCurrent &&
+              _notice!.kind == 'exit' &&
+              _notice!.sessionId == widget.sessionId)
+            Material(
+              color: Tokens.resultYellow,
+              child: _NoticeStrip(notice: _notice!, onDismiss: _dismissNotice),
+            ),
+          const Expanded(child: _PassClosedView()),
+        ]),
       );
     }
     final guestsOpen = guestListVisible(device);
@@ -691,12 +780,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                           onSync: _syncNow,
                           onShowNotAccepted: _showNotAccepted),
                     ),
-                  if (_notice != null)
+                  if (_notice != null &&
+                      _noticeBindingCurrent &&
+                      (_notice!.kind != 'exit' ||
+                          _notice!.sessionId == widget.sessionId))
                     Material(
                       color: Tokens.resultYellow,
                       child: _NoticeStrip(
-                          notice: _notice!,
-                          onDismiss: () => setState(() => _notice = null)),
+                          notice: _notice!, onDismiss: _dismissNotice),
                     ),
                   if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
                 ];
@@ -931,8 +1022,14 @@ class _NoticeStrip extends StatelessWidget {
     final String text;
     if (notice.saveFailed) {
       text = l.scanNotSavedNotice;
+    } else if (notice.identityMismatch) {
+      text = l.syncExitIdentityMismatch(ticket);
     } else if (notice.undoRefused) {
       text = l.syncNoticeUndoRefused(ticket);
+    } else if (notice.kind == 'exit') {
+      text = notice.phoneAdmitted
+          ? l.syncExitPhoneAllowed(ticket)
+          : l.syncExitPhoneRefused(ticket);
     } else if (notice.phoneAdmitted && !notice.serverAdmitted) {
       final reason = ScanResultView.reasonFor(
           context,

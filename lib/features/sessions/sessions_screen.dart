@@ -85,6 +85,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final snapshot = ref.watch(sessionsSnapshotProvider);
     final now = ref.watch(sessionsClockProvider)();
     final passClosed = ref.watch(deviceProvider)?.passClosed ?? false;
+    final pendingExitNotices =
+        ref.watch(unviewedExitNoticesProvider).valueOrNull ?? const [];
     final isOrganizer = ref.watch(deviceProvider)?.canSeeSummary ?? false;
     // Nothing of the previous organization stays: not even its search text.
     ref.listen(currentOrganizationProvider.select((o) => o?.id), (prev, next) {
@@ -109,6 +111,13 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
           children: [
             if (passClosed) const _PassClosedBanner(),
             if (passClosed) const NotAcceptedLink(),
+            if (passClosed && pendingExitNotices.isNotEmpty)
+              TextButton(
+                key: const ValueKey('review-exit-notices'),
+                onPressed: () => context.push(
+                    '/session/${Uri.encodeComponent(pendingExitNotices.first.sessionId!)}/scan'),
+                child: Text(l.syncExitReview),
+              ),
             Padding(
               padding: const EdgeInsets.all(12),
               child: TextField(

@@ -159,6 +159,7 @@ class ScanAnswer {
     this.marked = false,
     this.replayed = false,
     this.conflict = false,
+    this.decisionMismatch = false,
     this.timeSuspect = false,
     this.ticket,
     this.firstEntry,
@@ -176,6 +177,9 @@ class ScanAnswer {
   final bool marked;
   final bool replayed;
   final bool conflict;
+
+  /// The server and phone evaluated an offline exit differently.
+  final bool decisionMismatch;
 
   /// The time of the record is not trusted (the phone's clock never synced).
   final bool timeSuspect;
@@ -213,8 +217,12 @@ class ScanAnswer {
         pick.containsKey('marked') && pick['marked'] is! bool) {
       throw const FormatException('invalid marked flag');
     }
+    if (pick.containsKey('decision_mismatch') &&
+        pick['decision_mismatch'] is! bool) {
+      throw const FormatException('invalid decision mismatch flag');
+    }
     if (pick['marked'] == true &&
-        const {'entry', 'manual', 'override'}.contains(kind)) {
+        const {'entry', 'exit', 'manual', 'override'}.contains(kind)) {
       final ticket = pick['ticket'];
       final id = ticket is Map ? ticket['ticket_id'] : null;
       if (id is! String || id.trim().isEmpty) {
@@ -241,6 +249,7 @@ class ScanAnswer {
       marked: pick['marked'] == true,
       replayed: pick['replayed'] == true,
       conflict: pick['conflict'] == true,
+      decisionMismatch: pick['decision_mismatch'] == true,
       timeSuspect: pick['time_suspect'] == true,
       ticket: t is Map ? t.cast<String, dynamic>() : null,
       firstEntry: fe is Map ? fe.cast<String, dynamic>() : null,

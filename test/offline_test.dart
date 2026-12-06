@@ -292,6 +292,7 @@ class FlakyFiles extends MemoryOfflineFiles {
 class Rig {
   Rig({
     Duration decisionTimeout = const Duration(milliseconds: 800),
+    Duration discardRetryDelay = const Duration(minutes: 1),
     int pageLimit = 2,
     this.closedCalls,
     TokenStore? tokenStore,
@@ -320,6 +321,7 @@ class Rig {
       clock: this.clock,
       now: () => phone,
       downloader: CopyDownloader(client, pageLimit: pageLimit),
+      discardRetryDelay: discardRetryDelay,
       storageCheck: storageCheck,
       onPassClosed: (org) async {
         closedCalls?.add(org);
@@ -364,6 +366,21 @@ class Rig {
 }
 
 void main() {
+  test('a bare offline exit capability cannot enable the unfinished protocol',
+      () {
+    expect(CopySessionInfo.fromJson({'exit_enabled': true}).offlineExitV1,
+        isFalse);
+    expect(
+        CopySessionInfo.fromJson(
+            {'exit_enabled': true, 'offline_exit_v1': 'true'}).offlineExitV1,
+        isFalse);
+    final unverified = CopySessionInfo.fromJson(
+        {'exit_enabled': true, 'offline_exit_v1': true});
+    expect(unverified.offlineExitV1, isFalse);
+    expect(
+        CopySessionInfo.fromJson(unverified.toJson()).offlineExitV1, isFalse);
+  });
+
   group('matching (G.4)', () {
     CopyIndex build(List<(String, String, CodeSource, bool)> codes) {
       final i = CopyIndex();
@@ -834,6 +851,631 @@ void main() {
   });
 
   group('queue (V.2)', () {
+    test('discard retry timer cannot delete data of a replacement pairing',
+        () async {
+      final r = await Rig(discardRetryDelay: const Duration(milliseconds: 60))
+          .ready(tickets: [tk('t1')]);
+      final oldState = r.store.peek('o1', 's1')!;
+      oldState.copy!.bindingGeneration = 123;
+      r.files.failDelete = true;
+      r.engine.passReopened(
+          'o1', r.client.state.orgs['o1']!.pairingId, r.engine.copyEpoch('o1'));
+      await r.engine.idle;
+      expect(oldState.discardRetry?.isActive, isTrue);
+      r.files.failDelete = false;
+      final deleting = Completer<void>();
+      final release = Completer<void>();
+      r.files.beforeDelete = () async {
+        if (!deleting.isCompleted) deleting.complete();
+        await release.future;
+      };
+      final replacing = r.client.addDevice({
+        'access_token': 'a2',
+        'access_expires_at': _t0.add(const Duration(days: 1)).toIso8601String(),
+        'refresh_token': 'r2',
+        'me': {
+          'device': {'id': 'd2'},
+          'organization': {'id': 'o1', 'name': 'Org'},
+        },
+      });
+      await deleting.future;
+      expect(oldState.discardRetry?.isActive ?? false, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      r.files.beforeDelete = null;
+      release.complete();
+      await replacing;
+      await r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': 'new-pair-scan',
+            'kind': 'check',
+            'scanned_at': _t0.toIso8601String(),
+          },
+          verdict: 'refused');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final restarted = OfflineStore(files: r.files, keys: r.keys);
+      expect((await restarted.state('o1', 's1')).queue.single.scanId,
+          'new-pair-scan');
+      await r.close();
+    });
+    test('reopen discard during pause retains queued facts after restart',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      r.server.offline = true;
+      await r.repo.submit('s1', 'CODE-t1');
+      final state = r.store.peek('o1', 's1')!;
+      expect(state.queue, isNotEmpty);
+      await r.engine.pauseQueueWrites();
+      state.copy!.bindingGeneration = 123;
+      r.engine.passReopened(
+          'o1', r.client.state.orgs['o1']!.pairingId, r.engine.copyEpoch('o1'));
+      await r.engine.idle;
+      final restarted = OfflineStore(files: r.files, keys: r.keys);
+      expect((await restarted.state('o1', 's1')).queue, hasLength(1));
+      r.engine.resumeQueueWrites();
+      await r.close();
+    });
+    test('pass-close marker is deferred during destructive pause', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      await r.engine.pauseQueueWrites();
+      r.engine.markPassClosed('o1');
+      expect(r.client.state.orgs['o1']!.passCloseRecorded, isFalse);
+      r.engine.resumeQueueWrites();
+      await r.engine.idle;
+      expect(r.client.state.orgs['o1']!.passCloseRecorded, isTrue);
+      await r.close();
+    });
+    test('close requested during destructive pause resumes afterwards',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      await r.engine.pauseQueueWrites();
+      await r.engine.closeOrg('o1');
+      expect(r.client.state.orgs, contains('o1'));
+      r.engine.resumeQueueWrites();
+      await r.engine.closeOrg('o1');
+      expect(r.client.state.orgs, isNot(contains('o1')));
+      await r.close();
+    });
+    test('destructive pause waits for an in-flight close', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      r.server.offline = true;
+      await r.repo.submit('s1', 'CODE-t1');
+      r.server.offline = false;
+      final started = Completer<void>();
+      final release = Completer<void>();
+      r.server.extra = (request) async {
+        if (request.url.path == '/v1/scanner-app/scans') {
+          if (!started.isCompleted) started.complete();
+          await release.future;
+        }
+        return null;
+      };
+      final closing = r.engine.closeOrg('o1');
+      await started.future;
+      var drained = false;
+      final pause = r.engine.pauseQueueWrites().then((_) => drained = true);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(drained, isFalse);
+      release.complete();
+      await closing;
+      await pause;
+      r.engine.resumeQueueWrites();
+      await r.close();
+    });
+    test('confirmed legacy unpair can remove an unreadable queue', () async {
+      final r = Rig();
+      await r.client.init();
+      await r.keys.write('o1', Sealer().newKey());
+      r.files.files[offlineQueueFileName('o1', 's1')] = [1, 2, 3];
+      r.files.failQueueRenames = true;
+      expect((await r.store.state('o1', 's1')).unreadable, isTrue);
+      final device =
+          ApiDeviceRepository(r.client, platform: 'other', offline: r.engine);
+      final warning = await device.uploadBeforeUnpair();
+      expect(warning.kept.unreadable, greaterThan(0));
+      await device.unpair(); // the existing warning has been confirmed
+      expect(r.client.state.orgs, isNot(contains('o1')));
+      device.dispose();
+      await r.close();
+    });
+    test('destructive pause waits for in-flight copy page', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final started = Completer<void>();
+      final release = Completer<void>();
+      r.store.peek('o1', 's1')!.copy = null;
+      r.server.extra = (request) async {
+        if (request.url.path.endsWith('/copy')) {
+          if (!started.isCompleted) started.complete();
+          await release.future;
+        }
+        return null;
+      };
+      final sync = r.engine.syncSession('o1', 's1');
+      await started.future;
+      var drained = false;
+      final pause = r.engine.pauseQueueWrites().then((_) => drained = true);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(drained, isFalse);
+      release.complete();
+      await sync;
+      await pause;
+      expect(drained, isTrue);
+      r.engine.resumeQueueWrites();
+      await r.close();
+    });
+    test('destructive pause fails when queue cannot be persisted', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final state = r.store.peek('o1', 's1')!;
+      state.stagedIntents.add({
+        'pairing_id': 'p',
+        'record': {'scan_id': 'unwritten', 'kind': 'entry'},
+      });
+      r.files.failQueueWrites = true;
+      await expectLater(r.engine.pauseQueueWrites(),
+          throwsA(isA<ScanNotConfirmedException>()));
+      r.engine.resumeQueueWrites();
+      r.files.failQueueWrites = false;
+      await r.close();
+    });
+    test('destructive pause waits for late online scan after phone timeout',
+        () async {
+      final r = await Rig(decisionTimeout: const Duration(milliseconds: 25))
+          .ready(tickets: [tk('t1')]);
+      final started = Completer<void>();
+      final release = Completer<void>();
+      r.server.extra = (request) async {
+        if (request.url.path == '/v1/scanner-app/scans') {
+          if (!started.isCompleted) started.complete();
+          await release.future;
+        }
+        return null;
+      };
+      final scan = r.repo.submit('s1', 'CODE-t1', checkOnly: true);
+      await started.future;
+      await scan;
+      var drained = false;
+      final pause = r.engine.pauseQueueWrites().then((_) => drained = true);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(drained, isFalse);
+      release.complete();
+      await pause;
+      expect(drained, isTrue);
+      r.engine.resumeQueueWrites();
+      await r.close();
+    });
+    test('merging ambiguous staged intents retains both payloads', () {
+      final disk = SessionState('o1', 's1')
+        ..stagedIntents.add({
+          'pairing_id': 'p1',
+          'record': {'scan_id': 'same', 'kind': 'entry'}
+        });
+      final memory = SessionState('o1', 's1')
+        ..stagedIntents.add({
+          'pairing_id': 'p2',
+          'record': {'scan_id': 'same', 'kind': 'check'}
+        });
+      disk.absorb(memory);
+      expect(disk.stagedIntents, hasLength(2));
+      expect(disk.isEmpty, isFalse);
+    });
+    test('unpair fences new scans before its storage preflight', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      r.files.beforeList = () async {
+        if (!entered.isCompleted) entered.complete();
+        await release.future;
+      };
+      final leaving = r.client.unpair('o1');
+      await entered.future;
+      expect(r.client.isErasingOrganization('o1'), isTrue);
+      await expectLater(r.repo.submit('s1', 'CODE-t1'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      r.files.beforeList = null;
+      release.complete();
+      await leaving;
+      await r.close();
+    });
+    for (final operation in ['revoke', 'phone wipe']) {
+      test('$operation fences new scans before storage preflight', () async {
+        final r = await Rig().ready(tickets: [tk('t1')]);
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        r.files.beforeList = () async {
+          if (!entered.isCompleted) entered.complete();
+          await release.future;
+        };
+        final leaving = operation == 'revoke'
+            ? r.client.deviceRevoked('o1')
+            : r.client.beginPhoneUnpair(['o1']);
+        await entered.future;
+        expect(r.client.isErasingOrganization('o1'), isTrue);
+        await expectLater(r.repo.submit('s1', 'CODE-t1'),
+            throwsA(isA<ScanNotConfirmedException>()));
+        r.files.beforeList = null;
+        release.complete();
+        await leaving;
+        await r.close();
+      });
+    }
+    test('unpair waits for a queue write already in progress', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      r.files.beforeWrite = (name) async {
+        if (!name.endsWith('.queue')) return;
+        if (!entered.isCompleted) entered.complete();
+        await release.future;
+      };
+      final writing = r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': 'race-scan',
+            'kind': 'check',
+            'scanned_at': _t0.toIso8601String(),
+          },
+          verdict: 'refused');
+      await entered.future;
+      final leaving = r.client.unpair('o1');
+      await Future<void>.delayed(Duration.zero);
+      expect(r.client.isErasingOrganization('o1'), isTrue);
+      r.files.beforeWrite = null;
+      release.complete();
+      await expectLater(writing, throwsA(isA<ScanNotConfirmedException>()));
+      await expectLater(leaving, throwsA(isA<LocalErasureException>()));
+      expect(r.client.state.orgs.containsKey('o1'), isTrue);
+      final restarted = OfflineStore(files: r.files, keys: r.keys);
+      expect((await restarted.state('o1', 's1')).queue, hasLength(1));
+      await r.close();
+    });
+    test('staged intent blocks scans and unpair with capability disabled',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final state = r.store.peek('o1', 's1')!;
+      state.stagedIntents.add({
+        'pairing_id': 'p',
+        'record': {'scan_id': 'scan-1', 'kind': 'entry'},
+      });
+      expect(await r.store.persistQueue(state), isTrue);
+      expect(r.engine.intentProtocolEnabled, isFalse);
+      await expectLater(r.repo.submit('s1', 'CODE-t1'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      await expectLater(r.client.beginPhoneUnpair(['o1']),
+          throwsA(isA<LocalErasureException>()));
+      await expectLater(
+          r.client.unpair('o1'), throwsA(isA<LocalErasureException>()));
+      await expectLater(
+          r.client.deviceRevoked('o1'), throwsA(isA<LocalErasureException>()));
+      expect(r.client.phoneWipePending, isFalse);
+      expect(r.client.state.orgs.containsKey('o1'), isTrue);
+      await r.close();
+    });
+    test('staged intent is counted and blocks pass close', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final state = r.store.peek('o1', 's1')!;
+      state.stagedIntents.add({
+        'pairing_id': 'p',
+        'record': {'scan_id': 'scan-1', 'kind': 'entry'},
+      });
+      expect(await r.store.persistQueue(state), isTrue);
+      expect(await r.engine.unsynced('o1'), 1);
+      expect((await r.engine.inspectBeforeErasing('o1')).scans.unsent, 1);
+      await r.engine.closeOrg('o1');
+      expect(r.client.state.orgs.containsKey('o1'), isTrue);
+      expect(state.stagedIntents, hasLength(1));
+      await r.close();
+    });
+    test('staged intent survives restart and failed replacement', () async {
+      final files = FlakyFiles();
+      final keys = MemoryOfflineKeyStore();
+      final first = OfflineStore(files: files, keys: keys);
+      final state = await first.state('o1', 's1');
+      state.stagedIntents.add({
+        'pairing_id': 'p',
+        'record': {'scan_id': 'scan-1', 'kind': 'entry'},
+      });
+      expect(await first.persistQueue(state), isTrue);
+      final restarted = OfflineStore(files: files, keys: keys);
+      final loaded = await restarted.state('o1', 's1');
+      expect(loaded.stagedIntents.single['pairing_id'], 'p');
+      expect(
+          (loaded.stagedIntents.single['record'] as Map)['scan_id'], 'scan-1');
+      files.failQueueWrites = true;
+      loaded.stagedIntents.add({
+        'pairing_id': 'p',
+        'record': {'scan_id': 'scan-2', 'kind': 'entry'},
+      });
+      expect(await restarted.persistQueue(loaded), isFalse);
+      final again = OfflineStore(files: files, keys: keys);
+      expect((await again.state('o1', 's1')).stagedIntents, hasLength(1));
+    });
+    test('only durably viewed exit notices can be pruned', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      final state = r.store.peek('o1', 's1')!;
+      SyncNotice n(int i) => SyncNotice(
+          scanId: 'n$i',
+          at: _t0,
+          code: 'C$i',
+          sessionId: 's1',
+          kind: 'exit',
+          phoneAdmitted: true,
+          serverAdmitted: false);
+      for (var i = 0; i < SessionState.maxLog; i++) {
+        state.addNotice(n(i));
+      }
+      expect(await r.store.persistQueue(state), isTrue);
+      r.files.failQueueWrites = true;
+      expect(
+          await r.engine
+              .acknowledgeExitNotice('o1', 's1', 'n0', identityMismatch: false),
+          isFalse);
+      state.addNotice(n(200));
+      expect(state.log, hasLength(SessionState.maxLog + 1));
+      expect(state.log.any((x) => x.scanId == 'n0'), isTrue);
+      r.files.failQueueWrites = false;
+      expect(
+          await r.engine
+              .acknowledgeExitNotice('o1', 's1', 'n0', identityMismatch: false),
+          isTrue);
+      state.addNotice(n(201));
+      expect(state.log.any((x) => x.scanId == 'n0'), isFalse);
+      expect(state.log.any((x) => x.scanId == 'n200'), isTrue);
+      expect(state.log.any((x) => x.scanId == 'n201'), isTrue);
+      await r.close();
+    });
+
+    test('background notice from another organization is not streamed',
+        () async {
+      final other = OrgTokens(
+          orgId: 'o2',
+          orgName: 'Other',
+          accessToken: 'a2',
+          accessExpiresAt: _t0.add(const Duration(days: 3)),
+          refreshToken: 'r2',
+          pairingId: 'p2',
+          me: const {
+            'device': {'id': 'd2'},
+            'organization': {'id': 'o2', 'name': 'Other'},
+            'kind': 'pass',
+            'pass': {'label': 'Door', 'state': 'active'},
+          });
+      final r = await Rig(
+              tokenStore: MemoryTokenStore(TokenState(
+                  orgs: {'o1': _tokens(), 'o2': other}, selected: 'o1')))
+          .ready(tickets: [tk('t1')]);
+      await r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': 'foreign-notice',
+            'kind': 'exit',
+            'session_ids': ['s1'],
+            'code': 'CODE-t1',
+            'scanned_at': _t0.toIso8601String(),
+            'clock_synced': true,
+          },
+          verdict: 'admitted');
+      await r.client.selectOrganization('o2', canSelect: () => true);
+      final seen = <SyncNotice>[];
+      final subscription = r.repo.notices.listen(seen.add);
+      r.server.extra = (req) async {
+        if (req.url.path != '/v1/scanner-app/scans-exit-v1') return null;
+        return http.Response(
+            jsonEncode({
+              'server_time': _t0.toIso8601String(),
+              'results': [
+                {
+                  'scan_id': 'foreign-notice',
+                  'kind': 'exit',
+                  'verdict': 'refused',
+                  'reason': 'not_inside',
+                  'marked': true,
+                  'decision_mismatch': true,
+                  'ticket': {'ticket_id': 't1'},
+                }
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'});
+      };
+      await r.engine.uploadOrg('o1');
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, isEmpty);
+      expect((await r.engine.log('o1')).single.scanId, 'foreign-notice');
+      expect(
+          await r.repo.acknowledgeExitNotice('s1', 'foreign-notice',
+              identityMismatch: false),
+          isFalse);
+      expect((await r.engine.log('o1')).single.viewed, isFalse);
+      await r.client.selectOrganization('o1', canSelect: () => true);
+      expect(
+          await r.repo.acknowledgeExitNotice('s1', 'foreign-notice',
+              identityMismatch: false),
+          isTrue);
+      expect((await r.engine.log('o1')).single.viewed, isTrue);
+      await subscription.cancel();
+      await r.close();
+    });
+
+    test('an unresolved exit fact remains available for review after restart',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      await r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': 'exit-unresolved',
+            'kind': 'exit',
+            'session_ids': ['s1'],
+            'code': 'CODE-t1',
+            'scanned_at': _t0.toIso8601String(),
+            'clock_synced': true,
+          },
+          verdict: 'admitted');
+      r.server.extra = (req) async {
+        if (req.url.path != '/v1/scanner-app/scans-exit-v1') return null;
+        return http.Response(
+            jsonEncode({
+              'server_time': _t0.toIso8601String(),
+              'results': [
+                {
+                  'scan_id': 'exit-unresolved',
+                  'kind': 'exit',
+                  'verdict': 'refused',
+                  'reason': 'not_found',
+                  'marked': false,
+                  'decision_mismatch': true,
+                }
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'});
+      };
+      await r.engine.uploadOrg('o1');
+      await r.engine.idle;
+      await r.store.flush();
+      final reopened = OfflineStore(
+          files: r.files, keys: r.keys, sealer: Sealer(random: Random(1)));
+      final state = await reopened.state('o1', 's1');
+      expect(state.queue, isEmpty);
+      expect(state.rejected, hasLength(1));
+      expect(state.rejected.single.scanId, 'exit-unresolved');
+      expect(state.rejected.single.record['kind'], 'exit');
+      expect(state.rejected.single.reason, 'not_found');
+      await r.close();
+    });
+
+    test('exit disagreement is kept with its direction after restart',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      await r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': 'exit-notice',
+            'kind': 'exit',
+            'session_ids': ['s1'],
+            'code': 'CODE-t1',
+            'scanned_at': _t0.toIso8601String(),
+            'clock_synced': true,
+          },
+          verdict: 'admitted',
+          admitsTicketId: 't1');
+      r.server.extra = (req) async {
+        if (req.url.path != '/v1/scanner-app/scans-exit-v1') return null;
+        return http.Response(
+            jsonEncode({
+              'server_time': _t0.toIso8601String(),
+              'results': [
+                {
+                  'scan_id': 'exit-notice',
+                  'kind': 'exit',
+                  'verdict': 'refused',
+                  'reason': 'not_inside',
+                  'marked': true,
+                  'decision_mismatch': true,
+                  'ticket': {'ticket_id': 't1'},
+                }
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'});
+      };
+      await r.engine.uploadOrg('o1');
+      await r.engine.idle;
+      await r.store.flush();
+      final reopened = OfflineStore(
+          files: r.files, keys: r.keys, sealer: Sealer(random: Random(1)));
+      final state = await reopened.state('o1', 's1');
+      expect(state.queue, isEmpty);
+      expect(state.log, hasLength(1));
+      expect(state.log.single.kind, 'exit');
+      expect(state.log.single.phoneAdmitted, isTrue);
+      expect(state.log.single.serverAdmitted, isFalse);
+      r.files.failQueueWrites = true;
+      expect(
+          await r.engine.acknowledgeExitNotice('o1', 's1', 'exit-notice',
+              identityMismatch: false),
+          isFalse);
+      expect(r.store.peek('o1', 's1')!.log.single.viewed, isFalse);
+      r.files.failQueueWrites = false;
+      expect(
+          await r.engine.acknowledgeExitNotice('o1', 's1', 'exit-notice',
+              identityMismatch: false),
+          isTrue);
+      final again = OfflineStore(
+          files: r.files, keys: r.keys, sealer: Sealer(random: Random(2)));
+      expect((await again.state('o1', 's1')).log.single.viewed, isTrue);
+      await r.close();
+    });
+
+    test('versioned exit stays queued on older server and preserves order',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      Future<void> put(String id, String kind, int seconds) => r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': id,
+            'kind': kind,
+            'session_ids': ['s1'],
+            'code': 'CODE-t1',
+            'scanned_at': _t0.add(Duration(seconds: seconds)).toIso8601String(),
+            'clock_synced': true,
+          },
+          verdict: 'admitted');
+      await put('exit-id', 'exit', 1);
+      await put('entry-id', 'entry', 2);
+      await r.engine.uploadOrg('o1');
+      expect(await r.engine.unsynced('o1'), 2);
+      expect(r.server.where('/scans'), isEmpty);
+      expect(r.server.where('/scans-exit-v1'), hasLength(1));
+
+      r.server.extra = (req) async =>
+          req.url.path == '/v1/scanner-app/scans-exit-v1'
+              ? r.server.error(409, 'scanner_app.scan_identity_mismatch')
+              : null;
+      await r.engine.uploadOrg('o1');
+      expect(await r.engine.unsynced('o1'), 2);
+      expect(r.server.where('/scans'), isEmpty);
+      await r.store.flush();
+      final reopened = OfflineStore(
+          files: r.files, keys: r.keys, sealer: Sealer(random: Random(1)));
+      final afterConflict = await reopened.state('o1', 's1');
+      expect(afterConflict.queue, hasLength(2));
+      expect(afterConflict.log.where((n) => n.identityMismatch), hasLength(1));
+
+      r.server.extra = (req) async {
+        if (req.url.path != '/v1/scanner-app/scans-exit-v1') return null;
+        final records = (jsonDecode(req.body) as Map)['scans'] as List;
+        return http.Response(
+            jsonEncode({
+              'server_time': _t0.toIso8601String(),
+              'results': [
+                for (final record in records)
+                  {
+                    'scan_id': record['scan_id'],
+                    'kind': record['kind'],
+                    'verdict': 'admitted',
+                    'marked': true,
+                    'ticket': {'ticket_id': 't1'},
+                  }
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'});
+      };
+      await r.engine.uploadOrg('o1');
+      expect(await r.engine.unsynced('o1'), 0);
+      final exits = r.server.where('/scans-exit-v1');
+      expect(exits, hasLength(3));
+      expect(jsonDecode(exits.first.body), jsonDecode(exits.last.body));
+      expect(r.server.where('/scans'), hasLength(1));
+      await r.close();
+    });
+
     Future<void> fill(Rig r, int n) async {
       // newest first, so the order on the wire proves the sort by scanned_at
       for (var i = n - 1; i >= 0; i--) {
@@ -961,6 +1603,58 @@ void main() {
   });
 
   group('erase and pass closed', () {
+    test(
+        'closed pass retains unviewed exit notice until durable acknowledgement',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      await r.engine.enqueue(
+          'o1',
+          's1',
+          {
+            'scan_id': 'exit-closed',
+            'kind': 'exit',
+            'session_ids': ['s1'],
+            'code': 'CODE-t1',
+            'scanned_at': _t0.toIso8601String(),
+            'clock_synced': true,
+          },
+          verdict: 'admitted');
+      r.server.extra = (req) async {
+        if (req.url.path != '/v1/scanner-app/scans-exit-v1') return null;
+        return http.Response(
+            jsonEncode({
+              'server_time': _t0.toIso8601String(),
+              'results': [
+                {
+                  'scan_id': 'exit-closed',
+                  'kind': 'exit',
+                  'verdict': 'refused',
+                  'reason': 'not_inside',
+                  'marked': true,
+                  'decision_mismatch': true,
+                  'ticket': {'ticket_id': 't1'},
+                }
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'});
+      };
+      await r.engine.closeOrg('o1');
+      await r.engine.idle;
+      expect(r.client.state.orgs, contains('o1'));
+      final reopened = OfflineStore(
+          files: r.files, keys: r.keys, sealer: Sealer(random: Random(1)));
+      expect((await reopened.state('o1', 's1')).log.single.viewed, isFalse);
+      expect(
+          await r.engine.acknowledgeExitNotice('o1', 's1', 'exit-closed',
+              identityMismatch: false),
+          isTrue);
+      await r.engine.closeOrg('o1');
+      await r.engine.idle;
+      expect(r.client.state.orgs, isNot(contains('o1')));
+      await r.close();
+    });
+
     for (final storageCheck in [1, 2]) {
       test('a scan waiting on storage check $storageCheck cannot cross re-pair',
           () async {
@@ -1518,6 +2212,23 @@ void main() {
   });
 
   group('files', () {
+    test('an unfinished queue file is never treated as an empty queue',
+        () async {
+      final r = Rig();
+      addTearDown(r.close);
+      await r.client.init();
+      final temporary = '${offlineQueueFileName('o1', 's1')}.tmp';
+      final otherOrg = '${offlineQueueFileName('o2', 's1')}.tmp';
+      r.files.files[temporary] = [1, 2, 3];
+      r.files.files[otherOrg] = [4, 5, 6];
+
+      final scans = await r.engine.scansBeforeErasing('o1');
+      expect(scans.kept.unreadable, 1);
+      expect(await r.store.queueFilesOnDisk('o1'), 1);
+      expect(r.files.files[temporary], [1, 2, 3]);
+      expect(r.files.files[otherOrg], [4, 5, 6]);
+    });
+
     test('a destructive check refuses a failed listing even after warm cache',
         () async {
       final r = await Rig().ready(tickets: [tk('t1')]);

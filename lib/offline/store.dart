@@ -199,7 +199,9 @@ class SessionState {
   /// of an older version carried).
   void applyQueueJson(Map<String, dynamic> j) {
     queue.clear();
+    stagedIntents.clear();
     log.clear();
+    _durablyViewed.clear();
     overlay.clear();
     rejected.clear();
     _readLists(j);
@@ -211,11 +213,24 @@ class SessionState {
   }
 
   void _readLists(Map<String, dynamic> j) {
+    for (final item in (j['staged_intents'] as List? ?? const [])) {
+      final intent = (item as Map).cast<String, dynamic>();
+      if (intent['pairing_id'] is! String ||
+          intent['record'] is! Map ||
+          (intent['record'] as Map)['scan_id'] is! String) {
+        throw const FormatException('invalid staged intent');
+      }
+      stagedIntents.add(intent);
+    }
     for (final q in (j['queue'] as List? ?? const [])) {
       queue.add(QueuedScan.fromJson((q as Map).cast<String, dynamic>()));
     }
     for (final n in (j['log'] as List? ?? const [])) {
-      log.add(SyncNotice.fromJson((n as Map).cast<String, dynamic>()));
+      final notice = SyncNotice.fromJson((n as Map).cast<String, dynamic>());
+      log.add(notice);
+      if (notice.kind == 'exit' && notice.viewed) {
+        _durablyViewed.add((notice.scanId, notice.identityMismatch));
+      }
     }
     for (final o in (j['overlay'] as List? ?? const [])) {
       overlay.add(OwnEntry.fromJson((o as Map).cast<String, dynamic>()));
@@ -228,6 +243,13 @@ class SessionState {
   /// What was kept in memory while the files could not be read joins what
   /// the files hold, after it.
   void absorb(SessionState mem) {
+    for (final intent in mem.stagedIntents) {
+      // Preserve conflicting payloads or pairings, even for the same scan
+      // id: only a future reconciliation protocol may resolve ambiguity.
+      if (!stagedIntents.any((x) => jsonEncode(x) == jsonEncode(intent))) {
+        stagedIntents.add(intent);
+      }
+    }
     for (final q in mem.queue) {
       if (queue.any((x) => x.scanId == q.scanId)) continue;
       q.seq = nextSeq++;
@@ -248,7 +270,11 @@ class SessionState {
   final String sessionId;
   SessionCopy? copy;
   final List<QueuedScan> queue = [];
+
+  /// Unreconciled online intents. They are never uploaded or discarded here.
+  final List<Map<String, dynamic>> stagedIntents = [];
   final List<SyncNotice> log = [];
+  final Set<(String, bool)> _durablyViewed = {};
   final List<OwnEntry> overlay = [];
   final List<RejectedScan> rejected = [];
   int nextSeq = 0;
@@ -296,13 +322,22 @@ class SessionState {
       copy == null &&
       !discardPending &&
       queue.isEmpty &&
+      stagedIntents.isEmpty &&
       log.isEmpty &&
       overlay.isEmpty &&
       rejected.isEmpty;
 
   void addNotice(SyncNotice n) {
     log.add(n);
-    if (log.length > maxLog) log.removeRange(0, log.length - maxLog);
+    while (log.length > maxLog) {
+      final removable = log.indexWhere((x) =>
+          x.kind != 'exit' ||
+          (x.viewed &&
+              _durablyViewed.contains((x.scanId, x.identityMismatch))));
+      if (removable < 0) break; // unseen physical-fact notices are retained
+      final removed = log.removeAt(removable);
+      _durablyViewed.remove((removed.scanId, removed.identityMismatch));
+    }
   }
 
   bool isQueued(String scanId) => queue.any((q) => q.scanId == scanId);
@@ -422,19 +457,23 @@ class SessionState {
       });
 
   /// The queue file, or null when there is nothing to keep in it.
-  String? encodeQueue() =>
-      queue.isEmpty && log.isEmpty && overlay.isEmpty && rejected.isEmpty
-          ? null
-          : jsonEncode({
-              'v': 2,
-              'org_id': orgId,
-              'session_id': sessionId,
-              'next_seq': nextSeq,
-              'queue': [for (final q in queue) q.toJson()],
-              'log': [for (final n in log) n.toJson()],
-              'overlay': [for (final o in overlay) o.toJson()],
-              'rejected': [for (final r in rejected) r.toJson()],
-            });
+  String? encodeQueue() => queue.isEmpty &&
+          stagedIntents.isEmpty &&
+          log.isEmpty &&
+          overlay.isEmpty &&
+          rejected.isEmpty
+      ? null
+      : jsonEncode({
+          'v': 2,
+          'org_id': orgId,
+          'session_id': sessionId,
+          'next_seq': nextSeq,
+          'queue': [for (final q in queue) q.toJson()],
+          'staged_intents': stagedIntents,
+          'log': [for (final n in log) n.toJson()],
+          'overlay': [for (final o in overlay) o.toJson()],
+          'rejected': [for (final r in rejected) r.toJson()],
+        });
 }
 
 class _KeyAt {
@@ -663,9 +702,8 @@ class OfflineStore {
     return false;
   }
 
-  /// Queue files of [org] on disk (as they are, set aside ones too): read
-  /// from the names only, nothing is opened. Throws when the directory
-  /// cannot be listed.
+  /// Queue files of [org] on disk, including quarantined and unfinished
+  /// writes: read from the names only. Throws when listing fails.
   Future<int> queueFilesOnDisk(String org) async {
     final prefix = offlineFilePrefix(org);
     var n = 0;
@@ -678,8 +716,8 @@ class OfflineStore {
     return n;
   }
 
-  /// Queue files of [org] that could not be opened and were set aside: the
-  /// scans in them are lost to this phone, and the person is told how many.
+  /// Queue files of [org] that are quarantined or unfinished. Their contents
+  /// cannot be assumed empty and need the person's attention.
   Future<int> setAsideQueues(String org) async {
     try {
       return await _countSetAsideQueues(org);
@@ -697,7 +735,8 @@ class OfflineStore {
   }
 
   bool _isSetAsideQueue(String name) =>
-      name.contains('.queue.') && name.endsWith('.bad');
+      name.endsWith('.queue.tmp') ||
+      (name.contains('.queue.') && name.endsWith('.bad'));
 
   /// Leftovers of a session's copy that may still carry names: a half
   /// written `.tmp` and copies set aside as `.bad`. The set-aside queue
@@ -903,12 +942,19 @@ class OfflineStore {
     if (s.gen != gen) return false;
     if (s.dropped || s.unreadable) return false;
     final body = s.encodeQueue();
+    // Capture only flags included in this exact serialized snapshot. A view
+    // acknowledged during the asynchronous write is not durable yet.
+    final durableViewed = s.log
+        .where((n) => n.kind == 'exit' && n.viewed)
+        .map((n) => (n.scanId, n.identityMismatch))
+        .toSet();
     if (body == s._qWritten) return true;
     final name = offlineQueueFileName(s.orgId, s.sessionId);
     try {
       if (body == null) {
         await files.delete(name);
         s._qWritten = null;
+        s._durablyViewed.clear();
         return true;
       }
       final key = await _ensureKey(s.orgId);
@@ -923,6 +969,9 @@ class OfflineStore {
         return false; // erased meanwhile: not on disk
       }
       s._qWritten = body;
+      s._durablyViewed
+        ..clear()
+        ..addAll(durableViewed);
       return true;
     } catch (_) {
       return false;
@@ -991,6 +1040,10 @@ class OfflineStore {
 
   /// Everything of [org]: files, key, memory.
   Future<void> eraseOrg(String org, {bool strict = false}) async {
+    final states = (await requireCompleteListing(org)).states;
+    if (states.any((s) => s.stagedIntents.isNotEmpty)) {
+      throw StateError('unresolved scanner intent');
+    }
     _erasures[org] = (_erasures[org] ?? 0) + 1;
     _listed.remove(org);
     _keyCache.remove(org);
@@ -1021,10 +1074,14 @@ class OfflineStore {
     } catch (error) {
       failure ??= error;
     }
-    try {
-      await keys.delete(org);
-    } catch (error) {
-      failure ??= error;
+    // Keep the key until every file is gone so a failed deletion can be
+    // inspected safely on retry, including for unresolved staged intents.
+    if (failure == null) {
+      try {
+        await keys.delete(org);
+      } catch (error) {
+        failure ??= error;
+      }
     }
     if (strict && failure != null) throw failure;
   }
@@ -1058,6 +1115,8 @@ class OfflineStore {
         failure ??= error;
       }
     }
+    // Never sweep files after a protected organization failed its preflight.
+    if (failure != null) throw failure;
     for (final name in await files.list()) {
       if (!_scannerFile.hasMatch(name)) continue;
       try {

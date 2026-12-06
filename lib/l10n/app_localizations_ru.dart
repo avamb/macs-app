@@ -666,6 +666,24 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String syncExitPhoneAllowed(String ticket) {
+    return 'Этот телефон записал выход по билету $ticket; сервер не согласился.';
+  }
+
+  @override
+  String syncExitPhoneRefused(String ticket) {
+    return 'Этот телефон не записал выход по билету $ticket; сервер разрешил бы его.';
+  }
+
+  @override
+  String syncExitIdentityMismatch(String ticket) {
+    return 'Сохранённый выход по билету $ticket не совпадает с записью сервера. Скан остаётся на телефоне; обратитесь к организатору.';
+  }
+
+  @override
+  String get syncExitReview => 'Просмотреть уведомления о выходах';
+
+  @override
   String get syncNoticeOk => 'Понятно';
 
   @override

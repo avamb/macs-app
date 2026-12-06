@@ -12,7 +12,8 @@ import 'fake_scan_engine.dart';
 import 'helpers.dart';
 
 /// A scan repository with a queue and a stream of late disagreements.
-class QueuedScan implements ScanRepository, ScanNoticeSource {
+class QueuedScan
+    implements ScanRepository, ScanNoticeSource, ExitNoticeAcknowledger {
   QueuedScan(this.unsynced);
   int unsynced;
   int synced = 0;
@@ -22,11 +23,24 @@ class QueuedScan implements ScanRepository, ScanNoticeSource {
   bool copyExpired = false;
   ScanResult result = const ScanResult(verdict: ScanVerdict.admitted);
   final notice = StreamController<SyncNotice>.broadcast();
+  final savedNotices = <SyncNotice>[];
+  bool acknowledgementSucceeds = true;
 
   @override
   Stream<SyncNotice> get notices => notice.stream;
   @override
-  Future<List<SyncNotice>> noticeLog() async => const [];
+  Future<List<SyncNotice>> noticeLog() async => [...savedNotices];
+
+  @override
+  Future<bool> acknowledgeExitNotice(String sessionId, String scanId,
+      {required bool identityMismatch}) async {
+    if (!acknowledgementSucceeds) return false;
+    savedNotices.removeWhere((n) =>
+        n.sessionId == sessionId &&
+        n.scanId == scanId &&
+        n.identityMismatch == identityMismatch);
+    return true;
+  }
 
   @override
   Future<ScanResult> submit(String sessionId, String code,
@@ -76,6 +90,90 @@ Future<void> openScan(WidgetTester tester, QueuedScan scan) async {
 }
 
 void main() {
+  testWidgets('closed sessions shows newly received exit notice',
+      (tester) async {
+    final scan = QueuedScan(0);
+    await pumpApp(tester,
+        device: controller.copyWith(passClosed: true),
+        go: '/sessions',
+        engine: FakeScanEngine(),
+        overrides: [scanRepositoryProvider.overrideWithValue(scan)]);
+    await tester.pumpAndSettle();
+    expect(key('review-exit-notices'), findsNothing);
+    final n = SyncNotice(
+        scanId: 'late',
+        at: fixedNow,
+        code: 'CODE-LATE',
+        sessionId: 's1',
+        kind: 'exit',
+        phoneAdmitted: true,
+        serverAdmitted: false);
+    scan.savedNotices.add(n);
+    scan.notice.add(n);
+    await tester.pumpAndSettle();
+    expect(key('review-exit-notices'), findsOneWidget);
+  });
+  testWidgets('closed pass can reopen saved exit notices from sessions',
+      (tester) async {
+    final scan = QueuedScan(0);
+    scan.savedNotices.add(SyncNotice(
+        scanId: 'closed',
+        at: fixedNow,
+        code: 'CODE-CLOSED',
+        sessionId: 's1',
+        kind: 'exit',
+        phoneAdmitted: true,
+        serverAdmitted: false));
+    await pumpApp(tester,
+        device: controller.copyWith(passClosed: true),
+        go: '/sessions',
+        engine: FakeScanEngine(),
+        overrides: [scanRepositoryProvider.overrideWithValue(scan)]);
+    await tester.pumpAndSettle();
+    expect(key('review-exit-notices'), findsOneWidget);
+    await tester.tap(key('review-exit-notices'));
+    await tester.pumpAndSettle();
+    expect(key('pass-closed'), findsOneWidget);
+    expect(find.textContaining('CODE-CLOSED'), findsOneWidget);
+    await tester.tap(key('sync-notice-ok'));
+    await tester.pumpAndSettle();
+    expect(scan.savedNotices, isEmpty);
+  });
+  testWidgets('restored exit notices are shown in order and require saving',
+      (tester) async {
+    final scan = QueuedScan(0)..acknowledgementSucceeds = false;
+    scan.savedNotices.addAll([
+      SyncNotice(
+          scanId: 'one',
+          at: fixedNow,
+          code: 'CODE-ONE',
+          sessionId: 's1',
+          kind: 'exit',
+          phoneAdmitted: true,
+          serverAdmitted: false),
+      SyncNotice(
+          scanId: 'two',
+          at: fixedNow,
+          code: 'CODE-TWO',
+          sessionId: 's1',
+          kind: 'exit',
+          phoneAdmitted: false,
+          serverAdmitted: true),
+    ]);
+    await openScan(tester, scan);
+    expect(find.textContaining('CODE-ONE'), findsOneWidget);
+    await tester.tap(key('sync-notice-ok'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CODE-ONE'), findsOneWidget);
+    scan.acknowledgementSucceeds = true;
+    await tester.tap(key('sync-notice-ok'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CODE-TWO'), findsOneWidget);
+    await tester.tap(key('sync-notice-ok'));
+    await tester.pumpAndSettle();
+    expect(key('sync-notice'), findsNothing);
+    expect(scan.savedNotices, isEmpty);
+  });
   testWidgets('leaving with scans on the phone asks first', (tester) async {
     final scan = QueuedScan(3);
     await openScan(tester, scan);
