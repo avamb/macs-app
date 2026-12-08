@@ -39,3 +39,10 @@ local.properties
 
 # Dart tool
 .dart_tool/
+# Signing
+*.jks
+*.keystore
+key.properties
+
+# Flutter build artefacts
+ios/Flutter/ephemeral/

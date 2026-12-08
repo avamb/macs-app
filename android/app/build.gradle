@@ -30,9 +30,23 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// The pairing link host (spec 69, A.1) follows API_BASE_URL of the same build:
+// `--dart-define=API_BASE_URL=https://api-staging.arenasoldout.com` gives the
+// staging host; without it the production host.
+def pairLinkHost = 'api.arenasoldout.com'
+if (project.hasProperty('dart-defines')) {
+    project.property('dart-defines').toString().split(',').each { encoded ->
+        def pair = new String(encoded.decodeBase64(), 'UTF-8')
+        if (pair.startsWith('API_BASE_URL=')) {
+            def host = new URI(pair.substring('API_BASE_URL='.length())).host
+            if (host) pairLinkHost = host
+        }
+    }
+}
+
 android {
-    namespace "com.skripov.arenasoldout.macs"
-    compileSdkVersion 34
+    namespace "com.arenasoldout.macs"
+    compileSdkVersion 36
     
 
     compileOptions {
@@ -55,11 +69,12 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId "com.skripov.arenasoldout.macs"
-        minSdkVersion 23
-        targetSdkVersion 34
+        applicationId "com.arenasoldout.macs"
+        minSdkVersion flutter.minSdkVersion
+        targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
+        manifestPlaceholders += [pairLinkHost: pairLinkHost]
     }
 
    signingConfigs {
@@ -72,6 +87,9 @@ android {
    }
 
     buildTypes {
+        // Test builds install next to the store app instead of replacing it.
+        debug { applicationIdSuffix ".fieldtest" }
+        profile { applicationIdSuffix ".fieldtest" }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
