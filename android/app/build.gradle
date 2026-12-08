@@ -30,6 +30,20 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+// The pairing link host (spec 69, A.1) follows API_BASE_URL of the same build:
+// `--dart-define=API_BASE_URL=https://api-staging.arenasoldout.com` gives the
+// staging host; without it the production host.
+def pairLinkHost = 'api.arenasoldout.com'
+if (project.hasProperty('dart-defines')) {
+    project.property('dart-defines').toString().split(',').each { encoded ->
+        def pair = new String(encoded.decodeBase64(), 'UTF-8')
+        if (pair.startsWith('API_BASE_URL=')) {
+            def host = new URI(pair.substring('API_BASE_URL='.length())).host
+            if (host) pairLinkHost = host
+        }
+    }
+}
+
 android {
     namespace "com.arenasoldout.macs"
     compileSdkVersion 36
@@ -60,6 +74,7 @@ android {
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
+        manifestPlaceholders += [pairLinkHost: pairLinkHost]
     }
 
    signingConfigs {
