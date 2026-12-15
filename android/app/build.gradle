@@ -27,18 +27,21 @@ if (flutterVersionName == null) {
 def keystoreProperties = new Properties()
 def keystorePropertiesFile = rootProject.file('key.properties')
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
 // The pairing link host (spec 69, A.1) follows API_BASE_URL of the same build:
 // `--dart-define=API_BASE_URL=https://api-staging.arenasoldout.com` gives the
 // staging host; without it the production host.
-def pairLinkHost = 'api.arenasoldout.com'
+def productionApi = 'https://api.arenasoldout.com'
+def apiBaseUrl = productionApi
+def pairLinkHost = new URI(productionApi).host
 if (project.hasProperty('dart-defines')) {
     project.property('dart-defines').toString().split(',').each { encoded ->
         def pair = new String(encoded.decodeBase64(), 'UTF-8')
         if (pair.startsWith('API_BASE_URL=')) {
-            def host = new URI(pair.substring('API_BASE_URL='.length())).host
+            apiBaseUrl = pair.substring('API_BASE_URL='.length())
+            def host = new URI(apiBaseUrl).host
             if (host) pairLinkHost = host
         }
     }
@@ -47,6 +50,7 @@ if (project.hasProperty('dart-defines')) {
 android {
     namespace "com.arenasoldout.macs"
     compileSdkVersion 36
+    ndkVersion = "28.2.13676358"
     
 
     compileOptions {
@@ -91,13 +95,31 @@ android {
         debug { applicationIdSuffix ".fieldtest" }
         profile { applicationIdSuffix ".fieldtest" }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
 }
+
+// Keep field builds usable without the upload key. Fail before packaging a
+// store artifact if Gradle would otherwise silently create an unsigned APK.
+def verifyStoreBuild = tasks.register('verifyStoreBuild') {
+    doLast {
+        if (apiBaseUrl != productionApi && apiBaseUrl != productionApi + '/') {
+            throw new GradleException('Release requires the production API. Use profile for field tests.')
+        }
+        def signing = android.signingConfigs.release
+        if (!signing.storeFile?.isFile() || !signing.storePassword ||
+                !signing.keyAlias?.trim() || !signing.keyPassword) {
+            throw new GradleException('Release requires an upload keystore and complete android/key.properties.')
+        }
+        if (signing.keyAlias.equalsIgnoreCase('androiddebugkey') ||
+                signing.storeFile.name.equalsIgnoreCase('debug.keystore')) {
+            throw new GradleException('Debug signing is forbidden for release.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn(verifyStoreBuild) }
 
 flutter {
     source '../..'

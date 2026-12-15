@@ -1288,33 +1288,23 @@ void main() {
       await r.close();
     });
 
-    test('erased by the timer while the screen stays open', () async {
-      final now = DateTime.now().toUtc();
+    testWidgets('erased by the timer while the screen stays open',
+        (tester) async {
       final r = Rig();
-      r.phone = now;
+      const delay = Duration(minutes: 1);
       r.server
-        // names are kept at most 2 h past the end: the end follows real time
-        ..session = {
-          ...r.server.session,
-          'end_at': now.add(const Duration(hours: 1)).toIso8601String(),
-        }
         ..namesIncluded = true
-        ..namesEraseAt = now.add(const Duration(milliseconds: 150));
-      await r.client.init();
-      r.server.tickets = [tk('t1', holder: 'Jane Doe')];
-      // real time passes for the timer: the engine reads the wall clock
-      final e = OfflineEngine(
-          client: r.client,
-          store: r.store,
-          clock: ServerClock(),
-          downloader: CopyDownloader(r.client));
-      await e.syncSession('o1', 's1');
+        ..namesEraseAt = r.phone.add(delay);
+      await r.ready(tickets: [tk('t1', holder: 'Jane Doe')]);
+      // Advance the server clock and the timer together, without a new sync.
+      const tick = Duration(milliseconds: 1);
+      r.phone = r.phone.add(delay - tick);
+      await tester.pump(delay - tick);
       expect(r.copy.tickets['t1']!.holderName, 'Jane Doe');
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      r.phone = r.phone.add(tick);
+      await tester.pump(tick);
       expect(r.copy.tickets['t1']!.holderName, isNull);
       expect(r.copy.namesIncluded, isFalse);
-      await e.idle;
-      e.dispose();
       await r.close();
     });
 
