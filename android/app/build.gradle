@@ -25,7 +25,8 @@ if (flutterVersionName == null) {
 }
 
 def keystoreProperties = new Properties()
-def keystorePropertiesFile = rootProject.file('key.properties')
+// A worktree can use the existing signing files without copying secrets.
+def keystorePropertiesFile = rootProject.file(System.getenv('MACS_KEY_PROPERTIES') ?: 'key.properties')
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
@@ -85,7 +86,8 @@ android {
        release {
            keyAlias keystoreProperties['keyAlias']
            keyPassword keystoreProperties['keyPassword']
-           storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null
+           storeFile keystoreProperties['storeFile'] ? new File(keystorePropertiesFile.parentFile, 'app').toPath()
+                   .resolve(keystoreProperties['storeFile']).normalize().toFile() : null
            storePassword keystoreProperties['storePassword']
        }
    }
