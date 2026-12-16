@@ -2,7 +2,7 @@
 /// per organization kept in the secure storage, one file per organization
 /// and session, written atomically (spec 69, MA-24a).
 ///
-/// The package `cryptography` is used in its pure Dart form: no native build.
+/// iOS uses CryptoKit. Other platforms use the same ASO1 format via Dart.
 /// The spec's drift + sqlite3mc idea needs a native toolchain this project
 /// does not have; the copy and the queue are sealed files (the queue in its
 /// own small one, so a scan is never lost with a damaged copy).
@@ -20,6 +20,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../api/token_store.dart';
+import '../security/apple_crypto.dart';
 
 /// Where the key of an organization lives. Erased with the organization.
 abstract class OfflineKeyStore {
@@ -286,11 +287,17 @@ class Sealer {
   Future<List<int>> seal(List<int> key, String org, String session, String json,
       {bool queue = false}) async {
     final plain = gzip.encode(utf8.encode(json));
+    final nonce = [for (var i = 0; i < _nonceLength; i++) _random.nextInt(256)];
+    final aad = _aad(org, session, queue);
+    if (Platform.isIOS) {
+      final combined = await AppleCrypto.seal(key, nonce, aad, plain);
+      return [..._magic, ...combined];
+    }
     final box = await _algo.encrypt(
       plain,
       secretKey: SecretKey(key),
-      nonce: [for (var i = 0; i < _nonceLength; i++) _random.nextInt(256)],
-      aad: _aad(org, session, queue),
+      nonce: nonce,
+      aad: aad,
     );
     return [..._magic, ...box.concatenation()];
   }
@@ -303,6 +310,11 @@ class Sealer {
       throw const SealedFileException('not a sealed file');
     }
     try {
+      if (Platform.isIOS) {
+        final plain = await AppleCrypto.open(
+            key, _aad(org, session, queue), bytes.sublist(_magic.length));
+        return utf8.decode(gzip.decode(plain));
+      }
       final box = SecretBox.fromConcatenation(
         bytes.sublist(_magic.length),
         nonceLength: _nonceLength,
@@ -311,6 +323,9 @@ class Sealer {
       final plain = await _algo.decrypt(box,
           secretKey: SecretKey(key), aad: _aad(org, session, queue));
       return utf8.decode(gzip.decode(plain));
+    } on PlatformException catch (error) {
+      if (error.code != 'authentication') rethrow;
+      throw const SealedFileException('does not authenticate');
     } on SecretBoxAuthenticationError {
       throw const SealedFileException('does not authenticate');
     } on FormatException {

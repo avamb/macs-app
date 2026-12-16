@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+
+import 'apple_crypto.dart';
 
 abstract interface class OrganizerPinStore {
   String? get cachedPin;
@@ -34,12 +37,11 @@ class OrganizerPin {
   OrganizerPin(this.store,
       {Duration Function()? elapsed, int iterations = 310000})
       : _elapsed = elapsed ?? _monotonicClock(),
-        _kdf = Pbkdf2(
-            macAlgorithm: Hmac.sha256(), iterations: iterations, bits: 256);
+        _iterations = iterations;
 
   final OrganizerPinStore store;
   final Duration Function() _elapsed;
-  final Pbkdf2 _kdf;
+  final int _iterations;
   final _random = Random.secure();
   Future<void> _tail = Future.value();
 
@@ -138,9 +140,14 @@ class OrganizerPin {
     return PinResult.verified;
   }
 
-  Future<List<int>> _derive(String pin, List<int> salt) async => (await _kdf
-          .deriveKey(secretKey: SecretKey(utf8.encode(pin)), nonce: salt))
-      .extractBytes();
+  Future<List<int>> _derive(String pin, List<int> salt) async {
+    final bytes = utf8.encode(pin);
+    if (Platform.isIOS) return AppleCrypto.derive(bytes, salt, _iterations);
+    final kdf = Pbkdf2(
+        macAlgorithm: Hmac.sha256(), iterations: _iterations, bits: 256);
+    return (await kdf.deriveKey(secretKey: SecretKey(bytes), nonce: salt))
+        .extractBytes();
+  }
 }
 
 class _PinRecord {

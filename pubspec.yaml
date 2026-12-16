@@ -3,7 +3,7 @@ description: Arena Sold Out entry control app (rewrite on the Arena API, spec 69
 
 publish_to: 'none'
 
-version: 2.0.0+26
+version: 2.0.0+27
 
 environment:
   sdk: ">=3.0.0 <4.0.0"

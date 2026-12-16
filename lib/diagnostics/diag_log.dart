@@ -13,7 +13,7 @@ import 'dart:collection';
 /// The version shown in the log and in the support mail. A release build can
 /// override it: `--dart-define=APP_VERSION=2.0.0+27`.
 const String kAppVersion =
-    String.fromEnvironment('APP_VERSION', defaultValue: '2.0.0+26');
+    String.fromEnvironment('APP_VERSION', defaultValue: '2.0.0+27');
 
 /// Where "Write to support" goes. The address is taken from the published
 /// privacy policy at arenasoldout.com (legal/privacy); the owner confirms it
