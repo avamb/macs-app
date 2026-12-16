@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:arenasoldout_macs/offline/crypto.dart';
 import 'package:arenasoldout_macs/security/apple_crypto.dart';

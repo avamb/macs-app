@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/services.dart';
 
 /// iOS uses only OS primitives. A missing channel must never switch providers.

@@ -27,6 +27,17 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 
 flutter_ios_podfile_setup
 
+# Test the same system primitives on the build Mac before archiving Runner.
+if ENV['CM_BUILD_ID'] || ENV['CI'] == 'true'
+  require 'tmpdir'
+  Dir.mktmpdir('arena-crypto') do |dir|
+    binary = File.join(dir, 'check')
+    sources = %w[Runner/ApplePrimitives.swift CryptoTests/main.swift].map { |file| File.join(__dir__, file) }
+    system('xcrun', '--sdk', 'macosx', 'swiftc', *sources, '-o', binary) or abort 'Cannot compile Apple crypto tests'
+    system(binary) or abort 'Apple crypto compatibility check failed'
+  end
+end
+
 target 'Runner' do
   use_frameworks! :linkage => :static
   use_modular_headers!
