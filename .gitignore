@@ -8,7 +8,8 @@ build/
 .flutter-plugins-dependencies
 
 # iOS build artifacts (НЕ игнорируем всю папку Runner!)
-ios/Runner.xcworkspace/
+ios/Runner.xcworkspace/*
+!ios/Runner.xcworkspace/contents.xcworkspacedata
 ios/Runner.xcodeproj/project.xcworkspace/
 ios/Runner.xcodeproj/xcuserdata/
 ios/Pods/
