@@ -24,7 +24,8 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   app_links: ^7.0.0
   timezone: ^0.10.0
-  app_settings: ^9.0.1
+  # 7.x includes a podspec for the iOS 14 CocoaPods build.
+  app_settings: 7.0.0
   cryptography: ^2.9.0
   path_provider: ^2.1.6
   web_socket_channel: ^3.0.3
@@ -40,7 +41,7 @@ dev_dependencies:
 
 flutter:
   config:
-    enable-swift-package-manager: true
+    enable-swift-package-manager: false
   uses-material-design: true
   generate: true
   assets:
