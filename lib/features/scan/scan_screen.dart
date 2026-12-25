@@ -10,6 +10,7 @@ import '../../api/scanner_models.dart';
 import '../../api/scanner_socket.dart';
 import '../../data/providers.dart';
 import '../../diagnostics/diag_log.dart';
+import '../../diagnostics/scan_guard_log.dart';
 import '../../data/repositories.dart';
 import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
@@ -42,7 +43,17 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   late final SettingsOpener _settings;
   StreamSubscription<CodeRead>? _readsSub;
   StreamSubscription<String>? _errorsSub;
-  final _filter = ReadFilter();
+  late final _filter = ReadFilter(
+    confirmations: 3,
+    stability: const Duration(milliseconds: 450),
+    maxGap: const Duration(milliseconds: 800),
+    onConflict: (sameFrame) {
+      logScanGuard(
+          sameFrame: sameFrame,
+          mode: _exitMode ? 'exit' : ref.read(scanModeProvider).name);
+      setState(() => _multipleCodes = true);
+    },
+  );
 
   ScanResult? _result;
   int _resultNamesRevision = 0;
@@ -234,6 +245,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (_active == want) return;
     final first = _active == null;
     _active = want;
+    _filter.resetCandidate();
     if (want) {
       unawaited(_awake.enable());
       // The preview starts the camera itself the first time.
@@ -288,10 +300,6 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   void _onRead(CodeRead read) {
     if (_active != true) return;
-    if (read.ambiguous && !_busy) {
-      DiagLog.instance.add('scan', 'multiple values in one frame, blocked');
-      setState(() => _multipleCodes = true);
-    }
     final code = _filter.accept(read, busy: _busy);
     if (code != null) unawaited(_submit(code));
   }

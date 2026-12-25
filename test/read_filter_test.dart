@@ -14,6 +14,31 @@ void main() {
   final t0 = DateTime(2026, 11, 28, 12);
   final a = ean('210000100001');
   final b = ean('210000100002');
+  test('guard waits for stable reads and records only conflict type', () {
+    final events = <bool>[];
+    final filter = ReadFilter(
+        confirmations: 3,
+        stability: const Duration(milliseconds: 450),
+        maxGap: const Duration(milliseconds: 800),
+        onConflict: events.add);
+    CodeRead raw(String value, int ms, [ScanFormat format = ScanFormat.qr]) =>
+        CodeRead(value, format, t0.add(Duration(milliseconds: ms)));
+    expect(filter.accept(raw(a, 0)), isNull);
+    expect(filter.accept(raw(a, 100, ScanFormat.code128)), isNull);
+    expect(filter.accept(raw(a, 449)), isNull);
+    expect(filter.accept(raw(b, 450)), isNull);
+    expect(events, [false]);
+    filter.accept(CodeRead.ambiguous(t0), busy: true);
+    expect(events, [false]);
+    filter.accept(CodeRead.ambiguous(t0));
+    expect(events, [false, true]);
+    expect(filter.accept(raw(a, 500)), isNull);
+    expect(filter.accept(raw(b, 1301)), isNull);
+    expect(filter.accept(raw(b, 1500, ScanFormat.code128)), isNull);
+    expect(filter.accept(raw(b, 1751)), b);
+    expect(events, [false, true]);
+  });
+
   test('one confirmation per frame for equal QR, EAN and Code 128', () {
     final filter = ReadFilter();
     final qr = CodeRead(a, ScanFormat.qr, t0);

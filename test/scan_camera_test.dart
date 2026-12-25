@@ -133,6 +133,28 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 
 void main() {
   for (final exit in [false, true]) {
+    testWidgets('adjacent mixed frames stop before submission, exit=$exit',
+        (tester) async {
+      final engine = FakeScanEngine();
+      final scan = RecordingScan();
+      await open(tester, engine: engine, scan: scan, enableExit: true);
+      if (exit) await chooseMode(tester, 'exit');
+      engine.read(a, times: 2, format: ScanFormat.qr, at: t0);
+      engine.read(b,
+          times: 4,
+          format: ScanFormat.code128,
+          at: t0.add(const Duration(milliseconds: 500)));
+      await settle(tester);
+      expect(scan.codes, isEmpty);
+      expect(scan.exits, isEmpty);
+      final retry = find.byKey(const ValueKey('retry-single-code'));
+      expect(retry, findsOneWidget);
+      await tester.tap(retry);
+      await settle(tester);
+      engine.read(b, times: 3, at: t0.add(const Duration(seconds: 2)));
+      await settle(tester);
+      expect(exit ? scan.exits : scan.codes, [b]);
+    });
     testWidgets('ambiguous capture stays blocked until retry, exit=$exit',
         (tester) async {
       final engine = FakeScanEngine();
@@ -158,7 +180,7 @@ void main() {
       await settle(tester);
       expect(scan.codes, isEmpty);
       expect(scan.exits, isEmpty);
-      engine.read(a, at: t0.add(const Duration(milliseconds: 250)));
+      engine.read(a, times: 2, at: t0.add(const Duration(milliseconds: 250)));
       await settle(tester);
       expect(exit ? scan.exits : scan.codes, [a]);
     });
@@ -273,12 +295,12 @@ void main() {
       final e = FakeScanEngine();
       final scan = RecordingScan();
       await open(tester, engine: e, scan: scan);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       await tester.tap(find.byType(ScanResultView));
       await settle(tester);
       expect(find.byType(ScanResultView), findsNothing);
-      e.read(b, times: 2, at: t0.add(const Duration(seconds: 1)));
+      e.read(b, times: 3, at: t0.add(const Duration(seconds: 1)));
       await settle(tester);
       expect(scan.codes, [a, b]);
       await tester.pump(ScanResultView.autoCloseDelay);
@@ -288,7 +310,7 @@ void main() {
       final e = FakeScanEngine();
       final scan = RecordingScan();
       await open(tester, engine: e, scan: scan);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       expect(find.byType(ScanResultView), findsOneWidget);
       e.read(b, times: 6, at: t0.add(const Duration(seconds: 1)));
@@ -298,7 +320,7 @@ void main() {
       await settle(tester);
       expect(scan.codes, [a]);
       // The ignored ticket reads normally once the screen is free again.
-      e.read(b, times: 2, at: t0.add(const Duration(seconds: 2)));
+      e.read(b, times: 3, at: t0.add(const Duration(seconds: 2)));
       await settle(tester);
       expect(scan.codes, [a, b]);
       await tester.pump(ScanResultView.autoCloseDelay);
@@ -309,7 +331,7 @@ void main() {
       final e = FakeScanEngine();
       final scan = RecordingScan()..hold = Completer<void>();
       await open(tester, engine: e, scan: scan);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       e.read(b, times: 4, at: t0.add(const Duration(seconds: 1)));
       await settle(tester);
@@ -325,7 +347,7 @@ void main() {
       final e = FakeScanEngine();
       final scan = RecordingScan();
       await open(tester, engine: e, scan: scan);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       await tester.tap(find.byType(ScanResultView));
       await settle(tester);
@@ -334,7 +356,7 @@ void main() {
       expect(scan.codes, [a]);
       expect(find.byType(ScanResultView), findsNothing);
       // Gone from the camera for longer than the window, then shown again.
-      e.read(a, times: 2, at: t0.add(const Duration(seconds: 20)));
+      e.read(a, times: 3, at: t0.add(const Duration(seconds: 20)));
       await settle(tester);
       expect(scan.codes, [a, a]);
       await tester.pump(ScanResultView.autoCloseDelay);
@@ -400,7 +422,7 @@ void main() {
       final e = FakeScanEngine();
       await open(tester, engine: e, scan: RecordingScan());
       expect(find.text('Mode: Instant'), findsOneWidget);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       expect(find.text('ENTRY OK'), findsOneWidget);
       await tester.pump(
@@ -413,7 +435,7 @@ void main() {
       await open(tester, engine: e, scan: RecordingScan());
       await chooseMode(tester, 'confirm');
       expect(find.text('Mode: With confirmation'), findsOneWidget);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       expect(find.text('ENTRY OK'), findsOneWidget);
       await tester.pump(const Duration(seconds: 30));
@@ -442,7 +464,7 @@ void main() {
       await open(tester, engine: e, scan: scan);
       await chooseMode(tester, 'checkOnly');
       expect(find.byKey(const ValueKey('check-only-strip')), findsOneWidget);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       expect(scan.submits.single.checkOnly, isTrue);
       expect(find.byKey(const ValueKey('check-only-banner')), findsOneWidget);
@@ -640,7 +662,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester);
       expect(e.starts, 1);
-      e.read(a, times: 2, at: t0.add(const Duration(seconds: 5)));
+      e.read(a, times: 3, at: t0.add(const Duration(seconds: 5)));
       await settle(tester);
       expect(scan.codes, [a]);
       await tester.pump(ScanResultView.autoCloseDelay);
@@ -722,7 +744,7 @@ void main() {
       expect(scan.codes, [a]);
       expect(find.byType(ScanResultView), findsNothing);
       // Gone from the camera for longer than the window, then read again.
-      e.read(a, times: 2, at: DateTime.now().add(const Duration(seconds: 20)));
+      e.read(a, times: 3, at: DateTime.now().add(const Duration(seconds: 20)));
       await settle(tester);
       expect(scan.codes, [a, a]);
       await tester.pump(ScanResultView.autoCloseDelay);
@@ -762,7 +784,7 @@ void main() {
       FilledButton manual() => tester
           .widget<FilledButton>(find.byKey(const ValueKey('manual-entry')));
       expect(manual().onPressed, isNotNull);
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       expect(scan.codes, [a]);
       expect(manual().onPressed, isNull);
@@ -781,7 +803,7 @@ void main() {
       final e = FakeScanEngine();
       await open(tester, engine: e, scan: RecordingScan());
       await chooseMode(tester, 'checkOnly');
-      e.read(a, times: 2, at: t0);
+      e.read(a, times: 3, at: t0);
       await settle(tester);
       expect(find.text('TICKET VALID'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
