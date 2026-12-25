@@ -115,8 +115,12 @@ class ApiDeviceRepository implements DeviceRepository {
   void orgWiped(String org) {
     _closedSeen.remove(org);
     if (hasPendingUnpair) return;
+    final wasController = _current?.role == DeviceRole.controller;
     _current = _fromState();
-    if (!_changes.isClosed) _changes.add(DeviceChange(_current));
+    if (!_changes.isClosed) {
+      _changes.add(
+          DeviceChange(_current, passEnded: wasController && _current == null));
+    }
   }
 
   @override

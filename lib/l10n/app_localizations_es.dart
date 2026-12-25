@@ -691,11 +691,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'El escaneo está desactivado para este pase. Si aún necesitas acceso, consulta al organizador.';
+      'El pase ha caducado o el organizador lo ha desactivado. El escaneo se ha detenido. Pide al organizador que amplíe el pase o emita uno nuevo. Para volver a conectarte, abre su enlace o introduce el código de 8 caracteres.';
 
   @override
   String get passClosedBanner =>
-      'Este pase está cerrado. El escaneo está desactivado.';
+      'El pase ha caducado o se ha desactivado. Pide al organizador que lo amplíe o emita uno nuevo.';
 
   @override
   String undoLast(String label) {

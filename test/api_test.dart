@@ -2622,6 +2622,28 @@ void main() {
       expect(c.read(deviceProvider), isNull);
     });
 
+    testWidgets('closed pass explains how to reconnect after queue cleanup',
+        (tester) async {
+      final (rig, c) = await pumpReal(
+          tester, (_) => json(200, meBody('o1', kind: 'pass')),
+          paired: [tokens('o1').copyWith(me: meBody('o1', kind: 'pass'))]);
+      final repo = c.read(deviceRepositoryProvider) as ApiDeviceRepository;
+      await rig.client.forget('o1');
+      repo.orgWiped('o1');
+      await tester.pumpAndSettle();
+      expect(find.text('This pass is closed'), findsOneWidget);
+      expect(find.textContaining('Your pass expired'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+          isNull);
+      await tester.enterText(find.byType(TextField).first, 'ABCD2345');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+          isNotNull);
+      expect(find.textContaining('8-character code', findRichText: true),
+          findsWidgets);
+      expect(find.textContaining('disconnected this phone'), findsNothing);
+    });
+
     // item 4
     testWidgets(
         'revoking the organization in use shows why and offers the '

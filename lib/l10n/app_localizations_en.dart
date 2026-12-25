@@ -688,10 +688,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'Scanning is switched off for this pass. Ask the organizer if you still need access.';
+      'Your pass expired or the organizer closed it. Scanning has stopped. Ask the organizer to extend your pass or issue a new one. To reconnect, open their link or enter the 8-character code.';
 
   @override
-  String get passClosedBanner => 'This pass is closed. Scanning is off.';
+  String get passClosedBanner =>
+      'Your pass expired or was closed. Ask the organizer to extend it or issue a new pass.';
 
   @override
   String undoLast(String label) {

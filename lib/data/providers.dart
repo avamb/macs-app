@@ -267,7 +267,8 @@ final sessionsClockProvider = Provider<DateTime Function()>((ref) {
 /// Why the phone is on the pairing screen after the server revoked the
 /// organization in use.
 class RevokedInfo {
-  const RevokedInfo(this.orgName);
+  const RevokedInfo(this.orgName, {this.passEnded = false});
+  final bool passEnded;
 
   /// May be empty when the name was never known.
   final String orgName;
@@ -388,7 +389,11 @@ class DeviceController extends Notifier<DeviceInfo?> {
     final sub = repo.changes.listen((c) {
       state = c.device;
       ref.read(_pairedOrganizationsRevision.notifier).state++;
-      if (c.revoked) {
+      if (c.passEnded) {
+        ref
+            .read(revokedNoticeProvider.notifier)
+            .set(const RevokedInfo('', passEnded: true));
+      } else if (c.revoked) {
         ref
             .read(revokedNoticeProvider.notifier)
             .set(RevokedInfo(c.revokedOrgName ?? ''));

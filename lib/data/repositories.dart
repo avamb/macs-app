@@ -41,7 +41,9 @@ class PairException implements Exception {
 
 /// The device changed behind the UI's back (a revocation, a refreshed `me`).
 class DeviceChange {
-  const DeviceChange(this.device, {this.revoked = false, this.revokedOrgName});
+  const DeviceChange(this.device,
+      {this.revoked = false, this.revokedOrgName, this.passEnded = false});
+  final bool passEnded;
   final DeviceInfo? device;
 
   /// The server revoked the device that was in use: show the reason.

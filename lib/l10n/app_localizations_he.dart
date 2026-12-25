@@ -673,10 +673,11 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'הסריקה כבויה עבור הרשאה זו. אם עדיין נדרשת לכם גישה, פנו למארגן.';
+      'תוקף האישור פג או שהמארגן ביטל אותו. הסריקה נעצרה. יש לבקש מהמארגן להאריך את תוקף האישור או להנפיק אישור חדש. כדי להתחבר מחדש יש לפתוח את הקישור מהמארגן או להזין את הקוד בן 8 התווים.';
 
   @override
-  String get passClosedBanner => 'ההרשאה נסגרה. הסריקה כבויה.';
+  String get passClosedBanner =>
+      'תוקף האישור פג או שהגישה נסגרה. יש לבקש מהמארגן להאריך את התוקף או להנפיק אישור חדש.';
 
   @override
   String undoLast(String label) {

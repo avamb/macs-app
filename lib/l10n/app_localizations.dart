@@ -1278,13 +1278,13 @@ abstract class AppLocalizations {
   /// No description provided for @passClosedBody.
   ///
   /// In en, this message translates to:
-  /// **'Scanning is switched off for this pass. Ask the organizer if you still need access.'**
+  /// **'Your pass expired or the organizer closed it. Scanning has stopped. Ask the organizer to extend your pass or issue a new one. To reconnect, open their link or enter the 8-character code.'**
   String get passClosedBody;
 
   /// No description provided for @passClosedBanner.
   ///
   /// In en, this message translates to:
-  /// **'This pass is closed. Scanning is off.'**
+  /// **'Your pass expired or was closed. Ask the organizer to extend it or issue a new pass.'**
   String get passClosedBanner;
 
   /// No description provided for @undoLast.

@@ -77,6 +77,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   }
 
   Future<void> _submit() async {
+    if (_controller.text.trim().isEmpty &&
+        ref.read(revokedNoticeProvider)?.passEnded == true) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -198,16 +200,21 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                     ),
                   ]),
                   const SizedBox(height: 24),
-                  Text(l.pairTitle,
+                  Text(
+                      revoked?.passEnded == true
+                          ? l.passClosedTitle
+                          : l.pairTitle,
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 8),
-                  Text(l.pairSubtitle),
+                  if (revoked?.passEnded != true) Text(l.pairSubtitle),
                   if (revoked != null) ...[
                     const SizedBox(height: 16),
                     Text(
-                        revoked.orgName.trim().isEmpty
-                            ? l.pairRevoked
-                            : l.pairRevokedBy(revoked.orgName),
+                        revoked.passEnded
+                            ? l.passClosedBody
+                            : revoked.orgName.trim().isEmpty
+                                ? l.pairRevoked
+                                : l.pairRevokedBy(revoked.orgName),
                         style: TextStyle(color: scheme.error)),
                   ],
                   const KeptAfterRevocationPanel(),
@@ -229,13 +236,16 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   const SizedBox(height: 24),
                   TextField(
                     controller: _controller,
+                    onChanged: revoked?.passEnded == true
+                        ? (_) => setState(() => _error = null)
+                        : null,
                     autocorrect: false,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: l.pairFieldLabel,
                       errorText:
                           _error == null ? null : pairErrorText(l, _error!),
-                      errorMaxLines: 3,
+                      errorMaxLines: 6,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -249,7 +259,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: _busy ? null : _submit,
+                    onPressed: _busy ||
+                            (revoked?.passEnded == true &&
+                                _controller.text.trim().isEmpty)
+                        ? null
+                        : _submit,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(l.pairButton),

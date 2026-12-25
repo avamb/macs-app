@@ -232,8 +232,8 @@ void main() {
     testWidgets('the sessions screen shows a banner', (tester) async {
       await pumpApp(tester, device: _closedPass, go: '/sessions');
       expect(key('pass-closed-banner'), findsOneWidget);
-      expect(
-          find.text('This pass is closed. Scanning is off.'), findsOneWidget);
+      expect(find.textContaining('Ask the organizer to extend it'),
+          findsOneWidget);
     });
 
     testWidgets('an open pass has no banner', (tester) async {

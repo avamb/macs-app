@@ -691,10 +691,11 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'Skenování je pro tuto propustku vypnuté. Pokud přístup stále potřebujete, obraťte se na pořadatele.';
+      'Platnost průkazu vypršela nebo ho pořadatel deaktivoval. Skenování je zastaveno. Požádejte pořadatele o prodloužení platnosti nebo o nový průkaz. Pro opětovné připojení otevřete odkaz od pořadatele nebo zadejte osmimístný kód.';
 
   @override
-  String get passClosedBanner => 'Propustka je uzavřena. Skenování je vypnuté.';
+  String get passClosedBanner =>
+      'Platnost průkazu vypršela nebo byl deaktivován. Požádejte pořadatele o prodloužení nebo o nový průkaz.';
 
   @override
   String undoLast(String label) {
