@@ -143,6 +143,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get guestsTitle => 'Список гостей';
 
   @override
+  String get multipleCodes =>
+      'В кадре разные коды. Ничего не отмечено. Оставьте в кадре один билет и повторите попытку.';
+
+  @override
   String get privateTicketSearch => 'Номер билета или штрихкод';
 
   @override

@@ -45,6 +45,10 @@ class ReadFilter {
   /// flight) nothing is returned, but a code that just became a scan stays
   /// suppressed while it is still being read.
   String? accept(CodeRead read, {bool busy = false}) {
+    if (read.ambiguous) {
+      _reset();
+      return null;
+    }
     final value = _valueOf(read);
     final cls = _classOf(value, read.format);
     if (cls == ReadClass.badChecksum || cls == ReadClass.truncated) {

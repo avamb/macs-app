@@ -141,6 +141,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get guestsTitle => 'Lista de invitados';
 
   @override
+  String get multipleCodes =>
+      'Hay códigos distintos. No se registró nada. Deja una sola entrada en la imagen y vuelve a intentarlo.';
+
+  @override
   String get privateTicketSearch => 'Número de entrada o código de barras';
 
   @override

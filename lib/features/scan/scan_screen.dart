@@ -275,7 +275,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     super.dispose();
   }
 
+  bool _multipleCodes = false;
+
   bool get _busy =>
+      _multipleCodes ||
       _choosingMode ||
       _submitting ||
       _result != null ||
@@ -285,6 +288,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   void _onRead(CodeRead read) {
     if (_active != true) return;
+    if (read.ambiguous && !_busy) {
+      DiagLog.instance.add('scan', 'multiple values in one frame, blocked');
+      setState(() => _multipleCodes = true);
+    }
     final code = _filter.accept(read, busy: _busy);
     if (code != null) unawaited(_submit(code));
   }
@@ -972,6 +979,45 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                 );
               },
             ),
+            if (_multipleCodes)
+              Positioned.fill(
+                child: Material(
+                  color: Colors.black54,
+                  child: Center(
+                      child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Card(
+                      color: Tokens.resultYellow,
+                      child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.qr_code_scanner,
+                                size: 44, color: Colors.black),
+                            const SizedBox(height: 12),
+                            Semantics(
+                                liveRegion: true,
+                                child: Text(l.multipleCodes,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.black))),
+                            const SizedBox(height: 16),
+                            FilledButton(
+                                key: const ValueKey('retry-single-code'),
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.black,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(160, 56)),
+                                onPressed: () =>
+                                    setState(() => _multipleCodes = false),
+                                child: Text(l.retry)),
+                          ])),
+                    ),
+                  )),
+                ),
+              ),
             if (_result != null)
               Positioned.fill(
                 child: ScanResultView(

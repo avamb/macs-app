@@ -132,6 +132,38 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 }
 
 void main() {
+  for (final exit in [false, true]) {
+    testWidgets('ambiguous capture stays blocked until retry, exit=$exit',
+        (tester) async {
+      final engine = FakeScanEngine();
+      final scan = RecordingScan();
+      await open(tester, engine: engine, scan: scan, enableExit: true);
+      if (exit) await chooseMode(tester, 'exit');
+      engine.read(a, at: t0);
+      for (var i = 0; i < 3; i++) {
+        engine.readController.add(CodeRead.fromFrame([
+          CodeRead(a, ScanFormat.qr, t0),
+          CodeRead(b, ScanFormat.ean13, t0)
+        ])!);
+        engine.read(a, times: 3, at: t0);
+      }
+      await settle(tester);
+      final retry = find.byKey(const ValueKey('retry-single-code'));
+      expect(retry, findsOneWidget);
+      expect(scan.codes, isEmpty);
+      expect(scan.exits, isEmpty);
+      await tester.tap(retry);
+      await settle(tester);
+      engine.read(a, at: t0);
+      await settle(tester);
+      expect(scan.codes, isEmpty);
+      expect(scan.exits, isEmpty);
+      engine.read(a, at: t0.add(const Duration(milliseconds: 250)));
+      await settle(tester);
+      expect(exit ? scan.exits : scan.codes, [a]);
+    });
+  }
+
   testWidgets(
       'direction change accepts the same QR immediately even at capacity',
       (tester) async {

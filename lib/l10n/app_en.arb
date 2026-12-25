@@ -78,6 +78,7 @@
   "demoUsed": "Used ticket",
   "demoInvalid": "Unknown code",
   "guestsTitle": "Guest list",
+  "multipleCodes": "Different codes detected. Nothing recorded. Leave only one ticket in view and retry.",
   "privateTicketSearch": "Ticket number or barcode",
   "guestsSearchHint": "Name, order or ticket number",
   "filterNotEntered": "Not entered",

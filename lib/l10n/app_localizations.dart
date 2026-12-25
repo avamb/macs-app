@@ -326,6 +326,12 @@ abstract class AppLocalizations {
   /// **'Guest list'**
   String get guestsTitle;
 
+  /// No description provided for @multipleCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Different codes detected. Nothing recorded. Leave only one ticket in view and retry.'**
+  String get multipleCodes;
+
   /// No description provided for @privateTicketSearch.
   ///
   /// In en, this message translates to:

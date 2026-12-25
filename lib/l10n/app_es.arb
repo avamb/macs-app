@@ -44,6 +44,7 @@
   "demoUsed": "Entrada usada",
   "demoInvalid": "Código desconocido",
   "guestsTitle": "Lista de invitados",
+  "multipleCodes": "Hay códigos distintos. No se registró nada. Deja una sola entrada en la imagen y vuelve a intentarlo.",
   "privateTicketSearch": "Número de entrada o código de barras",
   "guestsSearchHint": "Nombre, pedido o número de entrada",
   "filterNotEntered": "Sin entrar",

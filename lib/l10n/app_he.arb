@@ -44,6 +44,7 @@
   "demoUsed": "כרטיס שנוצל",
   "demoInvalid": "קוד לא מוכר",
   "guestsTitle": "רשימת אורחים",
+  "multipleCodes": "זוהו קודים שונים. לא נרשם דבר. השאירו כרטיס אחד בתמונה ונסו שוב.",
   "privateTicketSearch": "מספר כרטיס או ברקוד",
   "guestsSearchHint": "שם, הזמנה או מספר כרטיס",
   "filterNotEntered": "לא נכנסו",

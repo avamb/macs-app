@@ -44,6 +44,7 @@
   "demoUsed": "Použitá vstupenka",
   "demoInvalid": "Neznámý kód",
   "guestsTitle": "Seznam hostů",
+  "multipleCodes": "V záběru jsou různé kódy. Nic se nezapsalo. Nechte v záběru jednu vstupenku a zkuste to znovu.",
   "privateTicketSearch": "Číslo vstupenky nebo čárový kód",
   "guestsSearchHint": "Jméno, objednávka nebo číslo vstupenky",
   "filterNotEntered": "Nevstoupili",

@@ -140,6 +140,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestsTitle => 'Guest list';
 
   @override
+  String get multipleCodes =>
+      'Different codes detected. Nothing recorded. Leave only one ticket in view and retry.';
+
+  @override
   String get privateTicketSearch => 'Ticket number or barcode';
 
   @override

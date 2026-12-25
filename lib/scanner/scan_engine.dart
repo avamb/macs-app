@@ -5,7 +5,32 @@ import 'scan_logic.dart';
 
 /// One raw read from a camera engine, before any filtering.
 class CodeRead {
-  const CodeRead(this.value, this.format, this.at);
+  const CodeRead(this.value, this.format, this.at) : ambiguous = false;
+  const CodeRead.ambiguous(this.at)
+      : ambiguous = true,
+        value = '',
+        format = ScanFormat.other;
+  final bool ambiguous;
+
+  /// A frame supplies at most one confirmation. Never select by detector order.
+  static CodeRead? fromFrame(Iterable<CodeRead> reads) {
+    final visible = reads.where((r) => r.value.trim().isNotEmpty).toList();
+    if (visible.isEmpty) return null;
+    final candidate = visible.firstWhere((r) => r.format == ScanFormat.qr,
+        orElse: () => visible.first);
+    String key(CodeRead r) =>
+        r.format == ScanFormat.upcA || r.format == ScanFormat.ean13
+            ? normalizeCode(r.value)
+            : r.value.trim();
+    for (final read in visible) {
+      if (candidate.value.trim() != read.value.trim() &&
+          key(candidate) != key(read)) {
+        return CodeRead.ambiguous(read.at);
+      }
+    }
+    return candidate;
+  }
+
   final String value;
   final ScanFormat format;
   final DateTime at;

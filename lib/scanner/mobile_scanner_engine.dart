@@ -15,15 +15,15 @@ class MobileScannerEngine implements ScanEngine {
             BarcodeFormat.ean8,
             BarcodeFormat.upcA,
             BarcodeFormat.qrCode,
+            BarcodeFormat.code128,
           ],
         ) {
     _controller.addListener(_syncTorch);
     _sub = _controller.barcodes.listen((capture) {
-      for (final b in capture.barcodes) {
-        final v = b.rawValue;
-        if (v == null || v.isEmpty) continue;
-        _reads.add(CodeRead(v, _map(b.format), DateTime.now()));
-      }
+      final now = DateTime.now();
+      final frame = CodeRead.fromFrame(capture.barcodes
+          .map((b) => CodeRead(b.rawValue ?? '', _map(b.format), now)));
+      if (frame != null) _reads.add(frame);
     });
   }
 
@@ -51,6 +51,8 @@ class MobileScannerEngine implements ScanEngine {
         return ScanFormat.upcA;
       case BarcodeFormat.ean8:
         return ScanFormat.ean8;
+      case BarcodeFormat.code128:
+        return ScanFormat.code128;
       case BarcodeFormat.qrCode:
         return ScanFormat.qr;
       default:

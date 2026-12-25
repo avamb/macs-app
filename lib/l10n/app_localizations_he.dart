@@ -138,6 +138,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get guestsTitle => 'רשימת אורחים';
 
   @override
+  String get multipleCodes =>
+      'זוהו קודים שונים. לא נרשם דבר. השאירו כרטיס אחד בתמונה ונסו שוב.';
+
+  @override
   String get privateTicketSearch => 'מספר כרטיס או ברקוד';
 
   @override

@@ -141,6 +141,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get guestsTitle => 'Seznam hostů';
 
   @override
+  String get multipleCodes =>
+      'V záběru jsou různé kódy. Nic se nezapsalo. Nechte v záběru jednu vstupenku a zkuste to znovu.';
+
+  @override
   String get privateTicketSearch => 'Číslo vstupenky nebo čárový kód';
 
   @override

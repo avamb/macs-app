@@ -3,7 +3,7 @@
 library;
 
 /// Barcode formats the test cares about; every engine maps its own onto these.
-enum ScanFormat { ean13, upcA, ean8, qr, other }
+enum ScanFormat { ean13, upcA, ean8, qr, code128, other }
 
 /// How one accepted read is judged.
 enum ReadClass { validEan13, badChecksum, truncated, other }
@@ -29,7 +29,8 @@ String normalizeCode(String raw) {
 
 /// Classifies an already normalized [value] read as [format].
 ReadClass classifyRead(String value, ScanFormat format) {
-  if (format == ScanFormat.qr) return ReadClass.other;
+  if (format == ScanFormat.qr || format == ScanFormat.code128)
+    return ReadClass.other;
   if (value.isEmpty || !_digitsOnly(value)) return ReadClass.other;
   if (value.length < 12 || value.length > 13) return ReadClass.truncated;
   return isValidEan13(normalizeCode(value))
