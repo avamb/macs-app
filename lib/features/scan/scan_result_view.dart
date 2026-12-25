@@ -180,6 +180,10 @@ class _ScanResultViewState extends State<ScanResultView> {
         ? null
         : ScanResultView.reasonFor(context, l, result,
             venueTimezone: widget.venueTimezone);
+    final openingDate = result.reason == RefusalReason.gateNotOpen &&
+            result.opensAt != null
+        ? formatDate(context, venueWall(result.opensAt!, widget.venueTimezone))
+        : null;
     final guest = result.guest;
     final text = Theme.of(context).textTheme;
     final decision = result.verdict == ScanVerdict.needsDecision && !checkOnly;
@@ -189,6 +193,7 @@ class _ScanResultViewState extends State<ScanResultView> {
       if (checkOnly) l.checkOnlyBanner,
       word,
       if (reason != null) reason,
+      if (openingDate != null) openingDate,
       if (result.decidedByPhone) l.resultByPhone,
       if (result.timeSuspect) l.resultTimeSuspect,
       if (decision) l.decisionHint,
@@ -277,6 +282,15 @@ class _ScanResultViewState extends State<ScanResultView> {
                       size: 32, color: fg),
                   const SizedBox(height: 4),
                   Text(reason, style: text.headlineSmall?.copyWith(color: fg)),
+                  if (openingDate != null)
+                    Text(openingDate,
+                        style: text.titleLarge?.copyWith(color: fg)),
+                  if (result.reason == RefusalReason.gateNotOpen) ...[
+                    if (openingDate != null) Text(l.venueClock),
+                    const SizedBox(height: 12),
+                    Text(l.entryWait,
+                        style: text.bodyLarge?.copyWith(color: fg)),
+                  ],
                 ],
                 if (result.decidedByPhone) ...[
                   const SizedBox(height: 12),

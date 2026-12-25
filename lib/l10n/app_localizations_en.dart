@@ -339,6 +339,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Entry was not recorded. Ask the guest to wait. Try again when doors open. If admission should have started, contact the organizer and refresh the session.';
+
+  @override
+  String get entryHelpTitle => 'How to check tickets';
+
+  @override
+  String get entryHelpBody =>
+      'Check the session name and date. Scan the ticket code or find the guest in the list and tap Mark as entered. Let the guest in only after entry is confirmed. Check-only mode does not record entry.';
+
+  @override
+  String get venueClock => 'Venue time';
+
+  @override
+  String get defaultRule => 'Default opening one hour before the start';
+
+  @override
+  String get entryDefault => 'Default entrance time';
+
+  @override
+  String get entryScheduled => 'Doors open';
+
+  @override
   String get reasonGateNotOpenNoTime => 'Entrance is not open yet';
 
   @override

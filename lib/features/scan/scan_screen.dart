@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../common/entry_help.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -707,7 +708,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                     ),
                   if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
                 ];
-                final camera = _cameraError == null
+                final preview = _cameraError == null
                     ? ColoredBox(
                         color: Colors.black,
                         child: SizedBox.expand(
@@ -721,6 +722,18 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                         onOpenSettings: _settings.open,
                         onRetry: () => _cameraCall(_engine.start),
                       );
+                final camera = Stack(fit: StackFit.expand, children: [
+                  preview,
+                  if (session != null &&
+                      !session.isCancelled &&
+                      _cameraError == null)
+                    PositionedDirectional(
+                      top: 0,
+                      start: 0,
+                      end: 0,
+                      child: EntryHelp(session: session),
+                    ),
+                ]);
                 final bottom = <Widget>[
                   if (showUndo)
                     Material(

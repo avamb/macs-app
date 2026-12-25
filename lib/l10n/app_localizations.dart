@@ -662,6 +662,48 @@ abstract class AppLocalizations {
   /// **'Entrance opens at {time}'**
   String reasonGateNotOpen(String time);
 
+  /// No description provided for @entryWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry was not recorded. Ask the guest to wait. Try again when doors open. If admission should have started, contact the organizer and refresh the session.'**
+  String get entryWait;
+
+  /// No description provided for @entryHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to check tickets'**
+  String get entryHelpTitle;
+
+  /// No description provided for @entryHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the session name and date. Scan the ticket code or find the guest in the list and tap Mark as entered. Let the guest in only after entry is confirmed. Check-only mode does not record entry.'**
+  String get entryHelpBody;
+
+  /// No description provided for @venueClock.
+  ///
+  /// In en, this message translates to:
+  /// **'Venue time'**
+  String get venueClock;
+
+  /// No description provided for @defaultRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Default opening one hour before the start'**
+  String get defaultRule;
+
+  /// No description provided for @entryDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default entrance time'**
+  String get entryDefault;
+
+  /// No description provided for @entryScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Doors open'**
+  String get entryScheduled;
+
   /// No description provided for @reasonGateNotOpenNoTime.
   ///
   /// In en, this message translates to:

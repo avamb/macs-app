@@ -336,6 +336,29 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'הכניסה לא נרשמה. בקשו מהאורח להמתין ובדקו שוב לאחר פתיחת הדלתות. אם הכניסה כבר אמורה להיות פתוחה, פנו למארגן ורעננו את הנתונים.';
+
+  @override
+  String get entryHelpTitle => 'איך בודקים כרטיסים';
+
+  @override
+  String get entryHelpBody =>
+      'בדקו את השם והתאריך של האירוע. סרקו את הקוד או מצאו את האורח ברשימה וסמנו כניסה. אפשרו כניסה רק אחרי אישור. מצב בדיקה בלבד אינו רושם כניסה.';
+
+  @override
+  String get venueClock => 'זמן מקומי באולם';
+
+  @override
+  String get defaultRule => 'ברירת המחדל היא שעה לפני ההתחלה';
+
+  @override
+  String get entryDefault => 'שעת כניסה כברירת מחדל';
+
+  @override
+  String get entryScheduled => 'פתיחת דלתות';
+
+  @override
   String get reasonGateNotOpenNoTime => 'הכניסה עדיין לא נפתחה';
 
   @override

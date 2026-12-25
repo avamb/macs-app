@@ -215,7 +215,8 @@ abstract class NotAcceptedSource {
 /// A manual mark the server (or the phone's own check) did not take: the
 /// ticket is already in, cancelled, refunded or not in this session.
 class MarkRefusedException implements Exception {
-  const MarkRefusedException(this.reason);
+  const MarkRefusedException(this.reason, {this.opensAt});
+  final DateTime? opensAt;
 
   /// The server's `reason`, or null for a refusal without one.
   final String? reason;

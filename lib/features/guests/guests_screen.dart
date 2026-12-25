@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../common/entry_help.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/providers.dart';
@@ -80,6 +81,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
 
   Future<void> _mark(Guest g) async {
     if (!_busy.add(g.ticketId)) return;
+    final zone = ref.read(sessionZoneProvider(widget.sessionId));
     final l = AppLocalizations.of(context);
     final namesRevision = guestNamesRevisionProvider(widget.sessionId);
     final initialRevision = ref.read(namesRevision);
@@ -92,7 +94,37 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
       msg = l.markedSnack(
           _who(l, g, allowName: ref.read(namesRevision) == initialRevision));
     } on MarkRefusedException catch (e) {
+      if (!mounted) return;
+      final opens = e.opensAt == null ? null : venueWall(e.opensAt!, zone);
+      if (e.reason == 'doors_not_open') {
+        _refresh();
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            icon: const Icon(Icons.schedule),
+            title: Text(l.reasonGateNotOpenNoTime),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (opens != null) ...[
+                Text(
+                    '${formatDate(context, opens)} · ${formatTime(context, opens)}',
+                    style: Theme.of(context).textTheme.titleLarge),
+                Text(l.venueClock),
+                const SizedBox(height: 16),
+              ],
+              Text(l.entryWait),
+            ]),
+            actions: [
+              FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(MaterialLocalizations.of(context).okButtonLabel))
+            ],
+          ),
+        );
+        return;
+      }
       msg = switch (e.reason) {
+        'wrong_session' => l.reasonWrongSession,
         'already_used' => l.markRefusedUsed,
         'cancelled' || 'refunded' => l.markRefusedInvalid,
         'copy_expired' || 'not_found' => l.markFailed,
@@ -190,10 +222,14 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
           if (!data.hasCopy) {
             return _Message(text: l.guestsNoCopy, onRetry: _refresh);
           }
+          final session =
+              ref.watch(sessionProvider(widget.sessionId)).valueOrNull;
           final shown = filterGuests(data.guests,
               query: _query, onlyNotEntered: _notEntered, onlyVip: _vip);
           return Column(
             children: [
+              if (session != null && !session.isCancelled)
+                EntryHelp(session: session),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                 child: TextField(

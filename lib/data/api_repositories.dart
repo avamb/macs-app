@@ -1402,12 +1402,13 @@ class ApiScanRepository
     _requireBinding(binding);
     if (a == null) {
       final d = refusal;
-      if (d != null) throw MarkRefusedException(d.wireReason);
+      if (d != null)
+        throw MarkRefusedException(d.wireReason, opensAt: d.opensAt);
       _marks['$sessionId|$ticketId'] = _ManualMark(madeId!, _now());
       _bumpEntered(sessionId, 1);
       return;
     }
-    if (!a.admitted) throw MarkRefusedException(a.reason);
+    if (!a.admitted) throw MarkRefusedException(a.reason, opensAt: a.opensAt);
     _marks['$sessionId|$ticketId'] = _ManualMark(a.scanId, _now());
     if (a.marked && e != null) {
       await e.markLocal(org, sessionId, ticketId, true,

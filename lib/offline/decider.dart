@@ -131,7 +131,8 @@ OfflineDecision decideByCopy(
   if (ticket.usedWith(exitEnabled: copy.session.exitEnabled)) {
     return refuse(RefusalReason.alreadyUsed, 'already_used');
   }
-  final doors = copy.session.doorsOpenAt;
+  final doors = copy.session.doorsOpenAt ??
+      copy.session.startAt?.subtract(const Duration(hours: 1));
   if (doors != null && serverNow.subtract(margin).isBefore(doors)) {
     return refuse(RefusalReason.gateNotOpen, 'doors_not_open', opensAt: doors);
   }
@@ -205,7 +206,8 @@ OfflineDecision decideManualByCopy(
   if (ticket.usedWith(exitEnabled: copy.session.exitEnabled)) {
     return refuse(RefusalReason.alreadyUsed, 'already_used');
   }
-  final doors = copy.session.doorsOpenAt;
+  final doors = copy.session.doorsOpenAt ??
+      copy.session.startAt?.subtract(const Duration(hours: 1));
   if (doors != null && serverNow.subtract(margin).isBefore(doors)) {
     return refuse(RefusalReason.gateNotOpen, 'doors_not_open', opensAt: doors);
   }

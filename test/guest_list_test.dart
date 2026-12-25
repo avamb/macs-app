@@ -437,6 +437,22 @@ void main() {
           enteredGate: entered ? 'Door A' : null,
         );
 
+    testWidgets('manual refusal explains when the doors open', (tester) async {
+      final repo = _FakeGuests([guest('a', 'Anna Novak')])
+        ..refusal = MarkRefusedException('doors_not_open',
+            opensAt: DateTime(2027, 3, 20, 18));
+      await pumpApp(tester,
+          device: organizer,
+          size: const Size(360, 4000),
+          go: '/session/s1/guests',
+          overrides: [guestsRepositoryProvider.overrideWithValue(repo)]);
+      await tester.tap(find.text('Mark as entered'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Entrance is not open yet'), findsOneWidget);
+      expect(find.textContaining('2027'), findsOneWidget);
+      expect(repo.marked, isEmpty);
+    });
+
     testWidgets('search, filters, manual mark and undo', (tester) async {
       final repo = _FakeGuests([
         guest('a', 'Anna Novak'),
@@ -603,6 +619,7 @@ class _FakeGuests implements GuestsRepository {
   List<Guest> guests;
   Future<GuestListing>? delayedListing;
   final bool names;
+  MarkRefusedException? refusal;
   final marked = <String>[];
   final unmarked = <String>[];
 
@@ -616,6 +633,7 @@ class _FakeGuests implements GuestsRepository {
 
   @override
   Future<void> markEntered(String sessionId, String ticketId) async {
+    if (refusal != null) throw refusal!;
     marked.add(ticketId);
     guests = [
       for (final g in guests)

@@ -204,6 +204,13 @@
       }
     }
   },
+  "entryWait": "Entry was not recorded. Ask the guest to wait. Try again when doors open. If admission should have started, contact the organizer and refresh the session.",
+  "entryHelpTitle": "How to check tickets",
+  "entryHelpBody": "Check the session name and date. Scan the ticket code or find the guest in the list and tap Mark as entered. Let the guest in only after entry is confirmed. Check-only mode does not record entry.",
+  "venueClock": "Venue time",
+  "defaultRule": "Default opening one hour before the start",
+  "entryDefault": "Default entrance time",
+  "entryScheduled": "Doors open",
   "reasonGateNotOpenNoTime": "Entrance is not open yet",
   "reasonSample": "Sample ticket, not valid",
   "reasonUnknown": "Unknown code",

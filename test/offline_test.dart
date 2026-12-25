@@ -59,7 +59,8 @@ class FakeServer {
   Map<String, dynamic> session = {
     'start_at': '2026-12-05T19:00:00Z',
     'end_at': '2026-12-05T22:00:00Z',
-    'doors_open_at': null,
+    // Other scenarios exercise an already-open entrance at 17:00.
+    'doors_open_at': '2026-12-05T16:00:00Z',
     'status': 'scheduled',
     'exit_enabled': false,
   };
@@ -691,6 +692,23 @@ void main() {
         expect(res.decidedByPhone, isTrue);
         expect(r.engine.findQueued('o1', res.scanId!), isNotNull);
       }
+      await r.close();
+    });
+
+    test('missing opening time defaults to one hour before the session',
+        () async {
+      final r = await rig([
+        tk('t1')
+      ], session: {
+        'start_at': '2026-12-05T19:00:00Z',
+        'end_at': '2026-12-05T22:00:00Z',
+        'doors_open_at': null,
+        'status': 'scheduled',
+        'exit_enabled': false,
+      });
+      final res = await r.repo.submit('s1', 'CODE-t1');
+      expect(res.reason, RefusalReason.gateNotOpen);
+      expect(res.opensAt, DateTime.utc(2026, 12, 5, 18));
       await r.close();
     });
 

@@ -341,6 +341,29 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Vstup nebyl zaznamenán. Požádejte hosta, aby počkal. Po otevření vstupenku znovu zkontrolujte. Pokud už mělo být otevřeno, kontaktujte pořadatele a obnovte údaje.';
+
+  @override
+  String get entryHelpTitle => 'Jak kontrolovat vstupenky';
+
+  @override
+  String get entryHelpBody =>
+      'Ověřte název a datum akce. Naskenujte kód nebo vyhledejte hosta a označte příchod. Vpusťte ho až po potvrzení vstupu. Režim kontroly vstup nezaznamenává.';
+
+  @override
+  String get venueClock => 'Místní čas místa konání';
+
+  @override
+  String get defaultRule => 'Standardně hodinu před začátkem';
+
+  @override
+  String get entryDefault => 'Výchozí čas vstupu';
+
+  @override
+  String get entryScheduled => 'Otevření vstupu';
+
+  @override
   String get reasonGateNotOpenNoTime => 'Vchod ještě není otevřen';
 
   @override

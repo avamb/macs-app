@@ -344,6 +344,29 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Проход не засчитан. Пока не пропускайте гостя. После открытия проверьте билет ещё раз. Если вход уже должен быть открыт, свяжитесь с организатором и обновите данные сеанса.';
+
+  @override
+  String get entryHelpTitle => 'Как проверять билеты';
+
+  @override
+  String get entryHelpBody =>
+      'Проверьте название и дату сеанса. Наведите камеру на код билета или найдите гостя в списке и нажмите «Отметить». Пропускайте гостя только после подтверждения прохода. В режиме «Только проверка» проход не записывается.';
+
+  @override
+  String get venueClock => 'Время площадки';
+
+  @override
+  String get defaultRule => 'Вход за час до начала по умолчанию';
+
+  @override
+  String get entryDefault => 'Вход по умолчанию';
+
+  @override
+  String get entryScheduled => 'Вход с';
+
+  @override
   String get reasonGateNotOpenNoTime => 'Вход ещё не открыт';
 
   @override

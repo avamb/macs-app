@@ -340,6 +340,29 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Entrada no registrada. Pide al visitante que espere. Vuelve a comprobar el billete al abrir las puertas. Si ya deberían estar abiertas, contacta con el organizador y actualiza la sesión.';
+
+  @override
+  String get entryHelpTitle => 'Cómo comprobar entradas';
+
+  @override
+  String get entryHelpBody =>
+      'Comprueba la sesión y la fecha. Escanea el código o busca al visitante en la lista y marca la entrada. Deja pasar solo después de confirmar el acceso. El modo de consulta no registra la entrada.';
+
+  @override
+  String get venueClock => 'Hora local del recinto';
+
+  @override
+  String get defaultRule => 'Por defecto, una hora antes del inicio';
+
+  @override
+  String get entryDefault => 'Hora de acceso predeterminada';
+
+  @override
+  String get entryScheduled => 'Apertura de puertas';
+
+  @override
   String get reasonGateNotOpenNoTime => 'El acceso aún no está abierto';
 
   @override
