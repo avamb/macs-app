@@ -1121,7 +1121,7 @@ class ApiScanRepository
         _requireBinding(binding);
         throw const PassClosedException();
       }
-      if (e.isServerError) {
+      if (e.isServerError || e.isUnconfirmed) {
         _failed();
         throw const ScanNotConfirmedException();
       }
@@ -1294,6 +1294,7 @@ class ApiScanRepository
     if (target == null) {
       throw StateError('no scan of this code to decide on');
     }
+    if (admit) _last = null;
     final decision = admit ? 'admit' : 'deny';
     final key = 'override|$sessionId|$target|$decision';
     final fields = {
@@ -1361,6 +1362,7 @@ class ApiScanRepository
   /// [MarkRefusedException] when the server did not take it.
   Future<void> markManual(String sessionId, String ticketId) async {
     final binding = _captureBinding();
+    _last = null;
     final key = 'manual|$sessionId|$ticketId';
     final fields = {
       'kind': 'manual',

@@ -55,6 +55,39 @@ Future<void> _queueOne(OfflineEngine e, String id) => e.enqueue(
     verdict: 'refused');
 
 void main() {
+  for (final status in [403, 404]) {
+    test('temporary response $status retains original IDs', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      await _queueOne(r.engine, 'a');
+      await _queueOne(r.engine, 'b');
+      r.server
+        ..alternateBody = '<html>Unavailable</html>'
+        ..scansStatus = status
+        ..scansFailTimes = 1;
+      await r.engine.uploadOrg('o1');
+      expect(await r.engine.unsynced('o1'), 2);
+      expect(await r.engine.notAccepted('o1'), 0);
+      await r.engine.uploadOrg('o1');
+      expect(r.server.scanBatches.last.map((v) => v['scan_id']), ['a', 'b']);
+    });
+  }
+  test('queue upgrade preserves definitive responses', () {
+    final state = SessionState('o1', 's1');
+    state.applyQueueJson({
+      'rejected': [
+        for (final reason in ['unknown', 'scanner_app.pass_closed'])
+          RejectedScan(
+                  record: {'scan_id': reason, 'kind': 'entry'},
+                  reason: reason,
+                  at: _t0)
+              .toJson()
+      ]
+    });
+    expect(state.queue.single.scanId, 'unknown');
+    expect(state.rejected.single.reason, 'scanner_app.pass_closed');
+  });
+
   group('A: an undo waits for the server', () {
     test(
         'offline undo, then the server refuses it: the ticket stays red '

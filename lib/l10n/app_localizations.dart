@@ -1008,13 +1008,13 @@ abstract class AppLocalizations {
   /// No description provided for @scanManualTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enter a code or ticket number'**
+  /// **'Enter the code on the ticket'**
   String get scanManualTitle;
 
   /// No description provided for @scanManualField.
   ///
   /// In en, this message translates to:
-  /// **'Code or ticket number'**
+  /// **'Ticket code'**
   String get scanManualField;
 
   /// No description provided for @scanManualSubmit.

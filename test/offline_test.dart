@@ -80,6 +80,7 @@ class FakeServer {
   final List<http.Response> changesErrors = [];
   final List<http.Response> copyErrors = [];
   Completer<void>? copyGate;
+  String? alternateBody;
   int? scansStatus;
   String scansCode = 'scanner_app.scan_failed';
   int scansFailTimes = 0;
@@ -194,6 +195,8 @@ class FakeServer {
       scanBatches.add(recs);
       if (scansFailTimes > 0) {
         scansFailTimes--;
+        if (alternateBody != null)
+          return http.Response(alternateBody!, scansStatus ?? 500);
         return error(scansStatus ?? 500, scansCode);
       }
       return _json(200, {

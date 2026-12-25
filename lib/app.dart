@@ -88,6 +88,7 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
     // The queues go up with no scan screen open, while the phone is paired.
     ref.watch(offlineUploaderProvider);
     return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messengerKey,
       onGenerateTitle: (c) => AppLocalizations.of(c).appTitle,
       theme: AppTheme.light(),

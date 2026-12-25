@@ -17,15 +17,6 @@ import '../common/kept_after_revocation_panel.dart';
 import '../common/kept_scans_dialog.dart';
 import '../common/organizer_pin_dialog.dart';
 
-/// Language names are shown in their own language on purpose.
-const _languageNames = {
-  'en': 'English',
-  'ru': 'Русский',
-  'es': 'Español',
-  'he': 'עברית',
-  'cs': 'Čeština',
-};
-
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -188,7 +179,7 @@ class SettingsScreen extends ConsumerWidget {
                     items: [
                       DropdownMenuItem(
                           value: 'system', child: Text(l.languageSystem)),
-                      for (final e in _languageNames.entries)
+                      for (final e in languageNames.entries)
                         DropdownMenuItem(value: e.key, child: Text(e.value)),
                     ],
                   ),

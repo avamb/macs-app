@@ -9,6 +9,7 @@ import '../../domain/models.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_theme.dart';
 import '../../util/format.dart';
+import '../../util/venue_time.dart';
 import '../common/error_view.dart';
 
 /// Search by name (only where the copy has names), order number and ticket
@@ -57,6 +58,8 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
 
   /// Guests whose mark or undo is on its way: a second tap does nothing.
   final Set<String> _busy = {};
+
+  bool _freshNames = false;
 
   String _who(AppLocalizations l, Guest g, {required bool allowName}) =>
       allowName && g.name.isNotEmpty ? g.name : l.ticketLabel(g.displayNumber);
@@ -166,18 +169,21 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final device = ref.watch(deviceProvider);
+    final zone = ref.watch(sessionZoneProvider(widget.sessionId));
     final listing = ref.watch(guestListingProvider(widget.sessionId));
     ref.listen(guestNamesRevisionProvider(widget.sessionId), (prev, next) {
+      _freshNames = true;
       ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
     });
     return Scaffold(
       appBar: AppBar(title: Text(l.guestsTitle)),
       body: listing.when(
         // A refresh begun before the names were erased can still have old data.
-        skipLoadingOnRefresh: false,
+        skipLoadingOnRefresh: !_freshNames,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(error: e, onRetry: _refresh),
         data: (data) {
+          if (!listing.isLoading) _freshNames = false;
           if (!guestListVisible(device)) {
             return _Message(text: l.guestsUnavailable);
           }
@@ -231,6 +237,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
                         itemBuilder: (_, i) => _GuestTile(
                           key: ValueKey('guest-${shown[i].ticketId}'),
                           guest: shown[i],
+                          zone: zone,
                           onMark: () => unawaited(_mark(shown[i])),
                           onUndo: () => unawaited(_undo(shown[i])),
                         ),
@@ -279,9 +286,11 @@ class _GuestTile extends StatelessWidget {
   const _GuestTile(
       {super.key,
       required this.guest,
+      required this.zone,
       required this.onMark,
       required this.onUndo});
   final Guest guest;
+  final String zone;
   final VoidCallback onMark;
   final VoidCallback onUndo;
 
@@ -307,7 +316,9 @@ class _GuestTile extends StatelessWidget {
       // "Entered at 19:42 · Door A · Eva"
       final at = guest.enteredAt;
       statusText = [
-        at == null ? l.guestEntered : l.enteredAt(formatTime(context, at)),
+        at == null
+            ? l.guestEntered
+            : l.enteredAt(formatTime(context, venueWall(at, zone))),
         if (guest.enteredGate != null) guest.enteredGate!,
         if (guest.enteredBy != null) guest.enteredBy!,
       ].join(' · ');

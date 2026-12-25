@@ -90,7 +90,15 @@ class MobileScannerEngine implements ScanEngine {
   Future<void> stop() => _controller.stop();
 
   @override
-  Future<void> start() => _controller.start();
+  Future<void> start() async {
+    if (_controller.value.isRunning || _controller.value.isStarting) return;
+    try {
+      await _controller.start();
+    } on MobileScannerException catch (error) {
+      if (error.errorCode != MobileScannerErrorCode.controllerInitializing &&
+          !_controller.value.isRunning) rethrow;
+    }
+  }
 
   @override
   Future<void> dispose() async {

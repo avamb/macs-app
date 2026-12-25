@@ -538,10 +538,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanManualButton => 'Enter code';
 
   @override
-  String get scanManualTitle => 'Enter a code or ticket number';
+  String get scanManualTitle => 'Enter the code on the ticket';
 
   @override
-  String get scanManualField => 'Code or ticket number';
+  String get scanManualField => 'Ticket code';
 
   @override
   String get scanManualSubmit => 'Check';

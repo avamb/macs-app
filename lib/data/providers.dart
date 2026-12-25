@@ -676,11 +676,45 @@ class DeviceController extends Notifier<DeviceInfo?> {
 final deviceProvider =
     NotifierProvider<DeviceController, DeviceInfo?>(DeviceController.new);
 
+/// Language names are shown in their own language on purpose.
+const languageNames = {
+  'en': 'English',
+  'ru': 'Русский',
+  'es': 'Español',
+  'he': 'עברית',
+  'cs': 'Čeština',
+};
+
 /// null means "follow the system language".
 class LocaleController extends Notifier<Locale?> {
+  static const _key = 'scanner_language';
+  bool _touched = false;
   @override
-  Locale? build() => null;
-  void set(Locale? value) => state = value;
+  Locale? build() {
+    if (!kIsWeb) {
+      unawaited(() async {
+        try {
+          final code = await SecureTokenStore.defaultStorage.read(key: _key);
+          if (!_touched && languageNames.containsKey(code))
+            state = Locale(code!);
+        } catch (_) {}
+      }());
+    }
+    return null;
+  }
+
+  void set(Locale? value) {
+    _touched = true;
+    state = value;
+    if (!kIsWeb) {
+      unawaited(() async {
+        try {
+          await SecureTokenStore.defaultStorage
+              .write(key: _key, value: value?.languageCode);
+        } catch (_) {}
+      }());
+    }
+  }
 }
 
 final localeProvider =

@@ -543,10 +543,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanManualButton => 'Ввести код';
 
   @override
-  String get scanManualTitle => 'Введите код или номер билета';
+  String get scanManualTitle => 'Введите код с билета';
 
   @override
-  String get scanManualField => 'Код или номер билета';
+  String get scanManualField => 'Код с билета';
 
   @override
   String get scanManualSubmit => 'Проверить';

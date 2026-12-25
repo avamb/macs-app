@@ -349,6 +349,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       return;
     }
     if (!mounted) return;
+    if (ref.read(soundProvider)) {
+      unawaited(
+          SystemSound.play(SystemSoundType.click).catchError((Object _) {}));
+    }
     if (!checkOnly) ref.invalidate(scanStatusProvider(widget.sessionId));
     DiagLog.instance.add('scan',
         'result ${r.verdict.name}${r.reason == null ? '' : ' ${r.reason!.name}'}${checkOnly ? ' check-only' : ''}');
@@ -491,7 +495,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     }
     if (!mounted) return;
     ref.invalidate(scanStatusProvider(widget.sessionId));
-    setState(() => _result = null);
+    setState(() {
+      _result = null;
+      _refreshLast();
+    });
   }
 
   void _showFailure() {
@@ -812,7 +819,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                       child: Column(
                         children: [
                           ...top,
-                          Expanded(child: camera),
+                          Expanded(
+                              child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                      minHeight: box.maxHeight * 0.36),
+                                  child: camera)),
                           ...bottom,
                         ],
                       ),
@@ -1351,9 +1362,13 @@ class _StatusBar extends StatelessWidget {
                       children: [
                         if (status.copyExpired)
                           Text(l.scanCopyExpired,
+                              style:
+                                  const TextStyle(color: Tokens.onResultDark),
                               key: const ValueKey('scan-copy-expired')),
                         if (status.clockUntrusted)
                           Text(l.scanClockUntrusted,
+                              style:
+                                  const TextStyle(color: Tokens.onResultDark),
                               key: const ValueKey('scan-clock-untrusted')),
                       ],
                     ),

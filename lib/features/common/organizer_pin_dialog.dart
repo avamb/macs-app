@@ -299,7 +299,7 @@ class _PinDialogState extends State<_PinDialog> {
         FilledButton(
           key: const ValueKey('organizer-pin-submit'),
           onPressed: _busy ? null : _submit,
-          child: Text(l.confirm),
+          child: Text(l.keptContinue),
         ),
       ],
     );

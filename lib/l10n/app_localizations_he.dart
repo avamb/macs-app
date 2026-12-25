@@ -526,10 +526,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get scanManualButton => 'הזנת קוד';
 
   @override
-  String get scanManualTitle => 'הזינו קוד או מספר כרטיס';
+  String get scanManualTitle => 'הקלדת הקוד שעל הכרטיס';
 
   @override
-  String get scanManualField => 'קוד או מספר כרטיס';
+  String get scanManualField => 'קוד הכרטיס';
 
   @override
   String get scanManualSubmit => 'בדיקה';

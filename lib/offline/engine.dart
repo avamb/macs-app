@@ -549,7 +549,12 @@ class OfflineEngine {
     void rememberTime(DateTime time) => serverTime = time;
     try {
       SessionCopy? next;
-      var full = base == null || base.needsRefresh;
+      var full = base == null ||
+          base.needsRefresh ||
+          (!base.namesIncluded &&
+              clock.synced &&
+              (base.namesEraseAt?.isAfter(serverNow()) ?? false) &&
+              _restoreNames.remove('$org|$sid'));
       if (base != null && !full) {
         try {
           // applied to a new copy: a failing page leaves [base] untouched
@@ -813,6 +818,8 @@ class OfflineEngine {
   /// Names go at `names_erase_at` by the server's time (G.6). When the phone
   /// does not know the server's time (never learned, too old, or the wall
   /// clock moved), they go at once: the safe side.
+  final _restoreNames = <String>{};
+
   void _checkNames(SessionState s) {
     final c = s.copy;
     if (c == null || s.dropped) return;
@@ -825,6 +832,9 @@ class OfflineEngine {
             ? remaining
             : toDeadline;
     if (left <= Duration.zero) {
+      if (at != null && remaining == null) {
+        _restoreNames.add('${s.orgId}|${s.sessionId}');
+      }
       s.namesTimer?.cancel();
       s.namesTimer = null;
       _eraseNames(s, c);
@@ -1765,8 +1775,9 @@ class OfflineEngine {
     final s = await open(org, sessionId);
     final c = s.copy;
     if (c == null) return null;
+    final entries = s.indexedEntries();
     final entered = c.tickets.keys
-        .where((id) => s.effectiveTicket(id)?.enteredAt != null)
+        .where((id) => s.effectiveTicket(id, index: entries)?.enteredAt != null)
         .length;
     return ScanCounters(sessionId, c.tickets.length, entered);
   }
@@ -1786,12 +1797,17 @@ class OfflineEngine {
     final c = s.copy;
     if (s.unreadable || c == null || _copyIsObsolete(s)) return null;
     final exit = c.session.exitEnabled;
+    final entries = s.indexedEntries();
+    final ownById = <String, List<OwnEntry>>{};
+    for (final o in s.overlay) {
+      if (o.ticketId != null) (ownById[o.ticketId!] ??= []).add(o);
+    }
     final out = <GuestCopyTicket>[];
     for (final id in c.tickets.keys) {
-      final mine = s.overlay.where((o) => o.ticketId == id).toList();
+      final mine = ownById[id] ?? const <OwnEntry>[];
       // an entry whose undo still waits for the server counts: the person
       // is inside until the server accepts the undo
-      final t = s.effectiveTicket(id);
+      final t = s.effectiveTicket(id, index: entries);
       if (t == null) continue;
       final undoable = mine.any((o) => o.manual && o.undoScanId == null);
       out.add(GuestCopyTicket(
@@ -2056,6 +2072,10 @@ class OfflineEngine {
       onLink?.call(false);
       return null;
     } on ApiException catch (e) {
+      if (e.isUnconfirmed && e.status != 429) {
+        onLink?.call(false);
+        return null;
+      }
       if (e.status == 429) {
         _holdUntil['up|$org'] = clock.elapsed + (e.retryAfter ?? defaultRetry);
       } else if (e.isServerError) {

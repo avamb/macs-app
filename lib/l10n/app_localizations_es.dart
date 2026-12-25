@@ -542,10 +542,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get scanManualButton => 'Introducir código';
 
   @override
-  String get scanManualTitle => 'Introduce un código o número de entrada';
+  String get scanManualTitle => 'Introduce el código de la entrada';
 
   @override
-  String get scanManualField => 'Código o número de entrada';
+  String get scanManualField => 'Código de la entrada';
 
   @override
   String get scanManualSubmit => 'Comprobar';

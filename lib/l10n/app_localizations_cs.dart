@@ -541,10 +541,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanManualButton => 'Zadat kód';
 
   @override
-  String get scanManualTitle => 'Zadejte kód nebo číslo vstupenky';
+  String get scanManualTitle => 'Zadejte kód ze vstupenky';
 
   @override
-  String get scanManualField => 'Kód nebo číslo vstupenky';
+  String get scanManualField => 'Kód vstupenky';
 
   @override
   String get scanManualSubmit => 'Zkontrolovat';

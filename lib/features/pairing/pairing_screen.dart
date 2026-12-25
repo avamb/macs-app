@@ -159,16 +159,45 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    child: SvgPicture.asset(
-                      'assets/brand/arena-logo.svg',
-                      height: 48,
-                      colorFilter:
-                          ColorFilter.mode(scheme.primary, BlendMode.srcIn),
-                      semanticsLabel: l.appTitle,
+                  Row(children: [
+                    Expanded(
+                        child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: SvgPicture.asset(
+                                'assets/brand/arena-logo.svg',
+                                height: 40,
+                                colorFilter: ColorFilter.mode(
+                                    scheme.primary, BlendMode.srcIn),
+                                semanticsLabel: l.appTitle))),
+                    const SizedBox(width: 12),
+                    PopupMenuButton<String>(
+                      key: const ValueKey('pair-language'),
+                      tooltip: l.settingsLanguage,
+                      enabled: !_busy,
+                      initialValue:
+                          ref.watch(localeProvider)?.languageCode ?? 'system',
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                            value: 'system', child: Text(l.languageSystem)),
+                        for (final e in languageNames.entries)
+                          PopupMenuItem(value: e.key, child: Text(e.value)),
+                      ],
+                      onSelected: (v) => ref
+                          .read(localeProvider.notifier)
+                          .set(v == 'system' ? null : Locale(v)),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.language),
+                            const SizedBox(width: 6),
+                            Text(Localizations.localeOf(context)
+                                .languageCode
+                                .toUpperCase()),
+                            const Icon(Icons.arrow_drop_down),
+                          ])),
                     ),
-                  ),
-                  const SizedBox(height: 32),
+                  ]),
+                  const SizedBox(height: 24),
                   Text(l.pairTitle,
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 8),
@@ -287,7 +316,7 @@ Future<bool> confirmUnsentScans(BuildContext context, int count) async {
         TextButton(
             key: const ValueKey('repair-anyway'),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l.confirm)),
+            child: Text(l.keptContinue)),
       ],
     ),
   );

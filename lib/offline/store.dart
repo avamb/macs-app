@@ -208,6 +208,28 @@ class SessionState {
     keptOrgName = name is String ? name : null;
     final n = (j['next_seq'] as num?)?.toInt() ?? 0;
     if (n > nextSeq) nextSeq = n;
+    if (!revoked && j['discard_pending'] != true) {
+      final restored = <QueuedScan>[];
+      for (final r in rejected) {
+        if (r.reason != 'unknown' ||
+            r.scanId.isEmpty ||
+            r.record['scan_id'] is! String) continue;
+        if (queue.any((q) => q.scanId == r.scanId) ||
+            restored.any((q) => q.scanId == r.scanId)) continue;
+        restored.add(QueuedScan(
+            seq: nextSeq++,
+            record: r.record,
+            sessionId: sessionId,
+            phoneAdmitted: r.phoneAdmitted,
+            code: r.code,
+            ticketNumber: r.ticketNumber,
+            ticketId: r.record['ticket_id'] as String?));
+      }
+      if (restored.isNotEmpty) {
+        queue.insertAll(0, restored);
+        rejected.removeWhere((r) => restored.any((q) => q.scanId == r.scanId));
+      }
+    }
     for (final q in queue) {
       if (q.seq >= nextSeq) nextSeq = q.seq + 1;
     }
@@ -410,10 +432,46 @@ class SessionState {
 
   /// The record of [ticketId] as the offline decision sees it: the copy's,
   /// with this phone's own entry on top.
-  CopyTicket? effectiveTicket(String ticketId) {
+  // A short-lived snapshot for one complete pass over the guest list.
+  Map<String, DateTime> indexedEntries() {
+    final ids = <String, DateTime>{};
+    final codes = <String, DateTime>{};
+    void keep(Map<String, DateTime> m, String? key, DateTime when) {
+      if (key != null && (m[key] == null || when.isBefore(m[key]!)))
+        m[key] = when;
+    }
+
+    for (final o in overlay) {
+      keep(ids, o.ticketId, o.at);
+      if (o.code == null) continue;
+      if (o.ticketId == null)
+        keep(ids, copy?.index.find(o.code!)?.ticketId, o.at);
+      final raw = lookupCode(o.code!);
+      if (raw != null) {
+        for (final v in codeCandidates(raw)) {
+          keep(codes, v, o.at);
+        }
+      }
+    }
+    if (codes.isNotEmpty && copy != null) {
+      for (final t in copy!.tickets.entries) {
+        for (final c in t.value.codes) {
+          final raw = lookupCode(c.code);
+          if (raw == null) continue;
+          for (final v in codeCandidates(raw)) {
+            final at = codes[v];
+            if (at != null) keep(ids, t.key, at);
+          }
+        }
+      }
+    }
+    return ids;
+  }
+
+  CopyTicket? effectiveTicket(String ticketId, {Map<String, DateTime>? index}) {
     final t = copy?.tickets[ticketId];
     if (t == null) return null;
-    final own = ownEntryAtTicket(ticketId);
+    final own = index == null ? ownEntryAtTicket(ticketId) : index[ticketId];
     if (own == null) return t;
     return t.copyWith(
       enteredAt: t.enteredAt ?? own,
