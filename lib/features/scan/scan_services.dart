@@ -17,6 +17,7 @@ enum ScanMode {
 
   /// The ticket is checked but not marked as entered.
   checkOnly,
+  exit,
 }
 
 class ScanModeNotifier extends Notifier<ScanMode> {

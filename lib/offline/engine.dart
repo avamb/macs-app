@@ -1727,6 +1727,40 @@ class OfflineEngine {
   /// With [closePass], or when a closed pass waited for them, the close is
   /// tried again: it finishes (the tokens and files of [org] go, V.1) only
   /// when nothing is left.
+  Future<void> retryRejected(String org, Iterable<String> scanIds) async {
+    final identity = _sessionIdentity(org);
+    if (!await usable || _erasing.containsKey(org)) return;
+    final ids = scanIds.toSet();
+    for (final s in await store.allOf(org)) {
+      _requireSessionIdentity(org, identity);
+      if (s.revoked || s.discardPending || s.unreadable) continue;
+      final moved = <RejectedScan>[];
+      final known = {for (final q in s.queue) q.scanId};
+      for (final r in s.rejected) {
+        if (!ids.contains(r.scanId) ||
+            r.record['scan_id'] is! String ||
+            r.scanId.isEmpty ||
+            !known.add(r.scanId) ||
+            r.record['kind'] == 'exit') continue;
+        // Submit the exact original payload and idempotency key.
+        s.queue.add(QueuedScan(
+            seq: s.nextSeq++,
+            record: r.record,
+            sessionId: s.sessionId,
+            phoneAdmitted: r.phoneAdmitted,
+            code: r.code,
+            ticketNumber: r.ticketNumber,
+            ticketId: r.record['ticket_id'] as String?));
+        moved.add(r);
+      }
+      if (moved.isEmpty) continue;
+      s.rejected.removeWhere(moved.contains);
+      if (!await store.persistQueue(s)) throw StateError('queue not saved');
+    }
+    _requireSessionIdentity(org, identity);
+    await uploadOrg(org);
+  }
+
   Future<void> clearNotAccepted(String org,
       {required Iterable<String> scanIds, bool closePass = false}) async {
     final identity = _sessionIdentity(org);

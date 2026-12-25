@@ -530,6 +530,29 @@ class AppLocalizationsEs extends AppLocalizations {
   String get scanModeTitle => 'Modo de escaneo';
 
   @override
+  String get exitMode => 'Salida';
+
+  @override
+  String get exitOnline => 'Salida · Solo en línea';
+
+  @override
+  String get exitHint =>
+      'Escanea cuando el visitante salga. Una salida confirmada permite volver a entrar. Cambia al modo de entrada para admitir visitantes.';
+
+  @override
+  String get exitDone => 'Salida registrada. Puede volver a entrar';
+
+  @override
+  String get exitDenied => 'Salida denegada';
+
+  @override
+  String get exitUnknown => 'Salida sin confirmar';
+
+  @override
+  String get exitRetry =>
+      'Comprueba la conexión, sincroniza los accesos y vuelve a escanear en modo Salida.';
+
+  @override
   String get scanModeInstant => 'Instantáneo';
 
   @override
@@ -609,6 +632,20 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get reasonExitDisabled => 'La salida no está activada en esta sesión';
+
+  @override
+  String get refundPending =>
+      'Reembolso en curso. No permitas el acceso. Contacta con el organizador.';
+
+  @override
+  String get nonAdmitting => 'Es un producto. Pide la entrada del evento.';
+
+  @override
+  String get pairAfterScan =>
+      'Cierra la sesión del evento y vuelve a abrir el enlace para conectar otra organización.';
+
+  @override
+  String get retryRejected => 'Volver a enviar';
 
   @override
   String get reasonNotInside => 'Esta entrada no ha entrado';

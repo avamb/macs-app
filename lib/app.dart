@@ -61,6 +61,22 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
       ref.read(pendingPairCodeProvider.notifier).set(code);
       return;
     }
+    // A pairing dialog must never replace the organization behind an active
+    // scanner or a guest list, even if a modal is covering that route.
+    bool inSession() => ref
+        .read(routerProvider)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .path
+        .startsWith('/session/');
+    if (inSession()) {
+      final ctx = _messengerKey.currentContext;
+      if (ctx != null)
+        _messengerKey.currentState?.showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(ctx).pairAfterScan)));
+      return;
+    }
     // Already paired: never exchange on its own, ask first.
     _inFlightCode = code;
     try {
@@ -69,7 +85,7 @@ class _ArenaAppState extends ConsumerState<ArenaApp> {
       if (ctx == null || !ctx.mounted) return;
       final name = await showDialog<String>(
           context: ctx, builder: (_) => const AnotherOrganizationDialog());
-      if (name == null) return;
+      if (name == null || inSession()) return;
       final err = await ctl.pair(code,
           controllerName: name,
           confirmPin: () => confirmOrganizerPin(ctx, ref));

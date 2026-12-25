@@ -155,6 +155,10 @@ abstract class SessionsRepository {
   Future<SessionSummary> summary(String sessionId);
 }
 
+abstract interface class OnlineExitRepository {
+  Future<ScanResult> recordExit(String sessionId, String code);
+}
+
 abstract class ScanRepository {
   /// Records a scan of [code] and answers with the verdict. With [checkOnly]
   /// the ticket is judged exactly as for an entry, but nothing is marked as
@@ -199,6 +203,10 @@ abstract class ScanNoticeSource {
 
 /// A scan repository that keeps the scans the server did not accept
 /// (spec 69, V.3) until the person deletes them.
+abstract interface class RejectedRetry {
+  Future<void> retryRejected(Iterable<String> scanIds);
+}
+
 abstract class NotAcceptedSource {
   /// The scans of the organization in use the server did not accept, oldest
   /// first.

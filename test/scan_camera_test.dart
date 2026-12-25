@@ -22,7 +22,14 @@ String ean(String body12) {
 }
 
 /// Records every submit and answers green (or what [answer] says).
-class RecordingScan implements ScanRepository {
+class RecordingScan implements ScanRepository, OnlineExitRepository {
+  final exits = <String>[];
+  @override
+  Future<ScanResult> recordExit(String sessionId, String code) async {
+    exits.add(code);
+    return ScanResult(verdict: ScanVerdict.admitted, code: code);
+  }
+
   RecordingScan({this.answer});
   final ScanResult Function(String code)? answer;
   final submits = <({String code, bool checkOnly})>[];
@@ -62,6 +69,7 @@ Future<ProviderContainer> open(
   WidgetTester tester, {
   required FakeScanEngine engine,
   RecordingScan? scan,
+  bool enableExit = false,
   FakeAwake? awake,
   FakeSettings? settings,
   Locale locale = const Locale('en'),
@@ -76,6 +84,15 @@ Future<ProviderContainer> open(
         locale: locale,
         textScale: textScale,
         overrides: [
+          if (enableExit)
+            sessionProvider('s1').overrideWith((ref) async => EventSession(
+                id: 's1',
+                name: 'Gate',
+                venue: 'Hall',
+                startsAt: fixedNow,
+                entered: 1,
+                total: 1,
+                exitEnabled: true)),
           if (scan != null) scanRepositoryProvider.overrideWithValue(scan),
         ]);
 
@@ -113,6 +130,24 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 }
 
 void main() {
+  testWidgets('exit requires session opt-in', (tester) async {
+    await open(tester, engine: FakeScanEngine());
+    await tester.tap(find.byKey(const ValueKey('mode-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mode-exit')), findsNothing);
+  });
+  testWidgets('online exit stays visible and never submits an entry',
+      (tester) async {
+    final scan = RecordingScan();
+    await open(tester, engine: FakeScanEngine(), scan: scan, enableExit: true);
+    await chooseMode(tester, 'exit');
+    expect(find.text('Exit · Online only'), findsOneWidget);
+    await manualEntry(tester, a);
+    expect(scan.exits, [a]);
+    expect(scan.submits, isEmpty);
+    expect(find.text('Exit recorded. Re-entry allowed'), findsOneWidget);
+  });
+
   group('camera reads', () {
     testWidgets('the preview fills the available camera area', (tester) async {
       final e = FakeScanEngine();

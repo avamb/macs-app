@@ -1,7 +1,8 @@
 /// What the phone keeps for one organization's session: the copy, the queue
 /// of scans not uploaded yet, the phone's own entries (the overlay), the
 /// records the server did not accept and the local log of late
-/// disagreements. Two sealed files per organization and session: the copy
+/// disagreements. Sealed files per organization and session: the copy, its optional
+/// refresh metadata for large events,
 /// (big, saved lazily) and the queue file with everything else (small,
 /// written at once: a queued scan is a person who already went in, and must
 /// survive a crash or a damaged copy).
@@ -307,6 +308,9 @@ class SessionState {
   bool _dirty = false;
   Future<void>? _saving;
   SessionCopy? _savedCopy;
+  Object? _writtenRevision;
+  String? _snapshotId;
+  String? _writtenTerms;
 
   bool discardPending = false;
   Future<void>? discardingCopy;
@@ -481,7 +485,8 @@ class SessionState {
   }
 
   /// The copy file: the copy only (the queue has its own file).
-  String encode() => jsonEncode({
+  String encode({String? snapshotId}) => jsonEncode({
+        if (snapshotId != null) 'snapshot_id': snapshotId,
         'v': 2,
         'org_id': orgId,
         'session_id': sessionId,
@@ -652,8 +657,30 @@ class OfflineStore {
         if (copyBytes != null) {
           try {
             final json = await _sealer.open(key, org, session, copyBytes);
-            state = SessionState.fromJson(org, session,
-                (jsonDecode(json) as Map).cast<String, dynamic>());
+            final snapshot = (jsonDecode(json) as Map).cast<String, dynamic>();
+            final id = snapshot['snapshot_id'];
+            if (id is String && snapshot['copy'] is Map) {
+              final bytes = await files.read('$copyName.terms');
+              if (bytes != null) {
+                try {
+                  final terms =
+                      jsonDecode(await _sealer.open(key, org, session, bytes));
+                  if (terms is Map &&
+                      terms['snapshot_id'] == id &&
+                      terms['terms'] is Map) {
+                    (snapshot['copy'] as Map).addAll(terms['terms'] as Map);
+                  }
+                } catch (_) {
+                  // Never trust a damaged refresh or extend the original expiry.
+                  (snapshot['copy'] as Map)['needs_refresh'] = true;
+                }
+              }
+            }
+            state = SessionState.fromJson(org, session, snapshot);
+            if (id is String) {
+              state._snapshotId = id;
+              state._writtenRevision = state.copy?.ticketRevision;
+            }
           } on SealedFileException {
             await _keepAside(copyName);
             state = SessionState(org, session);
@@ -775,6 +802,7 @@ class OfflineStore {
   Future<void> purgeNamedCopy(SessionState state, {required bool deleteCopy}) =>
       _locked(_id(state.orgId, state.sessionId), () async {
         if (!_writable(state)) return;
+        if (deleteCopy) state._snapshotId = null;
         await _purgeCopyFiles(offlineFileName(state.orgId, state.sessionId),
             deleteCopy: deleteCopy);
       });
@@ -803,6 +831,7 @@ class OfflineStore {
       await _purgeCopyFiles(name, deleteCopy: true);
       await files.delete('$marker.tmp');
       await files.delete(marker);
+      state._snapshotId = null;
       state._savedCopy = null;
       state.discardPending = false;
     });
@@ -837,6 +866,8 @@ class OfflineStore {
       {required bool deleteCopy}) async {
     if (deleteCopy) {
       await files.delete(copyName);
+      await files.delete('$copyName.terms');
+      await files.delete('$copyName.terms.tmp');
       await files.delete('$copyName.tmp');
     }
     for (final name in await files.list()) {
@@ -1024,12 +1055,40 @@ class OfflineStore {
           final copy = s.copy;
           if (copy == null) {
             await files.delete(name);
+            await files.delete('$name.terms');
+            s._snapshotId = null;
           } else {
             final key = await _ensureKey(s.orgId);
-            final bytes =
-                await _sealer.seal(key, s.orgId, s.sessionId, s.encode());
-            if (!_writable(s) || s.discardPending) return;
-            await files.write(name, bytes);
+            final revision = copy.ticketRevision;
+            final terms = jsonEncode(copy.toJson(includeTickets: false));
+            final id = s._snapshotId;
+            if (id != null &&
+                identical(revision, s._writtenRevision) &&
+                !copy.needsRefresh &&
+                copy.tickets.length >= 1000) {
+              if (terms != s._writtenTerms) {
+                // A tiny authenticated sidecar renews the cursor and expiry.
+                // Its random id binds it to exactly one atomic snapshot.
+                final bytes = await _sealer.seal(
+                    key,
+                    s.orgId,
+                    s.sessionId,
+                    jsonEncode(
+                        {'snapshot_id': id, 'terms': jsonDecode(terms)}));
+                if (!_writable(s) || s.discardPending) return;
+                await files.write('$name.terms', bytes);
+              }
+            } else {
+              final nextId = base64UrlEncode(_sealer.newKey());
+              final bytes = await _sealer.seal(
+                  key, s.orgId, s.sessionId, s.encode(snapshotId: nextId));
+              if (!_writable(s) || s.discardPending) return;
+              await files.write(name, bytes);
+              s._snapshotId = nextId;
+              s._writtenRevision = revision;
+              if (id != null) await files.delete('$name.terms');
+            }
+            s._writtenTerms = terms;
           }
           s._savedCopy = copy;
         });
@@ -1356,6 +1415,8 @@ class OfflineStore {
         // Everything of the session is in the kept store now.
         await files.delete(queueName);
         await files.delete(copyName);
+        await files.delete('$copyName.terms');
+        await files.delete('$copyName.terms.tmp');
         unmoved.remove(session);
       });
     }
@@ -1444,6 +1505,7 @@ class OfflineStore {
       if ((_erasures[s.orgId] ?? 0) != gen) return;
       try {
         await files.delete(offlineFileName(s.orgId, s.sessionId));
+        await files.delete('${offlineFileName(s.orgId, s.sessionId)}.terms');
       } catch (_) {}
       try {
         await files.delete(offlineQueueFileName(s.orgId, s.sessionId));

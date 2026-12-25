@@ -270,6 +270,8 @@ class ScanAnswer {
         'sample' => RefusalReason.sample,
         'exit_disabled' => RefusalReason.exitDisabled,
         'not_inside' => RefusalReason.notInside,
+        'not_admission_ticket' => RefusalReason.nonAdmitting,
+        'refund_pending' => RefusalReason.refundPending,
         'undo_too_late' => RefusalReason.undoTooLate,
         'undo_not_yours' => RefusalReason.undoNotYours,
         'nothing_to_undo' => RefusalReason.nothingToUndo,

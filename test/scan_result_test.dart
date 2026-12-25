@@ -124,6 +124,18 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
     'This ticket has not entered',
     Icons.login,
   ),
+  RefusalReason.refundPending: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.refundPending),
+    'Refund in progress. Do not admit. Contact the organizer.',
+    Icons.hourglass_top,
+  ),
+  RefusalReason.nonAdmitting: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.nonAdmitting),
+    'This code is for merchandise. Ask for the event admission ticket.',
+    Icons.shopping_bag,
+  ),
   RefusalReason.undoTooLate: (
     const ScanResult(
         verdict: ScanVerdict.refused, reason: RefusalReason.undoTooLate),

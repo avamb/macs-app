@@ -529,6 +529,29 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanModeTitle => 'Režim skenování';
 
   @override
+  String get exitMode => 'Odchod';
+
+  @override
+  String get exitOnline => 'Odchod · Pouze online';
+
+  @override
+  String get exitHint =>
+      'Při odchodu načtěte vstupenku. Potvrzený odchod umožní nový vstup. Pro vstup přepněte režim zpět.';
+
+  @override
+  String get exitDone => 'Odchod zaznamenán. Lze znovu vstoupit';
+
+  @override
+  String get exitDenied => 'Odchod zamítnut';
+
+  @override
+  String get exitUnknown => 'Odchod nepotvrzen';
+
+  @override
+  String get exitRetry =>
+      'Zkontrolujte připojení, synchronizujte vstupy a znovu načtěte vstupenku v režimu Odchod.';
+
+  @override
   String get scanModeInstant => 'Okamžitý';
 
   @override
@@ -608,6 +631,21 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get reasonExitDisabled => 'Východ není pro toto představení zapnutý';
+
+  @override
+  String get refundPending =>
+      'Probíhá vrácení peněz. Nepouštějte hosta dovnitř. Kontaktujte pořadatele.';
+
+  @override
+  String get nonAdmitting =>
+      'Toto je kód zboží. Požádejte o vstupenku na akci.';
+
+  @override
+  String get pairAfterScan =>
+      'Zavřete akci a znovu otevřete odkaz pro připojení jiné organizace.';
+
+  @override
+  String get retryRejected => 'Odeslat znovu';
 
   @override
   String get reasonNotInside => 'S touto vstupenkou ještě nikdo nevstoupil';

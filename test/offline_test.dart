@@ -368,6 +368,29 @@ class Rig {
 }
 
 void main() {
+  test(
+      'large unchanged copy renews its terms without rewriting tickets and survives restart',
+      () async {
+    final r = await (Rig(pageLimit: 2000)..server.pageSize = 1000)
+        .ready(tickets: [for (var i = 0; i < 1000; i++) tk('t$i')]);
+    addTearDown(r.close);
+    await r.store.flush();
+    final name = offlineFileName('o1', 's1');
+    final before = r.files.files[name]!;
+    r.phone = r.phone.add(const Duration(minutes: 1));
+    await r.engine.syncSession('o1', 's1');
+    await r.engine.idle;
+    await r.store.flush();
+    expect(r.files.files[name], same(before));
+    expect(r.files.files['$name.terms'], isNotNull);
+    final reopened =
+        OfflineStore(files: r.files, keys: r.keys, sealer: Sealer());
+    final saved = (await reopened.state('o1', 's1')).copy!;
+    expect(saved.syncedAt, r.copy.syncedAt);
+    expect(saved.validUntil, r.copy.validUntil);
+    expect(saved.tickets.length, 1000);
+  });
+
   group('matching (G.4)', () {
     CopyIndex build(List<(String, String, CodeSource, bool)> codes) {
       final i = CopyIndex();
@@ -585,6 +608,45 @@ void main() {
       await r.engine.syncSession('o1', 's1');
       expect(r.server.requests.length, n + 1);
       await r.close();
+    });
+
+    test('retry restores the shown scan once and keeps its original id',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      r.server.offline = true;
+      await r.repo.submit('s1', 'CODE-t1');
+      final state = r.store.peek('o1', 's1')!;
+      final q = state.queue.removeLast();
+      state.rejected.add(RejectedScan(
+          record: q.record,
+          reason: 'bad_response',
+          at: r.phone,
+          code: q.code,
+          phoneAdmitted: q.phoneAdmitted));
+      await r.repo.retryRejected([q.scanId]);
+      await r.repo.retryRejected([q.scanId]);
+      expect(state.queue.single.record, q.record);
+      expect(state.rejected, isEmpty);
+    });
+
+    test('online exit records a server result without a local admission',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      final result = await r.repo.recordExit('s1', 'CODE-t1');
+      expect(result.verdict, ScanVerdict.admitted);
+      expect(result.decidedByPhone, isFalse);
+      expect(r.store.peek('o1', 's1')!.queue, isEmpty);
+    });
+
+    test('a disconnected exit never admits locally or queues a scan', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      r.server.offline = true;
+      await expectLater(r.repo.recordExit('s1', 'CODE-t1'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      expect(r.store.peek('o1', 's1')!.queue, isEmpty);
     });
 
     test('404 session_not_found erases that copy, the queue stays', () async {

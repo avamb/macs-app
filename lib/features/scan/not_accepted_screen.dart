@@ -99,6 +99,30 @@ class NotAcceptedScreen extends ConsumerWidget {
                       ].join('\n')),
                       isThreeLine: true,
                     ),
+                  if (ref.watch(scanRepositoryProvider) is RejectedRetry &&
+                      ref.watch(deviceProvider)?.passClosed == false)
+                    Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('not-accepted-retry'),
+                          icon: const Icon(Icons.refresh),
+                          label: Text(l.retryRejected),
+                          onPressed: () async {
+                            final repo = ref.read(scanRepositoryProvider)
+                                as RejectedRetry;
+                            try {
+                              await repo
+                                  .retryRejected(list.map((r) => r.scanId));
+                            } catch (_) {
+                              if (context.mounted)
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                        content: Text(l.scanNotConfirmedBody)));
+                            }
+                            if (context.mounted)
+                              ref.invalidate(notAcceptedProvider);
+                          },
+                        )),
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: FilledButton.icon(

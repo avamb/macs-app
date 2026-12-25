@@ -517,6 +517,29 @@ class AppLocalizationsHe extends AppLocalizations {
   String get scanModeTitle => 'מצב סריקה';
 
   @override
+  String get exitMode => 'יציאה';
+
+  @override
+  String get exitOnline => 'יציאה · בחיבור לרשת בלבד';
+
+  @override
+  String get exitHint =>
+      'סרקו את הכרטיס כשהאורח יוצא. אישור היציאה מאפשר כניסה חוזרת. כדי להכניס אורחים חזרו למצב כניסה.';
+
+  @override
+  String get exitDone => 'היציאה נרשמה. ניתן להיכנס שוב';
+
+  @override
+  String get exitDenied => 'היציאה נדחתה';
+
+  @override
+  String get exitUnknown => 'היציאה לא אושרה';
+
+  @override
+  String get exitRetry =>
+      'בדקו את החיבור, סנכרנו את הכניסות וסרקו שוב במצב יציאה.';
+
+  @override
   String get scanModeInstant => 'מיידי';
 
   @override
@@ -593,6 +616,19 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get reasonExitDisabled => 'היציאה אינה מופעלת באירוע זה';
+
+  @override
+  String get refundPending => 'ההחזר בטיפול. אין לאפשר כניסה. פנו למארגן.';
+
+  @override
+  String get nonAdmitting => 'זהו קוד למוצר. בקשו את כרטיס הכניסה לאירוע.';
+
+  @override
+  String get pairAfterScan =>
+      'סגרו את האירוע ופתחו שוב את הקישור לחיבור ארגון אחר.';
+
+  @override
+  String get retryRejected => 'שליחה חוזרת';
 
   @override
   String get reasonNotInside => 'הכרטיס הזה לא נכנס';

@@ -235,6 +235,8 @@ enum RefusalReason {
 
   /// `exit` of a ticket that never entered.
   notInside,
+  nonAdmitting,
+  refundPending,
 
   /// An undo after the server's window ended (`undo_too_late`).
   undoTooLate,

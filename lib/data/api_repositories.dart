@@ -887,6 +887,8 @@ typedef _ScanBinding = ({String org, String pairingId, int generation});
 class ApiScanRepository
     implements
         ScanRepository,
+        OnlineExitRepository,
+        RejectedRetry,
         ScanNoticeSource,
         NotAcceptedSource,
         SessionDetach {
@@ -1214,6 +1216,33 @@ class ApiScanRepository
     } catch (_) {
       return true; // when in doubt, never ask a question that admits
     }
+  }
+
+  @override
+  Future<ScanResult> recordExit(String sessionId, String code) async {
+    final binding = _captureBinding();
+    if (await _mustDecideLocally(binding, sessionId, code)) {
+      throw const ScanNotConfirmedException();
+    }
+    _requireBinding(binding);
+    final key = 'exit|$sessionId|$code';
+    final pending = _pendingFor(key, {
+      'kind': 'exit',
+      'session_ids': [sessionId],
+      'code': code,
+    });
+    // Exits must never use the offline admission or decision queue.
+    final answer = await _send(key, pending, binding);
+    _requireBinding(binding);
+    if (answer.admitted != answer.marked)
+      throw const ScanNotConfirmedException();
+    if (answer.marked) {
+      _last = null;
+      _marks.remove('$sessionId|${answer.ticket?['ticket_id']}');
+      // Keep local admission overlays until the authoritative copy catches up.
+      unawaited(_offline?.syncSession(binding.org, sessionId, again: true));
+    }
+    return answer.toResult(code: code);
   }
 
   @override
@@ -1617,6 +1646,13 @@ class ApiScanRepository
     final e = _offline;
     if (org == null || e == null) return const [];
     return e.notAcceptedList(org);
+  }
+
+  @override
+  Future<void> retryRejected(Iterable<String> scanIds) async {
+    final binding = _captureBinding();
+    await _offline?.retryRejected(binding.org, scanIds);
+    _requireBinding(binding);
   }
 
   @override

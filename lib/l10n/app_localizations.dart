@@ -987,6 +987,48 @@ abstract class AppLocalizations {
   /// **'Scan mode'**
   String get scanModeTitle;
 
+  /// No description provided for @exitMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get exitMode;
+
+  /// No description provided for @exitOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit · Online only'**
+  String get exitOnline;
+
+  /// No description provided for @exitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan when the guest leaves. A confirmed exit permits re-entry. Switch back to entry mode to admit guests.'**
+  String get exitHint;
+
+  /// No description provided for @exitDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit recorded. Re-entry allowed'**
+  String get exitDone;
+
+  /// No description provided for @exitDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit refused'**
+  String get exitDenied;
+
+  /// No description provided for @exitUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit not confirmed'**
+  String get exitUnknown;
+
+  /// No description provided for @exitRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection, sync entries and scan again in Exit mode.'**
+  String get exitRetry;
+
   /// No description provided for @scanModeInstant.
   ///
   /// In en, this message translates to:
@@ -1130,6 +1172,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Exit is not enabled for this session'**
   String get reasonExitDisabled;
+
+  /// No description provided for @refundPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund in progress. Do not admit. Contact the organizer.'**
+  String get refundPending;
+
+  /// No description provided for @nonAdmitting.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is for merchandise. Ask for the event admission ticket.'**
+  String get nonAdmitting;
+
+  /// No description provided for @pairAfterScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the session and open the link again to connect another organization.'**
+  String get pairAfterScan;
+
+  /// No description provided for @retryRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get retryRejected;
 
   /// No description provided for @reasonNotInside.
   ///

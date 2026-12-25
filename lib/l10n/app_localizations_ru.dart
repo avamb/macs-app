@@ -531,6 +531,29 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanModeTitle => 'Режим сканирования';
 
   @override
+  String get exitMode => 'Выход';
+
+  @override
+  String get exitOnline => 'Выход · Только онлайн';
+
+  @override
+  String get exitHint =>
+      'Сканируйте билет, когда гость уходит. После подтверждения он сможет войти снова. Для входа вернитесь в обычный режим.';
+
+  @override
+  String get exitDone => 'Выход отмечен. Можно войти снова';
+
+  @override
+  String get exitDenied => 'Выход не отмечен';
+
+  @override
+  String get exitUnknown => 'Выход не подтверждён';
+
+  @override
+  String get exitRetry =>
+      'Проверьте связь и синхронизируйте проходы. Снова отсканируйте билет в режиме «Выход».';
+
+  @override
   String get scanModeInstant => 'Мгновенный';
 
   @override
@@ -610,6 +633,21 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get reasonExitDisabled => 'Выход для этого сеанса не включён';
+
+  @override
+  String get refundPending =>
+      'Идёт возврат денег. Не пропускайте гостя. Обратитесь к организатору.';
+
+  @override
+  String get nonAdmitting =>
+      'Это товар, а не входной билет. Попросите гостя показать билет на мероприятие.';
+
+  @override
+  String get pairAfterScan =>
+      'Закройте сеанс и откройте ссылку ещё раз, чтобы подключить другую организацию.';
+
+  @override
+  String get retryRejected => 'Отправить ещё раз';
 
   @override
   String get reasonNotInside => 'Этот билет не входил';

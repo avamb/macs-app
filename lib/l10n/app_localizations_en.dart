@@ -526,6 +526,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanModeTitle => 'Scan mode';
 
   @override
+  String get exitMode => 'Exit';
+
+  @override
+  String get exitOnline => 'Exit · Online only';
+
+  @override
+  String get exitHint =>
+      'Scan when the guest leaves. A confirmed exit permits re-entry. Switch back to entry mode to admit guests.';
+
+  @override
+  String get exitDone => 'Exit recorded. Re-entry allowed';
+
+  @override
+  String get exitDenied => 'Exit refused';
+
+  @override
+  String get exitUnknown => 'Exit not confirmed';
+
+  @override
+  String get exitRetry =>
+      'Check your connection, sync entries and scan again in Exit mode.';
+
+  @override
   String get scanModeInstant => 'Instant';
 
   @override
@@ -605,6 +628,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reasonExitDisabled => 'Exit is not enabled for this session';
+
+  @override
+  String get refundPending =>
+      'Refund in progress. Do not admit. Contact the organizer.';
+
+  @override
+  String get nonAdmitting =>
+      'This code is for merchandise. Ask for the event admission ticket.';
+
+  @override
+  String get pairAfterScan =>
+      'Close the session and open the link again to connect another organization.';
+
+  @override
+  String get retryRejected => 'Send again';
 
   @override
   String get reasonNotInside => 'This ticket has not entered';

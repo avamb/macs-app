@@ -52,6 +52,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   bool _deciding = false;
 
   /// The last request got no answer: "not confirmed - scan again".
+  bool _exitMode = false;
+  bool _choosingMode = false;
   bool _notConfirmed = false;
 
   /// The device's pass is closed: follows the device state (`me`, or a route
@@ -274,7 +276,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   bool get _busy =>
-      _submitting || _result != null || _notConfirmed || _closed || _undoing;
+      _choosingMode ||
+      _submitting ||
+      _result != null ||
+      _notConfirmed ||
+      _closed ||
+      _undoing;
 
   void _onRead(CodeRead read) {
     if (_active != true) return;
@@ -323,15 +330,23 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   Future<void> _submit(String code, {bool typed = false}) async {
     if (_busy) return;
     if (typed) _filter.markHeld(code, at: DateTime.now());
-    final checkOnly = ref.read(scanModeProvider) == ScanMode.checkOnly;
+    final checkOnly =
+        !_exitMode && ref.read(scanModeProvider) == ScanMode.checkOnly;
     final namesRevision =
         ref.read(guestNamesRevisionProvider(widget.sessionId));
     setState(() => _submitting = true);
     final ScanResult r;
     try {
-      r = await ref
-          .read(scanRepositoryProvider)
-          .submit(widget.sessionId, code, checkOnly: checkOnly);
+      final repo = ref.read(scanRepositoryProvider);
+      if (_exitMode) {
+        if (repo is! OnlineExitRepository)
+          throw const ScanNotConfirmedException();
+        r = await (repo as OnlineExitRepository)
+            .recordExit(widget.sessionId, code);
+        if (mounted) ref.invalidate(guestListingProvider(widget.sessionId));
+      } else {
+        r = await repo.submit(widget.sessionId, code, checkOnly: checkOnly);
+      }
     } on ScanNotConfirmedException {
       if (!mounted) return;
       setState(() {
@@ -593,16 +608,30 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _pickMode() async {
+    if (_busy) return;
+    _choosingMode = true;
+    final enabled =
+        ref.read(sessionProvider(widget.sessionId)).valueOrNull?.exitEnabled ==
+            true;
     final picked = await showModalBottomSheet<ScanMode>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _ModeSheet(current: ref.read(scanModeProvider)),
+      builder: (_) => _ModeSheet(
+          enabled: enabled,
+          current: _exitMode ? ScanMode.exit : ref.read(scanModeProvider)),
     );
-    if (picked != null) ref.read(scanModeProvider.notifier).set(picked);
+    if (!mounted) return;
+    setState(() {
+      _choosingMode = false;
+      if (picked != null) _exitMode = picked == ScanMode.exit;
+    });
+    if (picked != null && !_exitMode)
+      ref.read(scanModeProvider.notifier).set(picked);
   }
 
   static String modeName(AppLocalizations l, ScanMode m) => switch (m) {
+        ScanMode.exit => l.exitMode,
         ScanMode.instant => l.scanModeInstant,
         ScanMode.confirm => l.scanModeConfirm,
         ScanMode.checkOnly => l.scanModeCheckOnly,
@@ -618,7 +647,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final device = ref.watch(deviceProvider);
     final session = ref.watch(sessionProvider(widget.sessionId)).valueOrNull;
     final status = ref.watch(scanStatusProvider(widget.sessionId)).valueOrNull;
-    final mode = ref.watch(scanModeProvider);
+    final mode = _exitMode ? ScanMode.exit : ref.watch(scanModeProvider);
     final surface = Theme.of(context).colorScheme.surface;
     ref.listen<bool>(deviceProvider.select((d) => d?.passClosed ?? false),
         (_, closed) {
@@ -639,8 +668,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final guestsOpen = guestListVisible(device);
     final now = ref.watch(clockProvider)();
     final last = _last;
-    final showUndo =
-        last != null && now.difference(last.at) < LastAdmission.window;
+    final showUndo = !_exitMode &&
+        last != null &&
+        now.difference(last.at) < LastAdmission.window;
 
     // A yellow result must be answered with its buttons: back does not leave.
     final mustDecide =
@@ -659,7 +689,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         appBar: AppBar(
           title: Text(session?.name ?? l.scanTitle),
           actions: [
-            if (guestsOpen)
+            if (guestsOpen && !_exitMode)
               IconButton(
                 tooltip: l.openGuests,
                 icon: const Icon(Icons.people),
@@ -706,6 +736,17 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                           notice: _notice!,
                           onDismiss: () => setState(() => _notice = null)),
                     ),
+                  if (_exitMode)
+                    Material(
+                        color: Tokens.resultYellow,
+                        child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Center(
+                                child: Text(l.exitOnline,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        color: Colors.black,
+                                        fontWeight: FontWeight.bold))))),
                   if (mode == ScanMode.checkOnly) const _CheckOnlyStrip(),
                 ];
                 final preview = _cameraError == null
@@ -782,7 +823,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                                 OutlinedButton.icon(
                                   key: const ValueKey('mode-button'),
                                   style: _bigButton,
-                                  onPressed: _pickMode,
+                                  onPressed: _busy ? null : _pickMode,
                                   icon: const Icon(Icons.tune),
                                   label:
                                       Text(l.scanModeButton(modeName(l, mode))),
@@ -849,7 +890,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
               Positioned.fill(
                 child: ScanResultView(
                   key: ObjectKey(_result),
-                  result: _result!,
+                  result: _result!, exitMode: _exitMode,
                   onDismiss: () => setState(() => _result = null),
                   onDecide: _decide,
                   canSeeGuestName:
@@ -866,6 +907,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
             if (_notConfirmed)
               Positioned.fill(
                 child: ScanNotConfirmedView(
+                  exitMode: _exitMode,
                   key: const ValueKey('scan-not-confirmed'),
                   onDismiss: () => setState(() => _notConfirmed = false),
                 ),
@@ -1167,13 +1209,15 @@ class _ManualEntrySheetState extends State<_ManualEntrySheet> {
 }
 
 class _ModeSheet extends StatelessWidget {
-  const _ModeSheet({required this.current});
+  const _ModeSheet({required this.current, required this.enabled});
+  final bool enabled;
   final ScanMode current;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final items = [
+      if (enabled) (ScanMode.exit, Icons.logout, l.exitMode, l.exitHint),
       (ScanMode.instant, Icons.bolt, l.scanModeInstant, l.scanModeInstantHint),
       (
         ScanMode.confirm,
