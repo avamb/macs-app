@@ -112,6 +112,7 @@ class Guest {
     this.vip = false,
     this.entered = false,
     this.exited = false,
+    this.refundedAt,
     this.enteredAt,
     this.enteredGate,
     this.enteredBy,
@@ -150,6 +151,7 @@ class Guest {
                 ? VisitStatus.inside
                 : VisitStatus.notEntered,
       };
+  final DateTime? refundedAt;
   final DateTime? enteredAt;
 
   /// Entrance and scanner name of the first pass.
@@ -201,6 +203,7 @@ class Guest {
         vip: vip,
         entered: entered ?? this.entered,
         exited: entered == null && exited,
+        refundedAt: refundedAt,
         enteredAt: enteredAt ?? this.enteredAt,
         enteredGate: enteredGate ?? this.enteredGate,
         enteredBy: enteredBy ?? this.enteredBy,
@@ -279,6 +282,7 @@ class ScanResult {
     this.reason,
     this.guest,
     this.code,
+    this.refundedAt,
     this.enteredAt,
     this.enteredGate,
     this.enteredBy,
@@ -321,6 +325,7 @@ class ScanResult {
   final String? code;
 
   /// For [RefusalReason.alreadyUsed]: when, where and by whom the first pass was.
+  final DateTime? refundedAt;
   final DateTime? enteredAt;
   final String? enteredGate;
   final String? enteredBy;

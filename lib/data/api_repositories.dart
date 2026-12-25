@@ -1737,6 +1737,7 @@ class ApiGuestsRepository implements GuestsRepository {
       vip: t.vip,
       entered: entered,
       exited: exited,
+      refundedAt: t.refundedAt,
       enteredAt: at,
       enteredGate: t.firstEntry?.gate,
       enteredBy: t.firstEntry?.controllerName,

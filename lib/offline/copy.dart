@@ -52,6 +52,7 @@ class CopyTicket {
     this.vip = false,
     this.message,
     this.state = 'active',
+    this.refundedAt,
     this.enteredAt,
     this.inside = false,
     this.firstEntry,
@@ -82,6 +83,7 @@ class CopyTicket {
       vip: j['vip'] == true,
       message: _str(j['message']),
       state: state == 'refunded' || state == 'cancelled' ? state! : 'active',
+      refundedAt: _time(j['refunded_at']),
       enteredAt: _time(j['entered_at']),
       inside: j['inside'] == true,
       firstEntry: FirstEntry.fromJson(j['first_entry']),
@@ -100,6 +102,7 @@ class CopyTicket {
 
   /// `active`, `refunded` or `cancelled`.
   final String state;
+  final DateTime? refundedAt;
   final DateTime? enteredAt;
   final bool inside;
   final FirstEntry? firstEntry;
@@ -127,6 +130,7 @@ class CopyTicket {
         vip: vip,
         message: message,
         state: state,
+        refundedAt: refundedAt,
         enteredAt: clearEntry ? null : (enteredAt ?? this.enteredAt),
         inside: clearEntry ? false : (inside ?? this.inside),
         firstEntry: clearEntry ? null : (firstEntry ?? this.firstEntry),
@@ -143,6 +147,7 @@ class CopyTicket {
         'vip': vip,
         'message': message,
         'state': state,
+        'refunded_at': refundedAt?.toUtc().toIso8601String(),
         'entered_at': enteredAt?.toUtc().toIso8601String(),
         'inside': inside,
         'first_entry': firstEntry?.toJson(),

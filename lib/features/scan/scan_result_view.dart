@@ -103,7 +103,12 @@ class ScanResultView extends StatefulWidget {
           {String venueTimezone = ''}) =>
       switch (r.reason!) {
         RefusalReason.alreadyUsed => l.reasonUsed,
-        RefusalReason.refunded => l.reasonRefunded,
+        RefusalReason.refunded => refundDetails(
+            context,
+            l.reasonRefunded,
+            r.refundedAt == null
+                ? null
+                : venueWall(r.refundedAt!, venueTimezone)),
         RefusalReason.cancelled => l.reasonCancelled,
         RefusalReason.wrongSession => l.reasonWrongSession,
         RefusalReason.wrongGate => l.reasonWrongGate(r.gate ?? ''),

@@ -242,6 +242,7 @@ ScanResult resultOf(
     reason: d.verdict == ScanVerdict.refused ? d.reason : null,
     guest: guest,
     code: code,
+    refundedAt: d.reason == RefusalReason.refunded ? t?.refundedAt : null,
     enteredAt: d.reason == RefusalReason.alreadyUsed
         ? (fe?.at ?? t?.enteredAt ?? d.ownAt)
         : null,

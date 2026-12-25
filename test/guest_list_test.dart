@@ -47,7 +47,8 @@ void main() {
         tk('one', enteredAt: r.phone, inside: true),
         tk('two', enteredAt: r.phone, inside: false),
         tk('three'),
-        tk('four', state: 'refunded', enteredAt: r.phone, inside: true),
+        tk('four', state: 'refunded', enteredAt: r.phone, inside: true)
+          ..['refunded_at'] = r.phone.toUtc().toIso8601String(),
         tk('five', state: 'cancelled'),
       ]);
       addTearDown(r.close);
@@ -62,6 +63,8 @@ void main() {
       }.entries) {
         expect(filterGuests(list, visit: item.value).single.ticketId, item.key);
       }
+      expect(list.firstWhere((g) => g.ticketId == "four").refundedAt,
+          r.phone.toUtc());
       final counts = (await r.engine.copyCounters('o1', 's1'))!;
       expect(counts.visits.values, everyElement(1));
       expect(counts.total, 3);

@@ -163,6 +163,7 @@ class ScanAnswer {
     this.conflict = false,
     this.timeSuspect = false,
     this.ticket,
+    this.refundedAt,
     this.firstEntry,
     this.allowedGates = const [],
     this.opensAt,
@@ -182,6 +183,7 @@ class ScanAnswer {
   /// The time of the record is not trusted (the phone's clock never synced).
   final bool timeSuspect;
   final Map<String, dynamic>? ticket;
+  final DateTime? refundedAt;
   final Map<String, dynamic>? firstEntry;
   final List<String> allowedGates;
   final DateTime? opensAt;
@@ -245,6 +247,7 @@ class ScanAnswer {
       conflict: pick['conflict'] == true,
       timeSuspect: pick['time_suspect'] == true,
       ticket: t is Map ? t.cast<String, dynamic>() : null,
+      refundedAt: _time(pick['refunded_at']),
       firstEntry: fe is Map ? fe.cast<String, dynamic>() : null,
       allowedGates: [
         if (gates is List)
@@ -313,6 +316,7 @@ class ScanAnswer {
       reason: admitted ? null : reasonOf(reason),
       guest: guest,
       code: code,
+      refundedAt: refundedAt,
       enteredAt: _time(fe?['at']),
       enteredGate: _text(fe?['gate']),
       enteredBy: _text(fe?['controller_name']),

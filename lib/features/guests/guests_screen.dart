@@ -370,7 +370,8 @@ class _GuestTile extends StatelessWidget {
                   );
     String statusText;
     if (refunded) {
-      statusText = l.reasonRefunded;
+      statusText = refundDetails(context, l.reasonRefunded,
+          guest.refundedAt == null ? null : venueWall(guest.refundedAt!, zone));
     } else if (cancelled) {
       statusText = l.guestCancelled;
     } else if (guest.exited) {
