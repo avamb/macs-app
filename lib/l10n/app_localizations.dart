@@ -326,6 +326,12 @@ abstract class AppLocalizations {
   /// **'Guest list'**
   String get guestsTitle;
 
+  /// No description provided for @privateTicketSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket number or barcode'**
+  String get privateTicketSearch;
+
   /// No description provided for @guestsSearchHint.
   ///
   /// In en, this message translates to:

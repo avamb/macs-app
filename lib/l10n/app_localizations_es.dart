@@ -141,6 +141,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get guestsTitle => 'Lista de invitados';
 
   @override
+  String get privateTicketSearch => 'Número de entrada o código de barras';
+
+  @override
   String get guestsSearchHint => 'Nombre, pedido o número de entrada';
 
   @override

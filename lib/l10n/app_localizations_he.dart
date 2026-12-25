@@ -138,6 +138,9 @@ class AppLocalizationsHe extends AppLocalizations {
   String get guestsTitle => 'רשימת אורחים';
 
   @override
+  String get privateTicketSearch => 'מספר כרטיס או ברקוד';
+
+  @override
   String get guestsSearchHint => 'שם, הזמנה או מספר כרטיס';
 
   @override

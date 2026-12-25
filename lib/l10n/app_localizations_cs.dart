@@ -141,6 +141,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get guestsTitle => 'Seznam hostů';
 
   @override
+  String get privateTicketSearch => 'Číslo vstupenky nebo čárový kód';
+
+  @override
   String get guestsSearchHint => 'Jméno, objednávka nebo číslo vstupenky';
 
   @override

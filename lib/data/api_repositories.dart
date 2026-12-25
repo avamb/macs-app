@@ -1729,8 +1729,16 @@ class ApiGuestsRepository implements GuestsRepository {
     return Guest(
       ticketId: t.ticketId,
       number: t.number.isEmpty ? null : t.number,
-      code: '',
-      orderNo: t.orderNumber ?? '',
+      code: names
+          ? ''
+          : t.codes
+                  .where((c) =>
+                      !c.revoked &&
+                      RegExp(r'^[A-Za-z0-9_-]{4,48}$').hasMatch(c.code))
+                  .map((c) => c.code)
+                  .firstOrNull ??
+              '',
+      orderNo: names ? t.orderNumber ?? '' : '',
       name: names ? (t.holderName ?? '') : '',
       category: g.category,
       seat: t.seat,

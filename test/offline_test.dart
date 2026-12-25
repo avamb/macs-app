@@ -1341,6 +1341,24 @@ void main() {
   });
 
   group('names (G.6)', () {
+    test('offline privacy lease clears names and notes but retains tickets',
+        () async {
+      final r = Rig();
+      addTearDown(r.close);
+      r.server
+        ..namesIncluded = true
+        ..namesEraseAt = _t0.add(const Duration(hours: 2));
+      await r.ready(
+          tickets: [tk('t1', holder: 'Jane')..['message'] = 'personal note']);
+      expect(r.copy.tickets['t1']!.holderName, 'Jane');
+      r.server.offline = true;
+      r.phone = _t0.add(const Duration(minutes: 16));
+      await r.engine.open('o1', 's1');
+      expect(r.copy.tickets['t1']!.holderName, isNull);
+      expect(r.copy.tickets['t1']!.message, isNull);
+      expect(r.copy.namesIncluded, isFalse);
+    });
+
     test(
         'erased at names_erase_at on the next open, offline, in memory and '
         'in the file', () async {

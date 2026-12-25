@@ -44,6 +44,7 @@
   "demoUsed": "Entrada usada",
   "demoInvalid": "Código desconocido",
   "guestsTitle": "Lista de invitados",
+  "privateTicketSearch": "Número de entrada o código de barras",
   "guestsSearchHint": "Nombre, pedido o número de entrada",
   "filterNotEntered": "Sin entrar",
   "filterVip": "VIP",

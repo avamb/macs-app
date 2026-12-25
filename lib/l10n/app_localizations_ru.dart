@@ -143,6 +143,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get guestsTitle => 'Список гостей';
 
   @override
+  String get privateTicketSearch => 'Номер билета или штрихкод';
+
+  @override
   String get guestsSearchHint => 'Имя, номер заказа или билета';
 
   @override

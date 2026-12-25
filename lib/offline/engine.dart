@@ -567,7 +567,7 @@ class OfflineEngine {
             if (e.status == 410 &&
                 currentCopyScope() &&
                 identical(s.copy, base)) {
-              _eraseNames(s, base);
+              _eraseNames(s, base, clearPrivate: true);
               await s.namesPurge;
               if (!currentCopyScope()) return;
             }
@@ -825,19 +825,25 @@ class OfflineEngine {
     if (c == null || s.dropped) return;
     final at = c.namesIncluded ? c.namesEraseAt : null;
     final remaining = clock.freshnessRemaining;
-    final toDeadline = at?.difference(serverNow());
+    // Bound offline disclosure even when a pre-upgrade copy has a long lifetime.
+    const lease = Duration(minutes: 15);
+    final age = c.syncedAt == null ? lease : _now().difference(c.syncedAt!);
+    final budget = age.isNegative ? Duration.zero : lease - age;
+    final deadline = at?.difference(serverNow());
+    final toDeadline =
+        deadline == null || deadline < budget ? deadline : budget;
     final left = toDeadline == null || remaining == null
         ? Duration.zero
         : remaining < toDeadline
             ? remaining
             : toDeadline;
     if (left <= Duration.zero) {
-      if (at != null && remaining == null) {
+      if (at != null && (remaining == null || budget <= Duration.zero)) {
         _restoreNames.add('${s.orgId}|${s.sessionId}');
       }
       s.namesTimer?.cancel();
       s.namesTimer = null;
-      _eraseNames(s, c);
+      _eraseNames(s, c, clearPrivate: budget <= Duration.zero);
       return;
     }
     if (s.namesTimer == null && !_closed) {
@@ -848,9 +854,10 @@ class OfflineEngine {
     }
   }
 
-  void _eraseNames(SessionState s, SessionCopy c, {bool wasNamed = false}) {
-    if (s.namesPurged && !c.namesIncluded && !wasNamed) return;
-    final changed = c.eraseNames();
+  void _eraseNames(SessionState s, SessionCopy c,
+      {bool wasNamed = false, bool clearPrivate = false}) {
+    if (s.namesPurged && !c.namesIncluded && !wasNamed && !clearPrivate) return;
+    final changed = c.eraseNames(clearPrivate: clearPrivate);
     if (changed || wasNamed) {
       s.namesRevision++;
       s.namesPurged = false;

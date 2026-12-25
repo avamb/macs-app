@@ -120,6 +120,7 @@ class CopyTicket {
     FirstEntry? firstEntry,
     bool clearEntry = false,
     bool clearName = false,
+    bool clearPrivate = false,
   }) =>
       CopyTicket(
         ticketId: ticketId,
@@ -128,7 +129,7 @@ class CopyTicket {
         tierId: tierId,
         seat: seat,
         vip: vip,
-        message: message,
+        message: clearPrivate ? null : message,
         state: state,
         refundedAt: refundedAt,
         enteredAt: clearEntry ? null : (enteredAt ?? this.enteredAt),
@@ -334,12 +335,14 @@ class SessionCopy {
   }
 
   /// Names go at [namesEraseAt] (G.6); returns whether anything changed.
-  bool eraseNames() {
+  bool eraseNames({bool clearPrivate = false}) {
     var changed = namesIncluded;
     namesIncluded = false;
     for (final e in tickets.entries.toList()) {
-      if (e.value.holderName != null) {
-        tickets[e.key] = e.value.copyWith(clearName: true);
+      if (e.value.holderName != null ||
+          (clearPrivate && e.value.message != null)) {
+        tickets[e.key] =
+            e.value.copyWith(clearName: true, clearPrivate: clearPrivate);
         changed = true;
       }
     }

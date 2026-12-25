@@ -140,6 +140,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestsTitle => 'Guest list';
 
   @override
+  String get privateTicketSearch => 'Ticket number or barcode';
+
+  @override
   String get guestsSearchHint => 'Name, order or ticket number';
 
   @override

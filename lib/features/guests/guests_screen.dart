@@ -29,6 +29,7 @@ List<Guest> filterGuests(
     if (onlyVip && !g.vip) return false;
     if (q.isEmpty) return true;
     return g.name.toLowerCase().contains(q) ||
+        g.code.toLowerCase().contains(q) ||
         g.orderNo.toLowerCase().contains(q) ||
         g.displayNumber.toLowerCase().contains(q);
   }).toList();
@@ -209,6 +210,8 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
     final listing = ref.watch(guestListingProvider(widget.sessionId));
     ref.listen(guestNamesRevisionProvider(widget.sessionId), (prev, next) {
       _freshNames = true;
+      _search.clear();
+      _query = "";
       ScaffoldMessenger.maybeOf(context)?.removeCurrentSnackBar();
     });
     return Scaffold(
@@ -245,7 +248,9 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
                   onChanged: (v) => setState(() => _query = v),
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
-                    hintText: l.guestsSearchHint,
+                    hintText: data.namesIncluded
+                        ? l.guestsSearchHint
+                        : l.privateTicketSearch,
                   ),
                 ),
               ),
@@ -417,7 +422,12 @@ class _GuestTile extends StatelessWidget {
             ].join(' · ')),
             Text(
               [
-                if (guest.orderNo.isNotEmpty) l.orderLabel(guest.orderNo),
+                if (guest.name.isEmpty &&
+                    guest.code.isNotEmpty &&
+                    guest.code != guest.displayNumber)
+                  guest.code,
+                if (guest.name.isNotEmpty && guest.orderNo.isNotEmpty)
+                  l.orderLabel(guest.orderNo),
                 // the title already is the ticket when there is no name
                 if (guest.name.isNotEmpty) l.ticketLabel(guest.displayNumber),
               ].join(' · '),
