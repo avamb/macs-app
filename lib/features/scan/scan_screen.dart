@@ -820,7 +820,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                           notice: _notice!,
                           onDismiss: () => setState(() => _notice = null)),
                     ),
-                  if (_exitMode)
+                  if (_exitMode && status?.connection == LinkState.offline)
                     Material(
                         color: Tokens.resultYellow,
                         child: Padding(

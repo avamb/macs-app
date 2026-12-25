@@ -48,8 +48,9 @@ class RecordingScan implements ScanRepository, OnlineExitRepository {
   Future<void> decide(String sessionId, String code,
       {required bool admit}) async {}
   @override
-  Future<ScanStatus> status(String sessionId) async => const ScanStatus(
-      entered: 0, total: 1, connection: LinkState.online, unsynced: 0);
+  Future<ScanStatus> status(String sessionId) async =>
+      ScanStatus(entered: 0, total: 1, connection: connection, unsynced: 0);
+  LinkState connection = LinkState.online;
   @override
   Future<void> syncNow() async {}
   @override
@@ -177,12 +178,20 @@ void main() {
     expect(find.byKey(const ValueKey('mode-exit')), findsNothing);
     expect(find.byKey(const ValueKey('direction-exit')), findsNothing);
   });
+  testWidgets('exit warning appears only in offline exit mode', (tester) async {
+    final scan = RecordingScan()..connection = LinkState.offline;
+    await open(tester, engine: FakeScanEngine(), scan: scan, enableExit: true);
+    expect(find.text('Exit · Online only'), findsNothing);
+    await chooseMode(tester, 'exit');
+    expect(find.text('Exit · Online only'), findsOneWidget);
+  });
+
   testWidgets('online exit stays visible and never submits an entry',
       (tester) async {
     final scan = RecordingScan();
     await open(tester, engine: FakeScanEngine(), scan: scan, enableExit: true);
     await chooseMode(tester, 'exit');
-    expect(find.text('Exit · Online only'), findsOneWidget);
+    expect(find.text('Exit · Online only'), findsNothing);
     await manualEntry(tester, a);
     expect(scan.exits, [a]);
     expect(scan.submits, isEmpty);
