@@ -153,6 +153,12 @@ class AppLocalizationsCs extends AppLocalizations {
   String get guestsEmpty => 'Žádní hosté.';
 
   @override
+  String get guestInside => 'Uvnitř';
+
+  @override
+  String get guestExited => 'Odešel';
+
+  @override
   String get guestEntered => 'Vstoupil';
 
   @override

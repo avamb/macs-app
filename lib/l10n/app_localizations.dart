@@ -350,6 +350,18 @@ abstract class AppLocalizations {
   /// **'No guests match.'**
   String get guestsEmpty;
 
+  /// No description provided for @guestInside.
+  ///
+  /// In en, this message translates to:
+  /// **'Inside'**
+  String get guestInside;
+
+  /// No description provided for @guestExited.
+  ///
+  /// In en, this message translates to:
+  /// **'Exited'**
+  String get guestExited;
+
   /// No description provided for @guestEntered.
   ///
   /// In en, this message translates to:

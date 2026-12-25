@@ -38,6 +38,63 @@ void main() {
       return (r, ApiGuestsRepository(r.client, r.engine, r.repo));
     }
 
+    test(
+        'separates inside, exited, unused and refunded without inflating attendance',
+        () async {
+      final r = Rig();
+      r.server.session['exit_enabled'] = true;
+      await r.ready(tickets: [
+        tk('one', enteredAt: r.phone, inside: true),
+        tk('two', enteredAt: r.phone, inside: false),
+        tk('three'),
+        tk('four', state: 'refunded', enteredAt: r.phone, inside: true),
+        tk('five', state: 'cancelled'),
+      ]);
+      addTearDown(r.close);
+      final g = ApiGuestsRepository(r.client, r.engine, r.repo);
+      final list = (await g.listing('s1')).guests;
+      for (final item in {
+        'one': VisitStatus.inside,
+        'two': VisitStatus.exited,
+        'three': VisitStatus.notEntered,
+        'four': VisitStatus.refunded,
+        'five': VisitStatus.cancelled
+      }.entries) {
+        expect(filterGuests(list, visit: item.value).single.ticketId, item.key);
+      }
+      final counts = (await r.engine.copyCounters('o1', 's1'))!;
+      expect(counts.visits.values, everyElement(1));
+      expect(counts.total, 3);
+      expect(counts.entered, 2);
+      final summary = await ApiSessionsRepository(
+              r.client, MemorySessionsCacheStore(),
+              offline: r.engine)
+          .summary('s1');
+      expect(summary.visits, counts.visits);
+      expect(summary.total, 3);
+      expect(summary.entered, 2);
+    });
+
+    test(
+        'an online exit clears the local mark without undoing admission history',
+        () async {
+      final r = Rig();
+      r.server.session['exit_enabled'] = true;
+      await r.ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      final g = ApiGuestsRepository(r.client, r.engine, r.repo);
+      await r.repo.submit('s1', 'CODE-t1');
+      expect((await g.listing('s1')).guests.single.visitStatus,
+          VisitStatus.inside);
+      await r.repo.recordExit('s1', 'CODE-t1');
+      await r.engine.idle;
+      expect((await g.listing('s1')).guests.single.visitStatus,
+          VisitStatus.exited);
+      await r.repo.submit('s1', 'CODE-t1');
+      expect((await g.listing('s1')).guests.single.visitStatus,
+          VisitStatus.inside);
+    });
+
     test('every ticket: numbers, category, seat, VIP, entered with time/gate',
         () async {
       final (r, g) = await rig();

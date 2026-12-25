@@ -53,7 +53,8 @@ class RecordingScan implements ScanRepository, OnlineExitRepository {
   @override
   Future<void> syncNow() async {}
   @override
-  LastAdmission? lastAdmission(String sessionId) => null;
+  LastAdmission? lastAdmission(String sessionId) => last;
+  LastAdmission? last;
   @override
   Future<void> undoLast(String sessionId, String scanId) async {}
   @override
@@ -153,6 +154,20 @@ void main() {
     await settle(tester);
     expect(scan.codes, [a, a]);
     expect(scan.exits, [a]);
+  });
+
+  testWidgets('camera preview survives switching to exit while Undo is visible',
+      (tester) async {
+    final scan = RecordingScan()..last = LastAdmission(label: '180', at: t0);
+    await open(tester, engine: FakeScanEngine(), scan: scan, enableExit: true);
+    final preview = find.byKey(const ValueKey('fake-preview'));
+    final original = tester.element(preview);
+    expect(find.text('Undo'), findsOneWidget);
+    for (final direction in ['exit', 'entry', 'exit']) {
+      await tester.tap(find.byKey(ValueKey('direction-$direction')));
+      await settle(tester);
+      expect(tester.element(preview), same(original));
+    }
   });
 
   testWidgets('exit requires session opt-in', (tester) async {

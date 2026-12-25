@@ -18,12 +18,14 @@ import '../common/error_view.dart';
 List<Guest> filterGuests(
   List<Guest> all, {
   String query = '',
+  VisitStatus? visit,
   bool onlyNotEntered = false,
   bool onlyVip = false,
 }) {
   final q = query.trim().toLowerCase();
   return all.where((g) {
-    if (onlyNotEntered && g.entered) return false;
+    if (visit != null && g.visitStatus != visit) return false;
+    if (onlyNotEntered && (g.entered || g.exited)) return false;
     if (onlyVip && !g.vip) return false;
     if (q.isEmpty) return true;
     return g.name.toLowerCase().contains(q) ||
@@ -48,7 +50,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
   late String _query = widget.initialQuery;
   late final TextEditingController _search =
       TextEditingController(text: widget.initialQuery);
-  bool _notEntered = false;
+  VisitStatus? _visit;
   bool _vip = false;
 
   @override
@@ -126,7 +128,9 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
       msg = switch (e.reason) {
         'wrong_session' => l.reasonWrongSession,
         'already_used' => l.markRefusedUsed,
-        'cancelled' || 'refunded' => l.markRefusedInvalid,
+        'cancelled' => l.reasonCancelled,
+        'refunded' => l.reasonRefunded,
+        'refund_pending' => l.refundPending,
         'copy_expired' || 'not_found' => l.markFailed,
         _ => l.markRefusedOther,
       };
@@ -224,8 +228,12 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
           }
           final session =
               ref.watch(sessionProvider(widget.sessionId)).valueOrNull;
+          final counts = <VisitStatus, int>{};
+          for (final g in data.guests) {
+            counts[g.visitStatus] = (counts[g.visitStatus] ?? 0) + 1;
+          }
           final shown = filterGuests(data.guests,
-              query: _query, onlyNotEntered: _notEntered, onlyVip: _vip);
+              query: _query, visit: _visit, onlyVip: _vip);
           return Column(
             children: [
               if (session != null && !session.isCancelled)
@@ -248,12 +256,27 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
                   child: Wrap(
                     spacing: 8,
                     children: [
-                      FilterChip(
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        label: Text(l.filterNotEntered),
-                        selected: _notEntered,
-                        onSelected: (v) => setState(() => _notEntered = v),
-                      ),
+                      for (final item in {
+                        VisitStatus.notEntered: l.filterNotEntered,
+                        VisitStatus.inside: l.guestInside,
+                        if (session?.exitEnabled == true ||
+                            counts.containsKey(VisitStatus.exited))
+                          VisitStatus.exited: l.guestExited,
+                        if (counts.containsKey(VisitStatus.refunded))
+                          VisitStatus.refunded: l.guestRefunded,
+                        if (counts.containsKey(VisitStatus.cancelled))
+                          VisitStatus.cancelled: l.guestCancelled,
+                      }.entries)
+                        FilterChip(
+                          key: ValueKey('visit-${item.key.name}'),
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          label: Text(item.value),
+                          avatar: FittedBox(
+                              child: Text('${counts[item.key] ?? 0}')),
+                          selected: _visit == item.key,
+                          onSelected: (v) =>
+                              setState(() => _visit = v ? item.key : null),
+                        ),
                       FilterChip(
                         materialTapTargetSize: MaterialTapTargetSize.padded,
                         label: Text(l.filterVip),
@@ -337,21 +360,26 @@ class _GuestTile extends StatelessWidget {
     final cancelled = guest.status == GuestStatus.cancelled;
     final (statusIcon, statusColor) = refunded || cancelled
         ? (Icons.cancel, Tokens.resultRed)
-        : guest.entered
-            ? (Icons.check_circle, Tokens.resultGreen)
-            : (
-                Icons.radio_button_unchecked,
-                Theme.of(context).colorScheme.onSurfaceVariant
-              );
+        : guest.exited
+            ? (Icons.logout, Theme.of(context).colorScheme.primary)
+            : guest.entered
+                ? (Icons.check_circle, Tokens.resultGreen)
+                : (
+                    Icons.radio_button_unchecked,
+                    Theme.of(context).colorScheme.onSurfaceVariant
+                  );
     String statusText;
     if (refunded) {
-      statusText = l.guestRefunded;
+      statusText = l.reasonRefunded;
     } else if (cancelled) {
       statusText = l.guestCancelled;
+    } else if (guest.exited) {
+      statusText = l.guestExited;
     } else if (guest.entered) {
       // "Entered at 19:42 · Door A · Eva"
       final at = guest.enteredAt;
       statusText = [
+        l.guestInside,
         at == null
             ? l.guestEntered
             : l.enteredAt(formatTime(context, venueWall(at, zone))),
@@ -411,7 +439,7 @@ class _GuestTile extends StatelessWidget {
                   onPressed: onMark,
                   child: Text(l.markEntered)),
             ],
-            if (guest.entered && guest.undoable) ...[
+            if (guest.isActive && guest.entered && guest.undoable) ...[
               const SizedBox(height: 8),
               OutlinedButton(
                   style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),

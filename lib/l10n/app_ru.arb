@@ -48,6 +48,8 @@
   "filterNotEntered": "Не вошли",
   "filterVip": "VIP",
   "guestsEmpty": "Гостей не найдено.",
+  "guestInside": "Внутри",
+  "guestExited": "Вышел",
   "guestEntered": "Вошёл",
   "guestNotEntered": "Не вошёл",
   "guestCancelled": "Отменён",

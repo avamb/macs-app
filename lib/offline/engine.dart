@@ -1397,6 +1397,31 @@ class OfflineEngine {
     }
   }
 
+  // An exit keeps the first admission and removes only confirmed local marks.
+  // Never discard an unsent record, even if a refresh races the exit.
+  Future<void> exitConfirmed(
+      String org, String sessionId, String ticketId, String code) async {
+    final identity = _sessionIdentity(org);
+    try {
+      if (!await usable) return;
+      final s = await _open(org, sessionId, identity);
+      _requireSessionIdentity(org, identity);
+      final copy = s.copy;
+      final t = copy?.tickets[ticketId];
+      final own = s.ownEntryAtTicket(ticketId);
+      s.overlay.removeWhere((o) =>
+          (o.ticketId == ticketId || (o.ticketId == null && o.code == code)) &&
+          !s.isQueued(o.scanId));
+      if (copy != null && t != null && copy.session.exitEnabled) {
+        copy.upsert(t.copyWith(
+            inside: false, enteredAt: t.enteredAt ?? t.firstEntry?.at ?? own));
+      }
+      store.save(s);
+    } catch (_) {
+      // The confirmed server response remains authoritative. Sync follows.
+    }
+  }
+
   /// The server ACCEPTED the undo of the entry [targetScanId] (or of the
   /// own entries of [ticketId]): they leave the overlay, and the copy's
   /// entry is taken back only when it is this phone's own one (its time is
@@ -1810,10 +1835,24 @@ class OfflineEngine {
     final c = s.copy;
     if (c == null) return null;
     final entries = s.indexedEntries();
-    final entered = c.tickets.keys
-        .where((id) => s.effectiveTicket(id, index: entries)?.enteredAt != null)
-        .length;
-    return ScanCounters(sessionId, c.tickets.length, entered);
+    final visits = {for (final v in VisitStatus.values) v: 0};
+    for (final t in c.tickets.values) {
+      final status = switch (t.state) {
+        'refunded' => VisitStatus.refunded,
+        'cancelled' => VisitStatus.cancelled,
+        _ => entries.containsKey(t.ticketId) ||
+                t.usedWith(exitEnabled: c.session.exitEnabled)
+            ? VisitStatus.inside
+            : t.enteredAt != null
+                ? VisitStatus.exited
+                : VisitStatus.notEntered,
+      };
+      visits[status] = visits[status]! + 1;
+    }
+    final entered = visits[VisitStatus.inside]! + visits[VisitStatus.exited]!;
+    return ScanCounters(
+        sessionId, entered + visits[VisitStatus.notEntered]!, entered,
+        visits: visits);
   }
 
   bool uploading(String org) => _uploading.contains(org);

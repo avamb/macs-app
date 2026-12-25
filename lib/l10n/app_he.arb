@@ -48,6 +48,8 @@
   "filterNotEntered": "לא נכנסו",
   "filterVip": "VIP",
   "guestsEmpty": "לא נמצאו אורחים.",
+  "guestInside": "בפנים",
+  "guestExited": "יצא",
   "guestEntered": "נכנס",
   "guestNotEntered": "לא נכנס",
   "guestCancelled": "בוטל",

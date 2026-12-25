@@ -150,6 +150,12 @@ class AppLocalizationsHe extends AppLocalizations {
   String get guestsEmpty => 'לא נמצאו אורחים.';
 
   @override
+  String get guestInside => 'בפנים';
+
+  @override
+  String get guestExited => 'יצא';
+
+  @override
   String get guestEntered => 'נכנס';
 
   @override

@@ -155,6 +155,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get guestsEmpty => 'Гостей не найдено.';
 
   @override
+  String get guestInside => 'Внутри';
+
+  @override
+  String get guestExited => 'Вышел';
+
+  @override
   String get guestEntered => 'Вошёл';
 
   @override

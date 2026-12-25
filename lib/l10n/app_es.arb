@@ -48,6 +48,8 @@
   "filterNotEntered": "Sin entrar",
   "filterVip": "VIP",
   "guestsEmpty": "No hay invitados.",
+  "guestInside": "Dentro",
+  "guestExited": "Ha salido",
   "guestEntered": "Entró",
   "guestNotEntered": "Sin entrar",
   "guestCancelled": "Cancelada",

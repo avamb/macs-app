@@ -82,6 +82,8 @@
   "filterNotEntered": "Not entered",
   "filterVip": "VIP",
   "guestsEmpty": "No guests match.",
+  "guestInside": "Inside",
+  "guestExited": "Exited",
   "guestEntered": "Entered",
   "guestNotEntered": "Not entered",
   "guestCancelled": "Cancelled",

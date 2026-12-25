@@ -142,7 +142,9 @@ int? _int(Object? v) => v is num ? v.toInt() : null;
 
 /// The counters of the ticket's session after a scan (appendix B.3).
 class ScanCounters {
-  const ScanCounters(this.sessionId, this.total, this.entered);
+  const ScanCounters(this.sessionId, this.total, this.entered,
+      {this.visits = const {}});
+  final Map<VisitStatus, int> visits;
   final String sessionId;
   final int total;
   final int entered;

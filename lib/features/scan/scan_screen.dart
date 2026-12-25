@@ -705,7 +705,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
         appBar: AppBar(
           title: Text(session?.name ?? l.scanTitle),
           actions: [
-            if (guestsOpen && !_exitMode)
+            if (guestsOpen)
               IconButton(
                 tooltip: l.openGuests,
                 icon: const Icon(Icons.people),
@@ -774,6 +774,37 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                                 style: Theme.of(context).textTheme.bodySmall),
                           ]),
                         )),
+                  if (status != null && status.visits.isNotEmpty)
+                    Material(
+                        color: surface,
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 3),
+                            child: Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 14,
+                                runSpacing: 3,
+                                children: [
+                                  for (final item in {
+                                    VisitStatus.inside: l.guestInside,
+                                    if (session?.exitEnabled == true ||
+                                        (status.visits[VisitStatus.exited] ??
+                                                0) >
+                                            0)
+                                      VisitStatus.exited: l.guestExited,
+                                    VisitStatus.notEntered: l.guestNotEntered,
+                                    VisitStatus.refunded: l.guestRefunded,
+                                    if ((status.visits[VisitStatus.cancelled] ??
+                                            0) >
+                                        0)
+                                      VisitStatus.cancelled: l.guestCancelled,
+                                  }.entries)
+                                    Text(
+                                        '${item.value} · ${status.visits[item.key] ?? 0}',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelLarge),
+                                ]))),
                   if (status != null)
                     Material(
                       color: surface,
@@ -926,7 +957,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                       child: Column(
                         children: [
                           ...top,
+                          // Keep the scanner mounted when the exit banner replaces Undo.
                           Expanded(
+                              key: const ValueKey('camera-column-slot'),
                               child: ConstrainedBox(
                                   constraints: BoxConstraints(
                                       minHeight: box.maxHeight * 0.36),

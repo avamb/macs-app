@@ -134,6 +134,18 @@ class _SummaryScreenState extends ConsumerState<SummaryScreen> {
                   child: Text(l.sessionEnteredOfTotal(s.entered, s.total),
                       style: text.titleLarge),
                 ),
+                if (s.visits.isNotEmpty)
+                  Wrap(spacing: 14, runSpacing: 4, children: [
+                    for (final item in {
+                      VisitStatus.notEntered: l.guestNotEntered,
+                      VisitStatus.inside: l.guestInside,
+                      VisitStatus.exited: l.guestExited,
+                      VisitStatus.refunded: l.guestRefunded,
+                      if ((s.visits[VisitStatus.cancelled] ?? 0) > 0)
+                        VisitStatus.cancelled: l.guestCancelled,
+                    }.entries)
+                      Text('${item.value} · ${s.visits[item.key] ?? 0}')
+                  ]),
                 if (s.updatedAt != null)
                   Text(
                     l.summaryUpdatedAt(

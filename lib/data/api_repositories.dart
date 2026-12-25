@@ -1239,7 +1239,11 @@ class ApiScanRepository
     if (answer.marked) {
       _last = null;
       _marks.remove('$sessionId|${answer.ticket?['ticket_id']}');
-      // Keep local admission overlays until the authoritative copy catches up.
+      final ticket = answer.ticket?['ticket_id'];
+      if (ticket is String) {
+        await _offline?.exitConfirmed(binding.org, sessionId, ticket, code);
+        _requireBinding(binding);
+      }
       unawaited(_offline?.syncSession(binding.org, sessionId, again: true));
     }
     return answer.toResult(code: code);
@@ -1607,6 +1611,7 @@ class ApiScanRepository
     var offlineOff = false;
     var unreadable = 0;
     var copyExpired = false;
+    ScanCounters? localCounts;
     if (e != null && org != null) {
       offlineOff = !await e.usable;
       try {
@@ -1618,10 +1623,12 @@ class ApiScanRepository
       notAccepted = await e.notAccepted(org);
       setAside = await e.setAsideQueues(org);
       syncing = e.uploading(org) && unsynced > 0;
-      c ??= await e.copyCounters(org, sessionId);
+      localCounts = await e.copyCounters(org, sessionId);
+      c ??= localCounts;
       copyExpired = await e.hasExpiredCopy(org, sessionId);
     }
     return ScanStatus(
+      visits: copyExpired ? const {} : localCounts?.visits ?? const {},
       entered: c?.entered ?? 0,
       total: c?.total ?? 0,
       connection: !_online
@@ -1707,14 +1714,17 @@ class ApiGuestsRepository implements GuestsRepository {
       return const GuestListing([], namesIncluded: false, hasCopy: false);
     }
     final guests = <Guest>[
-      for (final g in view.tickets) _guestOf(sessionId, g, view.namesIncluded),
+      for (final g in view.tickets)
+        _guestOf(sessionId, g, view.namesIncluded, view.exitEnabled),
     ]..sort((a, b) => a.displayNumber.compareTo(b.displayNumber));
     return GuestListing(guests, namesIncluded: view.namesIncluded);
   }
 
-  Guest _guestOf(String sessionId, GuestCopyTicket g, bool names) {
+  Guest _guestOf(
+      String sessionId, GuestCopyTicket g, bool names, bool exitEnabled) {
     final t = g.ticket;
-    final entered = t.enteredAt != null;
+    final exited = exitEnabled && t.enteredAt != null && !t.inside;
+    final entered = t.usedWith(exitEnabled: exitEnabled);
     final at = t.firstEntry?.at ?? t.enteredAt;
     return Guest(
       ticketId: t.ticketId,
@@ -1726,6 +1736,7 @@ class ApiGuestsRepository implements GuestsRepository {
       seat: t.seat,
       vip: t.vip,
       entered: entered,
+      exited: exited,
       enteredAt: at,
       enteredGate: t.firstEntry?.gate,
       enteredBy: t.firstEntry?.controllerName,

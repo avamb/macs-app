@@ -48,6 +48,8 @@
   "filterNotEntered": "Nevstoupili",
   "filterVip": "VIP",
   "guestsEmpty": "Žádní hosté.",
+  "guestInside": "Uvnitř",
+  "guestExited": "Odešel",
   "guestEntered": "Vstoupil",
   "guestNotEntered": "Nevstoupil",
   "guestCancelled": "Zrušeno",

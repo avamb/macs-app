@@ -153,6 +153,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get guestsEmpty => 'No hay invitados.';
 
   @override
+  String get guestInside => 'Dentro';
+
+  @override
+  String get guestExited => 'Ha salido';
+
+  @override
   String get guestEntered => 'Entró';
 
   @override
