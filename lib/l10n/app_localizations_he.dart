@@ -517,6 +517,16 @@ class AppLocalizationsHe extends AppLocalizations {
   String get scanModeTitle => 'מצב סריקה';
 
   @override
+  String get entryMode => 'כניסה';
+
+  @override
+  String get uniqueEntriesHint =>
+      'כל כרטיס נספר פעם אחת. יציאה אינה מורידה את המספר.';
+
+  @override
+  String get entryExitHint => 'לחצו על האירוע כדי לבחור כניסה או יציאה.';
+
+  @override
   String get exitMode => 'יציאה';
 
   @override

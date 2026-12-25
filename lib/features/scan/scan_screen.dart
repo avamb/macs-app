@@ -607,6 +607,22 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     await _submit(code, typed: true);
   }
 
+  void _switchDirection(bool exiting) {
+    if (_exitMode == exiting) return;
+    _filter.clear();
+    _wedge.clear();
+    _wedgeAt = null;
+    _exitMode = exiting;
+  }
+
+  void _chooseDirection(bool exiting) {
+    if (_busy) return;
+    setState(() => _switchDirection(exiting));
+    if (!exiting && ref.read(scanModeProvider) == ScanMode.checkOnly) {
+      ref.read(scanModeProvider.notifier).set(ScanMode.instant);
+    }
+  }
+
   Future<void> _pickMode() async {
     if (_busy) return;
     _choosingMode = true;
@@ -624,7 +640,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (!mounted) return;
     setState(() {
       _choosingMode = false;
-      if (picked != null) _exitMode = picked == ScanMode.exit;
+      if (picked != null) _switchDirection(picked == ScanMode.exit);
     });
     if (picked != null && !_exitMode)
       ref.read(scanModeProvider.notifier).set(picked);
@@ -721,6 +737,43 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
               builder: (context, box) {
                 final landscape = box.maxWidth > box.maxHeight;
                 final top = <Widget>[
+                  if (session?.exitEnabled == true || _exitMode)
+                    Material(
+                        color: surface,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                          child: Column(children: [
+                            Row(children: [
+                              for (final exiting in [false, true])
+                                Expanded(
+                                    child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 3),
+                                  child: ChoiceChip(
+                                    key: ValueKey(exiting
+                                        ? 'direction-exit'
+                                        : 'direction-entry'),
+                                    selected: exiting
+                                        ? _exitMode
+                                        : mode != ScanMode.checkOnly &&
+                                            !_exitMode,
+                                    showCheckmark: true,
+                                    label: Center(
+                                        child: Text(
+                                            exiting ? l.exitMode : l.entryMode,
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.bold))),
+                                    onSelected: _busy
+                                        ? null
+                                        : (_) => _chooseDirection(exiting),
+                                  ),
+                                )),
+                            ]),
+                            Text(l.uniqueEntriesHint,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall),
+                          ]),
+                        )),
                   if (status != null)
                     Material(
                       color: surface,

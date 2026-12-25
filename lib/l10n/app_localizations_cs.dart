@@ -529,6 +529,16 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanModeTitle => 'Režim skenování';
 
   @override
+  String get entryMode => 'Vstup';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Každá vstupenka se počítá jednou. Odchod počet nesnižuje.';
+
+  @override
+  String get entryExitHint => 'Klepněte na akci a vyberte Vstup nebo Odchod.';
+
+  @override
   String get exitMode => 'Odchod';
 
   @override

@@ -130,11 +130,37 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 }
 
 void main() {
+  testWidgets(
+      'direction change accepts the same QR immediately even at capacity',
+      (tester) async {
+    final scan = RecordingScan();
+    final engine = FakeScanEngine();
+    await open(tester, engine: engine, scan: scan, enableExit: true);
+    engine.read(a, times: 3, at: t0);
+    await settle(tester);
+    await tester.tap(find.byType(ScanResultView));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('direction-exit')));
+    await settle(tester);
+    engine.read(a, times: 4, at: t0.add(const Duration(milliseconds: 500)));
+    await settle(tester);
+    expect(scan.exits, [a]);
+    await tester.tap(find.byType(ScanResultView));
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('direction-entry')));
+    await settle(tester);
+    engine.read(a, times: 4, at: t0.add(const Duration(seconds: 1)));
+    await settle(tester);
+    expect(scan.codes, [a, a]);
+    expect(scan.exits, [a]);
+  });
+
   testWidgets('exit requires session opt-in', (tester) async {
     await open(tester, engine: FakeScanEngine());
     await tester.tap(find.byKey(const ValueKey('mode-button')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mode-exit')), findsNothing);
+    expect(find.byKey(const ValueKey('direction-exit')), findsNothing);
   });
   testWidgets('online exit stays visible and never submits an entry',
       (tester) async {

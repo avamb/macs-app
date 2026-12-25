@@ -526,6 +526,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanModeTitle => 'Scan mode';
 
   @override
+  String get entryMode => 'Entry';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Each ticket is counted once. Exits do not reduce the count.';
+
+  @override
+  String get entryExitHint => 'Tap the session to choose Entry or Exit.';
+
+  @override
   String get exitMode => 'Exit';
 
   @override

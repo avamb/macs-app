@@ -531,6 +531,17 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanModeTitle => 'Режим сканирования';
 
   @override
+  String get entryMode => 'Вход';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Счётчик показывает, сколько билетов использовали хотя бы раз. При выходе он не уменьшается.';
+
+  @override
+  String get entryExitHint =>
+      'Нажмите на сеанс, чтобы выбрать «Вход» или «Выход».';
+
+  @override
   String get exitMode => 'Выход';
 
   @override

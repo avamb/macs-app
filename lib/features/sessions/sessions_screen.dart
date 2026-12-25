@@ -243,7 +243,8 @@ class _SessionList extends StatelessWidget {
                     subtitle: Text(
                       '$when · ${s.venue}\n'
                       '${s.isCancelled ? l.sessionCancelled : l.sessionEnteredOfTotal(s.entered, s.total)}'
-                      '${s.isCancelled ? "" : "\n$openingLabel · ${formatDateTime(context, opening)}"}',
+                      '${s.isCancelled ? "" : "\n$openingLabel · ${formatDateTime(context, opening)}"}'
+                      '${s.exitEnabled && !s.isCancelled ? "\n${l.entryExitHint}" : ""}',
                       style: s.isCancelled
                           ? TextStyle(
                               color: Theme.of(context).colorScheme.error)

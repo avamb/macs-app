@@ -530,6 +530,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get scanModeTitle => 'Modo de escaneo';
 
   @override
+  String get entryMode => 'Entrada';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Cada entrada se cuenta una vez. Las salidas no reducen el total.';
+
+  @override
+  String get entryExitHint => 'Toca la sesión para elegir Entrada o Salida.';
+
+  @override
   String get exitMode => 'Salida';
 
   @override

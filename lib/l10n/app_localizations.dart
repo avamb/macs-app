@@ -987,6 +987,24 @@ abstract class AppLocalizations {
   /// **'Scan mode'**
   String get scanModeTitle;
 
+  /// No description provided for @entryMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry'**
+  String get entryMode;
+
+  /// No description provided for @uniqueEntriesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each ticket is counted once. Exits do not reduce the count.'**
+  String get uniqueEntriesHint;
+
+  /// No description provided for @entryExitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the session to choose Entry or Exit.'**
+  String get entryExitHint;
+
   /// No description provided for @exitMode.
   ///
   /// In en, this message translates to:
