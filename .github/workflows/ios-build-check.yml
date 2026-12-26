@@ -19,6 +19,10 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Compile the release without signing or publishing
         run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$xcode"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
           flutter config --no-analytics
           flutter pub get --enforce-lockfile
           flutter build ios --release --no-codesign --no-pub --build-name=2.0.1 --build-number=31 --dart-define=APP_VERSION=2.0.1+31
