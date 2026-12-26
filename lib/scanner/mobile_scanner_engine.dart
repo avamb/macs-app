@@ -10,20 +10,23 @@ import 'scan_engine.dart';
 class MobileScannerEngine implements ScanEngine {
   MobileScannerEngine()
       : _controller = MobileScannerController(
+          // Sample more often on iOS without shortening the multi-code guard.
+          detectionTimeoutMs:
+              defaultTargetPlatform == TargetPlatform.iOS ? 150 : 250,
           formats: const [
             BarcodeFormat.ean13,
             BarcodeFormat.ean8,
             BarcodeFormat.upcA,
             BarcodeFormat.qrCode,
+            BarcodeFormat.code128,
           ],
         ) {
     _controller.addListener(_syncTorch);
     _sub = _controller.barcodes.listen((capture) {
-      for (final b in capture.barcodes) {
-        final v = b.rawValue;
-        if (v == null || v.isEmpty) continue;
-        _reads.add(CodeRead(v, _map(b.format), DateTime.now()));
-      }
+      final now = DateTime.now();
+      final frame = CodeRead.fromFrame(capture.barcodes
+          .map((b) => CodeRead(b.rawValue ?? '', _map(b.format), now)));
+      if (frame != null) _reads.add(frame);
     });
   }
 
@@ -51,6 +54,8 @@ class MobileScannerEngine implements ScanEngine {
         return ScanFormat.upcA;
       case BarcodeFormat.ean8:
         return ScanFormat.ean8;
+      case BarcodeFormat.code128:
+        return ScanFormat.code128;
       case BarcodeFormat.qrCode:
         return ScanFormat.qr;
       default:
@@ -87,10 +92,25 @@ class MobileScannerEngine implements ScanEngine {
   Future<void> toggleTorch() => _controller.toggleTorch();
 
   @override
-  Future<void> stop() => _controller.stop();
+  Future<void> stop({bool temporary = false}) {
+    // pause releases the iOS capture session but preserves the preview texture
+    // while the keyboard sheet covers this route.
+    if (temporary && defaultTargetPlatform == TargetPlatform.iOS) {
+      return _controller.pause();
+    }
+    return _controller.stop();
+  }
 
   @override
-  Future<void> start() => _controller.start();
+  Future<void> start() async {
+    if (_controller.value.isRunning || _controller.value.isStarting) return;
+    try {
+      await _controller.start();
+    } on MobileScannerException catch (error) {
+      if (error.errorCode != MobileScannerErrorCode.controllerInitializing &&
+          !_controller.value.isRunning) rethrow;
+    }
+  }
 
   @override
   Future<void> dispose() async {

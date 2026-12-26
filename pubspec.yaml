@@ -3,7 +3,7 @@ description: Arena Sold Out entry control app (rewrite on the Arena API, spec 69
 
 publish_to: 'none'
 
-version: 2.0.0+27
+version: 2.0.1+32
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -20,6 +20,7 @@ dependencies:
   flutter_svg: ^2.0.10
   mobile_scanner: ^7.5.0
   wakelock_plus: ^1.7.0
+  ffi: ^2.2.0
   http: ^1.6.0
   flutter_secure_storage: ^11.2.0
   app_links: ^7.0.0
@@ -51,5 +52,6 @@ flutter:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
+  remove_alpha_ios: true
   image_path: "assets/images/app_launcher_icon.png"
   min_sdk_android: 21 # Android 5.0

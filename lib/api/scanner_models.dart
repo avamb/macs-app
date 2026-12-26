@@ -142,7 +142,9 @@ int? _int(Object? v) => v is num ? v.toInt() : null;
 
 /// The counters of the ticket's session after a scan (appendix B.3).
 class ScanCounters {
-  const ScanCounters(this.sessionId, this.total, this.entered);
+  const ScanCounters(this.sessionId, this.total, this.entered,
+      {this.visits = const {}});
+  final Map<VisitStatus, int> visits;
   final String sessionId;
   final int total;
   final int entered;
@@ -161,6 +163,7 @@ class ScanAnswer {
     this.conflict = false,
     this.timeSuspect = false,
     this.ticket,
+    this.refundedAt,
     this.firstEntry,
     this.allowedGates = const [],
     this.opensAt,
@@ -180,6 +183,7 @@ class ScanAnswer {
   /// The time of the record is not trusted (the phone's clock never synced).
   final bool timeSuspect;
   final Map<String, dynamic>? ticket;
+  final DateTime? refundedAt;
   final Map<String, dynamic>? firstEntry;
   final List<String> allowedGates;
   final DateTime? opensAt;
@@ -243,6 +247,7 @@ class ScanAnswer {
       conflict: pick['conflict'] == true,
       timeSuspect: pick['time_suspect'] == true,
       ticket: t is Map ? t.cast<String, dynamic>() : null,
+      refundedAt: _time(pick['refunded_at']),
       firstEntry: fe is Map ? fe.cast<String, dynamic>() : null,
       allowedGates: [
         if (gates is List)
@@ -270,6 +275,8 @@ class ScanAnswer {
         'sample' => RefusalReason.sample,
         'exit_disabled' => RefusalReason.exitDisabled,
         'not_inside' => RefusalReason.notInside,
+        'not_admission_ticket' => RefusalReason.nonAdmitting,
+        'refund_pending' => RefusalReason.refundPending,
         'undo_too_late' => RefusalReason.undoTooLate,
         'undo_not_yours' => RefusalReason.undoNotYours,
         'nothing_to_undo' => RefusalReason.nothingToUndo,
@@ -309,6 +316,7 @@ class ScanAnswer {
       reason: admitted ? null : reasonOf(reason),
       guest: guest,
       code: code,
+      refundedAt: refundedAt,
       enteredAt: _time(fe?['at']),
       enteredGate: _text(fe?['gate']),
       enteredBy: _text(fe?['controller_name']),

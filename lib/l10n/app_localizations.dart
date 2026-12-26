@@ -326,6 +326,18 @@ abstract class AppLocalizations {
   /// **'Guest list'**
   String get guestsTitle;
 
+  /// No description provided for @multipleCodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Different codes detected. Nothing recorded. Leave only one ticket in view and retry.'**
+  String get multipleCodes;
+
+  /// No description provided for @privateTicketSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket number or barcode'**
+  String get privateTicketSearch;
+
   /// No description provided for @guestsSearchHint.
   ///
   /// In en, this message translates to:
@@ -349,6 +361,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No guests match.'**
   String get guestsEmpty;
+
+  /// No description provided for @guestInside.
+  ///
+  /// In en, this message translates to:
+  /// **'Inside'**
+  String get guestInside;
+
+  /// No description provided for @guestExited.
+  ///
+  /// In en, this message translates to:
+  /// **'Exited'**
+  String get guestExited;
 
   /// No description provided for @guestEntered.
   ///
@@ -662,6 +686,48 @@ abstract class AppLocalizations {
   /// **'Entrance opens at {time}'**
   String reasonGateNotOpen(String time);
 
+  /// No description provided for @entryWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry was not recorded. Ask the guest to wait. Try again when doors open. If admission should have started, contact the organizer and refresh the session.'**
+  String get entryWait;
+
+  /// No description provided for @entryHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How to check tickets'**
+  String get entryHelpTitle;
+
+  /// No description provided for @entryHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the session name and date. Scan the ticket code or find the guest in the list and tap Mark as entered. Let the guest in only after entry is confirmed. Check-only mode does not record entry.'**
+  String get entryHelpBody;
+
+  /// No description provided for @venueClock.
+  ///
+  /// In en, this message translates to:
+  /// **'Venue time'**
+  String get venueClock;
+
+  /// No description provided for @defaultRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Default opening one hour before the start'**
+  String get defaultRule;
+
+  /// No description provided for @entryDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default entrance time'**
+  String get entryDefault;
+
+  /// No description provided for @entryScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Doors open'**
+  String get entryScheduled;
+
   /// No description provided for @reasonGateNotOpenNoTime.
   ///
   /// In en, this message translates to:
@@ -945,6 +1011,66 @@ abstract class AppLocalizations {
   /// **'Scan mode'**
   String get scanModeTitle;
 
+  /// No description provided for @entryMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry'**
+  String get entryMode;
+
+  /// No description provided for @uniqueEntriesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each ticket is counted once. Exits do not reduce the count.'**
+  String get uniqueEntriesHint;
+
+  /// No description provided for @entryExitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the session to choose Entry or Exit.'**
+  String get entryExitHint;
+
+  /// No description provided for @exitMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get exitMode;
+
+  /// No description provided for @exitOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit · Online only'**
+  String get exitOnline;
+
+  /// No description provided for @exitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan when the guest leaves. A confirmed exit permits re-entry. Switch back to entry mode to admit guests.'**
+  String get exitHint;
+
+  /// No description provided for @exitDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit recorded. Re-entry allowed'**
+  String get exitDone;
+
+  /// No description provided for @exitDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit refused'**
+  String get exitDenied;
+
+  /// No description provided for @exitUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit not confirmed'**
+  String get exitUnknown;
+
+  /// No description provided for @exitRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your connection, sync entries and scan again in Exit mode.'**
+  String get exitRetry;
+
   /// No description provided for @scanModeInstant.
   ///
   /// In en, this message translates to:
@@ -1008,13 +1134,13 @@ abstract class AppLocalizations {
   /// No description provided for @scanManualTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enter a code or ticket number'**
+  /// **'Enter the code on the ticket'**
   String get scanManualTitle;
 
   /// No description provided for @scanManualField.
   ///
   /// In en, this message translates to:
-  /// **'Code or ticket number'**
+  /// **'Ticket code'**
   String get scanManualField;
 
   /// No description provided for @scanManualSubmit.
@@ -1089,6 +1215,30 @@ abstract class AppLocalizations {
   /// **'Exit is not enabled for this session'**
   String get reasonExitDisabled;
 
+  /// No description provided for @refundPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund in progress. Do not admit. Contact the organizer.'**
+  String get refundPending;
+
+  /// No description provided for @nonAdmitting.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is for merchandise. Ask for the event admission ticket.'**
+  String get nonAdmitting;
+
+  /// No description provided for @pairAfterScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the session and open the link again to connect another organization.'**
+  String get pairAfterScan;
+
+  /// No description provided for @retryRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get retryRejected;
+
   /// No description provided for @reasonNotInside.
   ///
   /// In en, this message translates to:
@@ -1128,13 +1278,13 @@ abstract class AppLocalizations {
   /// No description provided for @passClosedBody.
   ///
   /// In en, this message translates to:
-  /// **'Scanning is switched off for this pass. Ask the organizer if you still need access.'**
+  /// **'Your pass expired or the organizer closed it. Scanning has stopped. Ask the organizer to extend your pass or issue a new one. To reconnect, open their link or enter the 8-character code.'**
   String get passClosedBody;
 
   /// No description provided for @passClosedBanner.
   ///
   /// In en, this message translates to:
-  /// **'This pass is closed. Scanning is off.'**
+  /// **'Your pass expired or was closed. Ask the organizer to extend it or issue a new pass.'**
   String get passClosedBanner;
 
   /// No description provided for @undoLast.

@@ -99,6 +99,8 @@ enum SessionBucket { today, upcoming, past }
 
 enum GuestStatus { valid, refunded, cancelled }
 
+enum VisitStatus { notEntered, inside, exited, refunded, cancelled }
+
 class Guest {
   const Guest({
     required this.ticketId,
@@ -109,6 +111,8 @@ class Guest {
     this.seat,
     this.vip = false,
     this.entered = false,
+    this.exited = false,
+    this.refundedAt,
     this.enteredAt,
     this.enteredGate,
     this.enteredBy,
@@ -137,6 +141,17 @@ class Guest {
   final String? seat;
   final bool vip;
   final bool entered;
+  final bool exited;
+  VisitStatus get visitStatus => switch (status) {
+        GuestStatus.refunded => VisitStatus.refunded,
+        GuestStatus.cancelled => VisitStatus.cancelled,
+        GuestStatus.valid => exited
+            ? VisitStatus.exited
+            : entered
+                ? VisitStatus.inside
+                : VisitStatus.notEntered,
+      };
+  final DateTime? refundedAt;
   final DateTime? enteredAt;
 
   /// Entrance and scanner name of the first pass.
@@ -187,6 +202,8 @@ class Guest {
         seat: seat,
         vip: vip,
         entered: entered ?? this.entered,
+        exited: entered == null && exited,
+        refundedAt: refundedAt,
         enteredAt: enteredAt ?? this.enteredAt,
         enteredGate: enteredGate ?? this.enteredGate,
         enteredBy: enteredBy ?? this.enteredBy,
@@ -235,6 +252,8 @@ enum RefusalReason {
 
   /// `exit` of a ticket that never entered.
   notInside,
+  nonAdmitting,
+  refundPending,
 
   /// An undo after the server's window ended (`undo_too_late`).
   undoTooLate,
@@ -263,6 +282,7 @@ class ScanResult {
     this.reason,
     this.guest,
     this.code,
+    this.refundedAt,
     this.enteredAt,
     this.enteredGate,
     this.enteredBy,
@@ -305,6 +325,7 @@ class ScanResult {
   final String? code;
 
   /// For [RefusalReason.alreadyUsed]: when, where and by whom the first pass was.
+  final DateTime? refundedAt;
   final DateTime? enteredAt;
   final String? enteredGate;
   final String? enteredBy;
@@ -350,7 +371,9 @@ class LastAdmission {
 enum LinkState { online, offline, syncing }
 
 class ScanStatus {
+  final Map<VisitStatus, int> visits;
   const ScanStatus({
+    this.visits = const {},
     required this.entered,
     required this.total,
     required this.connection,
@@ -582,6 +605,7 @@ class SessionSummary {
     required this.byGate,
     required this.recent,
     this.conflicts = 0,
+    this.visits = const {},
     this.entered = 0,
     this.total = 0,
     this.updatedAt,
@@ -595,12 +619,14 @@ class SessionSummary {
         byGate = const [],
         recent = const [],
         conflicts = 0,
+        visits = const {},
         entered = 0,
         total = 0,
         updatedAt = null,
         hasCopy = false,
         namesIncluded = false;
 
+  final Map<VisitStatus, int> visits;
   final List<SummaryRow> byCategory;
   final List<GateCount> byGate;
   final List<RecentScan> recent;

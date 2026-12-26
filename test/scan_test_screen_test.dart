@@ -32,7 +32,7 @@ class FakeEngine implements ScanEngine {
   @override
   Future<void> start() async => starts++;
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop({bool temporary = false}) async => stops++;
   @override
   Future<void> dispose() async => controller.close();
 }

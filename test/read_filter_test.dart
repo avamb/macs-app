@@ -14,6 +14,80 @@ void main() {
   final t0 = DateTime(2026, 11, 28, 12);
   final a = ean('210000100001');
   final b = ean('210000100002');
+  test('guard waits for stable reads and records only conflict type', () {
+    final events = <bool>[];
+    final filter = ReadFilter(
+        confirmations: 3,
+        stability: const Duration(milliseconds: 450),
+        maxGap: const Duration(milliseconds: 800),
+        onConflict: events.add);
+    CodeRead raw(String value, int ms, [ScanFormat format = ScanFormat.qr]) =>
+        CodeRead(value, format, t0.add(Duration(milliseconds: ms)));
+    expect(filter.accept(raw(a, 0)), isNull);
+    expect(filter.accept(raw(a, 100, ScanFormat.code128)), isNull);
+    expect(filter.accept(raw(a, 449)), isNull);
+    expect(filter.accept(raw(b, 450)), isNull);
+    expect(events, [false]);
+    filter.accept(CodeRead.ambiguous(t0), busy: true);
+    expect(events, [false]);
+    filter.accept(CodeRead.ambiguous(t0));
+    expect(events, [false, true]);
+    expect(filter.accept(raw(a, 500)), isNull);
+    expect(filter.accept(raw(b, 1301)), isNull);
+    expect(filter.accept(raw(b, 1500, ScanFormat.code128)), isNull);
+    expect(filter.accept(raw(b, 1751)), b);
+    expect(events, [false, true]);
+  });
+
+  test('one confirmation per frame for equal QR, EAN and Code 128', () {
+    final filter = ReadFilter();
+    final qr = CodeRead(a, ScanFormat.qr, t0);
+    for (final format in [
+      ScanFormat.qr,
+      ScanFormat.ean13,
+      ScanFormat.code128
+    ]) {
+      filter.clear();
+      final bar = CodeRead(a, format, t0);
+      final first = CodeRead.fromFrame([bar, qr])!;
+      expect(first.ambiguous, isFalse);
+      expect(filter.accept(first, busy: false), isNull);
+      expect(filter.accept(CodeRead.fromFrame([qr, bar])!, busy: false), a);
+    }
+    expect(CodeRead.fromFrame([]), isNull);
+    expect(CodeRead.fromFrame([CodeRead('  ', ScanFormat.qr, t0)]), isNull);
+    expect(
+        CodeRead.fromFrame([
+          CodeRead('0036000291452', ScanFormat.qr, t0),
+          CodeRead('036000291452', ScanFormat.upcA, t0)
+        ])!
+            .ambiguous,
+        isFalse);
+  });
+  test(
+      'different QR, EAN and Code 128 block in either order and reset confirmation',
+      () {
+    final qr = CodeRead(a, ScanFormat.qr, t0);
+    for (final format in [
+      ScanFormat.qr,
+      ScanFormat.ean13,
+      ScanFormat.code128
+    ]) {
+      final bar = CodeRead(b, format, t0);
+      for (final reads in [
+        [qr, bar],
+        [bar, qr],
+        [qr, qr, bar]
+      ]) {
+        final filter = ReadFilter();
+        expect(filter.accept(qr, busy: false), isNull);
+        final frame = CodeRead.fromFrame(reads)!;
+        expect(frame.ambiguous, isTrue);
+        expect(filter.accept(frame, busy: false), isNull);
+        expect(filter.accept(qr, busy: false), isNull);
+      }
+    }
+  });
 
   CodeRead read(String v, int ms, {ScanFormat f = ScanFormat.ean13}) =>
       CodeRead(v, f, t0.add(Duration(milliseconds: ms)));

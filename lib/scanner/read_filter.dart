@@ -25,11 +25,19 @@ class ReadFilter {
     this.confirmations = defaultConfirmations,
     this.repeatWindow = defaultRepeatWindow,
     this.maxGap = defaultMaxGap,
+    this.stability,
+    this.onConflict,
   });
 
   static const defaultConfirmations = 2;
   static const defaultRepeatWindow = Duration(seconds: 3);
   static const defaultMaxGap = Duration(milliseconds: 1200);
+
+  /// When enabled, require stable sightings before submitting. No timer
+  /// may submit a ticket that has already left the frame.
+  final Duration? stability;
+  final void Function(bool sameFrame)? onConflict;
+  DateTime? _firstAt;
 
   final int confirmations;
   final Duration repeatWindow;
@@ -45,7 +53,21 @@ class ReadFilter {
   /// flight) nothing is returned, but a code that just became a scan stays
   /// suppressed while it is still being read.
   String? accept(CodeRead read, {bool busy = false}) {
+    if (read.ambiguous) {
+      _reset();
+      if (!busy) onConflict?.call(true);
+      return null;
+    }
     final value = _valueOf(read);
+    if (!busy &&
+        stability != null &&
+        _streakAt != null &&
+        read.at.difference(_streakAt!).abs() <= maxGap &&
+        value != _streakCode) {
+      _reset();
+      onConflict?.call(false);
+      return null;
+    }
     final cls = _classOf(value, read.format);
     if (cls == ReadClass.badChecksum || cls == ReadClass.truncated) {
       // A bad read is still a read of something else: it breaks the streak,
@@ -69,10 +91,12 @@ class ReadFilter {
     final continues = _streakCode == value &&
         _streakAt != null &&
         at.difference(_streakAt!) <= maxGap;
+    if (!continues) _firstAt = at;
     _streak = continues ? _streak + 1 : 1;
     _streakCode = value;
     _streakAt = at;
     if (_streak < confirmations) return null;
+    if (stability != null && at.difference(_firstAt!) < stability!) return null;
     _held[value] = at;
     _reset();
     return value;
@@ -121,7 +145,10 @@ class ReadFilter {
   bool _within(DateTime at, DateTime held) =>
       at.difference(held).abs() < repeatWindow;
 
+  void resetCandidate() => _reset();
+
   void _reset() {
+    _firstAt = null;
     _streakCode = null;
     _streak = 0;
     _streakAt = null;

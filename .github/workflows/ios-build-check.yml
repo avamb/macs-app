@@ -1,0 +1,33 @@
+name: iOS build check
+on:
+  push:
+    branches: [codex/mobile-201]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.41.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Compile the release without signing or publishing
+        run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$xcode"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          flutter config --no-analytics
+          flutter pub get --enforce-lockfile
+          flutter build ios --release --no-codesign --no-pub --build-name=2.0.1 --build-number=32 --dart-define=APP_VERSION=2.0.1+32
+          app=build/ios/iphoneos/Runner.app
+          test -x "$app/Runner"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 2.0.1
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 32
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.arenasoldout.macs

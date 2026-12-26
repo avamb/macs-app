@@ -138,6 +138,13 @@ class AppLocalizationsHe extends AppLocalizations {
   String get guestsTitle => 'רשימת אורחים';
 
   @override
+  String get multipleCodes =>
+      'זוהו קודים שונים. לא נרשם דבר. השאירו כרטיס אחד בתמונה ונסו שוב.';
+
+  @override
+  String get privateTicketSearch => 'מספר כרטיס או ברקוד';
+
+  @override
   String get guestsSearchHint => 'שם, הזמנה או מספר כרטיס';
 
   @override
@@ -148,6 +155,12 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get guestsEmpty => 'לא נמצאו אורחים.';
+
+  @override
+  String get guestInside => 'בפנים';
+
+  @override
+  String get guestExited => 'יצא';
 
   @override
   String get guestEntered => 'נכנס';
@@ -336,6 +349,29 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'הכניסה לא נרשמה. בקשו מהאורח להמתין ובדקו שוב לאחר פתיחת הדלתות. אם הכניסה כבר אמורה להיות פתוחה, פנו למארגן ורעננו את הנתונים.';
+
+  @override
+  String get entryHelpTitle => 'איך בודקים כרטיסים';
+
+  @override
+  String get entryHelpBody =>
+      'בדקו את השם והתאריך של האירוע. סרקו את הקוד או מצאו את האורח ברשימה וסמנו כניסה. אפשרו כניסה רק אחרי אישור. מצב בדיקה בלבד אינו רושם כניסה.';
+
+  @override
+  String get venueClock => 'זמן מקומי באולם';
+
+  @override
+  String get defaultRule => 'ברירת המחדל היא שעה לפני ההתחלה';
+
+  @override
+  String get entryDefault => 'שעת כניסה כברירת מחדל';
+
+  @override
+  String get entryScheduled => 'פתיחת דלתות';
+
+  @override
   String get reasonGateNotOpenNoTime => 'הכניסה עדיין לא נפתחה';
 
   @override
@@ -494,6 +530,39 @@ class AppLocalizationsHe extends AppLocalizations {
   String get scanModeTitle => 'מצב סריקה';
 
   @override
+  String get entryMode => 'כניסה';
+
+  @override
+  String get uniqueEntriesHint =>
+      'כל כרטיס נספר פעם אחת. יציאה אינה מורידה את המספר.';
+
+  @override
+  String get entryExitHint => 'לחצו על האירוע כדי לבחור כניסה או יציאה.';
+
+  @override
+  String get exitMode => 'יציאה';
+
+  @override
+  String get exitOnline => 'יציאה · בחיבור לרשת בלבד';
+
+  @override
+  String get exitHint =>
+      'סרקו את הכרטיס כשהאורח יוצא. אישור היציאה מאפשר כניסה חוזרת. כדי להכניס אורחים חזרו למצב כניסה.';
+
+  @override
+  String get exitDone => 'היציאה נרשמה. ניתן להיכנס שוב';
+
+  @override
+  String get exitDenied => 'היציאה נדחתה';
+
+  @override
+  String get exitUnknown => 'היציאה לא אושרה';
+
+  @override
+  String get exitRetry =>
+      'בדקו את החיבור, סנכרנו את הכניסות וסרקו שוב במצב יציאה.';
+
+  @override
   String get scanModeInstant => 'מיידי';
 
   @override
@@ -526,10 +595,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get scanManualButton => 'הזנת קוד';
 
   @override
-  String get scanManualTitle => 'הזינו קוד או מספר כרטיס';
+  String get scanManualTitle => 'הקלדת הקוד שעל הכרטיס';
 
   @override
-  String get scanManualField => 'קוד או מספר כרטיס';
+  String get scanManualField => 'קוד הכרטיס';
 
   @override
   String get scanManualSubmit => 'בדיקה';
@@ -572,6 +641,19 @@ class AppLocalizationsHe extends AppLocalizations {
   String get reasonExitDisabled => 'היציאה אינה מופעלת באירוע זה';
 
   @override
+  String get refundPending => 'ההחזר בטיפול. אין לאפשר כניסה. פנו למארגן.';
+
+  @override
+  String get nonAdmitting => 'זהו קוד למוצר. בקשו את כרטיס הכניסה לאירוע.';
+
+  @override
+  String get pairAfterScan =>
+      'סגרו את האירוע ופתחו שוב את הקישור לחיבור ארגון אחר.';
+
+  @override
+  String get retryRejected => 'שליחה חוזרת';
+
+  @override
   String get reasonNotInside => 'הכרטיס הזה לא נכנס';
 
   @override
@@ -591,10 +673,11 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'הסריקה כבויה עבור הרשאה זו. אם עדיין נדרשת לכם גישה, פנו למארגן.';
+      'תוקף האישור פג או שהמארגן ביטל אותו. הסריקה נעצרה. יש לבקש מהמארגן להאריך את תוקף האישור או להנפיק אישור חדש. כדי להתחבר מחדש יש לפתוח את הקישור מהמארגן או להזין את הקוד בן 8 התווים.';
 
   @override
-  String get passClosedBanner => 'ההרשאה נסגרה. הסריקה כבויה.';
+  String get passClosedBanner =>
+      'תוקף האישור פג או שהגישה נסגרה. יש לבקש מהמארגן להאריך את התוקף או להנפיק אישור חדש.';
 
   @override
   String undoLast(String label) {

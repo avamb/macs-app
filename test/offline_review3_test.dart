@@ -148,6 +148,44 @@ void main() {
 
   group('P2-1: names follow the clock state', () {
     test(
+        'server time recovers: names are erased at once, in memory '
+        'and on disk', () async {
+      var wall = _t0;
+      var elapsed = Duration.zero;
+      final r = Rig();
+      r.server
+        ..namesIncluded = true
+        ..namesEraseAt = _t0.add(const Duration(hours: 2));
+      await r.client.init();
+      r.server.tickets = [tk('t1', holder: 'Jane Doe')];
+      final c = ServerClock(now: () => wall, elapsed: () => elapsed);
+      final e = OfflineEngine(
+          client: r.client,
+          store: r.store,
+          clock: c,
+          now: () => r.phone,
+          downloader: CopyDownloader(r.client));
+      await e.syncSession('o1', 's1');
+      expect(r.copy.tickets['t1']!.holderName, 'Jane Doe');
+      // set back by hand: the planned 2 h would now run against a wrong clock
+      wall = wall.add(const Duration(minutes: 5));
+      elapsed += const Duration(seconds: 5);
+      expect(c.synced, isFalse); // whoever reads the clock next notices
+      expect(r.copy.tickets['t1']!.holderName, isNull);
+      expect(r.copy.namesIncluded, isFalse);
+      await e.idle;
+      final s =
+          await OfflineStore(files: r.files, keys: r.keys).state('o1', 's1');
+      expect(s.copy!.tickets['t1']!.holderName, isNull);
+      r.phone = wall;
+      c.observe(wall, receivedAt: wall);
+      await e.syncSession('o1', 's1');
+      expect(r.copy.tickets['t1']!.holderName, 'Jane Doe');
+      e.dispose();
+      await r.close();
+    });
+
+    test(
         'the wall clock moves by hand: names are erased at once, in memory '
         'and on disk', () async {
       var wall = _t0;

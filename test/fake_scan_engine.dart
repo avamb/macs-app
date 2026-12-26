@@ -40,7 +40,12 @@ class FakeScanEngine implements ScanEngine {
   }
 
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop({bool temporary = false}) async {
+    stops++;
+    if (temporary && holdPause != null) await holdPause!.future;
+  }
+
+  Completer<void>? holdPause;
   @override
   Future<void> dispose() async {
     disposed = true;

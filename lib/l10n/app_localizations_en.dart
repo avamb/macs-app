@@ -140,6 +140,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestsTitle => 'Guest list';
 
   @override
+  String get multipleCodes =>
+      'Different codes detected. Nothing recorded. Leave only one ticket in view and retry.';
+
+  @override
+  String get privateTicketSearch => 'Ticket number or barcode';
+
+  @override
   String get guestsSearchHint => 'Name, order or ticket number';
 
   @override
@@ -150,6 +157,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guestsEmpty => 'No guests match.';
+
+  @override
+  String get guestInside => 'Inside';
+
+  @override
+  String get guestExited => 'Exited';
 
   @override
   String get guestEntered => 'Entered';
@@ -339,6 +352,29 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Entry was not recorded. Ask the guest to wait. Try again when doors open. If admission should have started, contact the organizer and refresh the session.';
+
+  @override
+  String get entryHelpTitle => 'How to check tickets';
+
+  @override
+  String get entryHelpBody =>
+      'Check the session name and date. Scan the ticket code or find the guest in the list and tap Mark as entered. Let the guest in only after entry is confirmed. Check-only mode does not record entry.';
+
+  @override
+  String get venueClock => 'Venue time';
+
+  @override
+  String get defaultRule => 'Default opening one hour before the start';
+
+  @override
+  String get entryDefault => 'Default entrance time';
+
+  @override
+  String get entryScheduled => 'Doors open';
+
+  @override
   String get reasonGateNotOpenNoTime => 'Entrance is not open yet';
 
   @override
@@ -503,6 +539,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanModeTitle => 'Scan mode';
 
   @override
+  String get entryMode => 'Entry';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Each ticket is counted once. Exits do not reduce the count.';
+
+  @override
+  String get entryExitHint => 'Tap the session to choose Entry or Exit.';
+
+  @override
+  String get exitMode => 'Exit';
+
+  @override
+  String get exitOnline => 'Exit · Online only';
+
+  @override
+  String get exitHint =>
+      'Scan when the guest leaves. A confirmed exit permits re-entry. Switch back to entry mode to admit guests.';
+
+  @override
+  String get exitDone => 'Exit recorded. Re-entry allowed';
+
+  @override
+  String get exitDenied => 'Exit refused';
+
+  @override
+  String get exitUnknown => 'Exit not confirmed';
+
+  @override
+  String get exitRetry =>
+      'Check your connection, sync entries and scan again in Exit mode.';
+
+  @override
   String get scanModeInstant => 'Instant';
 
   @override
@@ -538,10 +607,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanManualButton => 'Enter code';
 
   @override
-  String get scanManualTitle => 'Enter a code or ticket number';
+  String get scanManualTitle => 'Enter the code on the ticket';
 
   @override
-  String get scanManualField => 'Code or ticket number';
+  String get scanManualField => 'Ticket code';
 
   @override
   String get scanManualSubmit => 'Check';
@@ -584,6 +653,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reasonExitDisabled => 'Exit is not enabled for this session';
 
   @override
+  String get refundPending =>
+      'Refund in progress. Do not admit. Contact the organizer.';
+
+  @override
+  String get nonAdmitting =>
+      'This code is for merchandise. Ask for the event admission ticket.';
+
+  @override
+  String get pairAfterScan =>
+      'Close the session and open the link again to connect another organization.';
+
+  @override
+  String get retryRejected => 'Send again';
+
+  @override
   String get reasonNotInside => 'This ticket has not entered';
 
   @override
@@ -604,10 +688,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'Scanning is switched off for this pass. Ask the organizer if you still need access.';
+      'Your pass expired or the organizer closed it. Scanning has stopped. Ask the organizer to extend your pass or issue a new one. To reconnect, open their link or enter the 8-character code.';
 
   @override
-  String get passClosedBanner => 'This pass is closed. Scanning is off.';
+  String get passClosedBanner =>
+      'Your pass expired or was closed. Ask the organizer to extend it or issue a new pass.';
 
   @override
   String undoLast(String label) {

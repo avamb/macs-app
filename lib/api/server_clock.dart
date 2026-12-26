@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'boot_clock_stub.dart' if (dart.library.io) 'boot_clock_io.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -84,7 +85,7 @@ class ServerClock {
     DateTime Function()? now,
     Duration Function()? elapsed,
   })  : _now = now ?? DateTime.now,
-        _elapsed = elapsed ?? Stopwatch().elapsedFn() {
+        _elapsed = elapsed ?? bootClock() ?? Stopwatch().elapsedFn() {
     if (store == null) _restored.complete();
   }
 

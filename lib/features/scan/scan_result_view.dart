@@ -23,6 +23,7 @@ class ScanResultView extends StatefulWidget {
     this.canSeeGuestName = false,
     this.autoClose = true,
     this.checkOnly = false,
+    this.exitMode = false,
     this.venueTimezone = '',
   });
 
@@ -43,6 +44,7 @@ class ScanResultView extends StatefulWidget {
   /// "Check only" mode: nothing was marked as entered. Every result says so,
   /// and a yellow one has no decision buttons (there is nothing to store).
   final bool checkOnly;
+  final bool exitMode;
 
   /// IANA zone of the session's venue; times are shown in it. Empty means
   /// the phone's own zone.
@@ -86,6 +88,8 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.unknown => Icons.help_outline,
         RefusalReason.exitDisabled => Icons.logout,
         RefusalReason.notInside => Icons.login,
+        RefusalReason.nonAdmitting => Icons.shopping_bag,
+        RefusalReason.refundPending => Icons.hourglass_top,
         RefusalReason.undoTooLate => Icons.timer_off,
         RefusalReason.undoNotYours => Icons.person_off,
         RefusalReason.nothingToUndo => Icons.remove_circle_outline,
@@ -99,7 +103,12 @@ class ScanResultView extends StatefulWidget {
           {String venueTimezone = ''}) =>
       switch (r.reason!) {
         RefusalReason.alreadyUsed => l.reasonUsed,
-        RefusalReason.refunded => l.reasonRefunded,
+        RefusalReason.refunded => refundDetails(
+            context,
+            l.reasonRefunded,
+            r.refundedAt == null
+                ? null
+                : venueWall(r.refundedAt!, venueTimezone)),
         RefusalReason.cancelled => l.reasonCancelled,
         RefusalReason.wrongSession => l.reasonWrongSession,
         RefusalReason.wrongGate => l.reasonWrongGate(r.gate ?? ''),
@@ -111,6 +120,8 @@ class ScanResultView extends StatefulWidget {
         RefusalReason.unknown => l.reasonUnknown,
         RefusalReason.exitDisabled => l.reasonExitDisabled,
         RefusalReason.notInside => l.reasonNotInside,
+        RefusalReason.nonAdmitting => l.nonAdmitting,
+        RefusalReason.refundPending => l.refundPending,
         RefusalReason.undoTooLate => l.undoTooLate,
         RefusalReason.undoNotYours => l.undoNotYours,
         RefusalReason.nothingToUndo => l.undoNothing,
@@ -174,12 +185,17 @@ class _ScanResultViewState extends State<ScanResultView> {
     final result = widget.result;
     final (bg, fg, icon) = ScanResultView.styleFor(result.verdict);
     final checkOnly = widget.checkOnly;
-    final word =
-        ScanResultView.wordFor(l, result.verdict, checkOnly: checkOnly);
+    final word = widget.exitMode
+        ? (result.verdict == ScanVerdict.admitted ? l.exitDone : l.exitDenied)
+        : ScanResultView.wordFor(l, result.verdict, checkOnly: checkOnly);
     final reason = result.reason == null
         ? null
         : ScanResultView.reasonFor(context, l, result,
             venueTimezone: widget.venueTimezone);
+    final openingDate = result.reason == RefusalReason.gateNotOpen &&
+            result.opensAt != null
+        ? formatDate(context, venueWall(result.opensAt!, widget.venueTimezone))
+        : null;
     final guest = result.guest;
     final text = Theme.of(context).textTheme;
     final decision = result.verdict == ScanVerdict.needsDecision && !checkOnly;
@@ -189,6 +205,7 @@ class _ScanResultViewState extends State<ScanResultView> {
       if (checkOnly) l.checkOnlyBanner,
       word,
       if (reason != null) reason,
+      if (openingDate != null) openingDate,
       if (result.decidedByPhone) l.resultByPhone,
       if (result.timeSuspect) l.resultTimeSuspect,
       if (decision) l.decisionHint,
@@ -277,6 +294,15 @@ class _ScanResultViewState extends State<ScanResultView> {
                       size: 32, color: fg),
                   const SizedBox(height: 4),
                   Text(reason, style: text.headlineSmall?.copyWith(color: fg)),
+                  if (openingDate != null)
+                    Text(openingDate,
+                        style: text.titleLarge?.copyWith(color: fg)),
+                  if (result.reason == RefusalReason.gateNotOpen) ...[
+                    if (openingDate != null) Text(l.venueClock),
+                    const SizedBox(height: 12),
+                    Text(l.entryWait,
+                        style: text.bodyLarge?.copyWith(color: fg)),
+                  ],
                 ],
                 if (result.decidedByPhone) ...[
                   const SizedBox(height: 12),
@@ -443,7 +469,9 @@ class _ScanResultViewState extends State<ScanResultView> {
 
 /// The scan got no answer: neither green nor red. The person scans again.
 class ScanNotConfirmedView extends StatelessWidget {
-  const ScanNotConfirmedView({super.key, required this.onDismiss});
+  const ScanNotConfirmedView(
+      {super.key, required this.onDismiss, this.exitMode = false});
+  final bool exitMode;
   final VoidCallback onDismiss;
 
   @override
@@ -456,7 +484,8 @@ class ScanNotConfirmedView extends StatelessWidget {
       child: Semantics(
         container: true,
         liveRegion: true,
-        label: '${l.scanNotConfirmedTitle}. ${l.scanNotConfirmedBody}',
+        label:
+            '${(exitMode ? l.exitUnknown : l.scanNotConfirmedTitle)}. ${(exitMode ? l.exitRetry : l.scanNotConfirmedBody)}',
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -467,14 +496,14 @@ class ScanNotConfirmedView extends StatelessWidget {
                   Icon(Icons.cloud_off, size: 96, color: scheme.onSurface),
                   const SizedBox(height: 16),
                   Text(
-                    l.scanNotConfirmedTitle,
+                    (exitMode ? l.exitUnknown : l.scanNotConfirmedTitle),
                     textAlign: TextAlign.center,
                     style: text.headlineLarge?.copyWith(
                         color: scheme.onSurface, fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    l.scanNotConfirmedBody,
+                    (exitMode ? l.exitRetry : l.scanNotConfirmedBody),
                     textAlign: TextAlign.center,
                     style: text.titleLarge?.copyWith(color: scheme.onSurface),
                   ),

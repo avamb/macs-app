@@ -18,6 +18,8 @@ class ApiException implements Exception {
   /// From the `Retry-After` header, when the server sent one.
   final Duration? retryAfter;
 
+  bool get isUnconfirmed => code.isEmpty || code == 'unknown';
+
   bool get isServerError => status >= 500;
 
   @override

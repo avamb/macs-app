@@ -141,6 +141,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get guestsTitle => 'Lista de invitados';
 
   @override
+  String get multipleCodes =>
+      'Hay códigos distintos. No se registró nada. Deja una sola entrada en la imagen y vuelve a intentarlo.';
+
+  @override
+  String get privateTicketSearch => 'Número de entrada o código de barras';
+
+  @override
   String get guestsSearchHint => 'Nombre, pedido o número de entrada';
 
   @override
@@ -151,6 +158,12 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get guestsEmpty => 'No hay invitados.';
+
+  @override
+  String get guestInside => 'Dentro';
+
+  @override
+  String get guestExited => 'Ha salido';
 
   @override
   String get guestEntered => 'Entró';
@@ -340,6 +353,29 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Entrada no registrada. Pide al visitante que espere. Vuelve a comprobar el billete al abrir las puertas. Si ya deberían estar abiertas, contacta con el organizador y actualiza la sesión.';
+
+  @override
+  String get entryHelpTitle => 'Cómo comprobar entradas';
+
+  @override
+  String get entryHelpBody =>
+      'Comprueba la sesión y la fecha. Escanea el código o busca al visitante en la lista y marca la entrada. Deja pasar solo después de confirmar el acceso. El modo de consulta no registra la entrada.';
+
+  @override
+  String get venueClock => 'Hora local del recinto';
+
+  @override
+  String get defaultRule => 'Por defecto, una hora antes del inicio';
+
+  @override
+  String get entryDefault => 'Hora de acceso predeterminada';
+
+  @override
+  String get entryScheduled => 'Apertura de puertas';
+
+  @override
   String get reasonGateNotOpenNoTime => 'El acceso aún no está abierto';
 
   @override
@@ -507,6 +543,39 @@ class AppLocalizationsEs extends AppLocalizations {
   String get scanModeTitle => 'Modo de escaneo';
 
   @override
+  String get entryMode => 'Entrada';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Cada entrada se cuenta una vez. Las salidas no reducen el total.';
+
+  @override
+  String get entryExitHint => 'Toca la sesión para elegir Entrada o Salida.';
+
+  @override
+  String get exitMode => 'Salida';
+
+  @override
+  String get exitOnline => 'Salida · Solo en línea';
+
+  @override
+  String get exitHint =>
+      'Escanea cuando el visitante salga. Una salida confirmada permite volver a entrar. Cambia al modo de entrada para admitir visitantes.';
+
+  @override
+  String get exitDone => 'Salida registrada. Puede volver a entrar';
+
+  @override
+  String get exitDenied => 'Salida denegada';
+
+  @override
+  String get exitUnknown => 'Salida sin confirmar';
+
+  @override
+  String get exitRetry =>
+      'Comprueba la conexión, sincroniza los accesos y vuelve a escanear en modo Salida.';
+
+  @override
   String get scanModeInstant => 'Instantáneo';
 
   @override
@@ -542,10 +611,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get scanManualButton => 'Introducir código';
 
   @override
-  String get scanManualTitle => 'Introduce un código o número de entrada';
+  String get scanManualTitle => 'Introduce el código de la entrada';
 
   @override
-  String get scanManualField => 'Código o número de entrada';
+  String get scanManualField => 'Código de la entrada';
 
   @override
   String get scanManualSubmit => 'Comprobar';
@@ -588,6 +657,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get reasonExitDisabled => 'La salida no está activada en esta sesión';
 
   @override
+  String get refundPending =>
+      'Reembolso en curso. No permitas el acceso. Contacta con el organizador.';
+
+  @override
+  String get nonAdmitting => 'Es un producto. Pide la entrada del evento.';
+
+  @override
+  String get pairAfterScan =>
+      'Cierra la sesión del evento y vuelve a abrir el enlace para conectar otra organización.';
+
+  @override
+  String get retryRejected => 'Volver a enviar';
+
+  @override
   String get reasonNotInside => 'Esta entrada no ha entrado';
 
   @override
@@ -608,11 +691,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'El escaneo está desactivado para este pase. Si aún necesitas acceso, consulta al organizador.';
+      'El pase ha caducado o el organizador lo ha desactivado. El escaneo se ha detenido. Pide al organizador que amplíe el pase o emita uno nuevo. Para volver a conectarte, abre su enlace o introduce el código de 8 caracteres.';
 
   @override
   String get passClosedBanner =>
-      'Este pase está cerrado. El escaneo está desactivado.';
+      'El pase ha caducado o se ha desactivado. Pide al organizador que lo amplíe o emita uno nuevo.';
 
   @override
   String undoLast(String label) {

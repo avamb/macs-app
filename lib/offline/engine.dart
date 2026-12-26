@@ -549,7 +549,12 @@ class OfflineEngine {
     void rememberTime(DateTime time) => serverTime = time;
     try {
       SessionCopy? next;
-      var full = base == null || base.needsRefresh;
+      var full = base == null ||
+          base.needsRefresh ||
+          (!base.namesIncluded &&
+              clock.synced &&
+              (base.namesEraseAt?.isAfter(serverNow()) ?? false) &&
+              _restoreNames.remove('$org|$sid'));
       if (base != null && !full) {
         try {
           // applied to a new copy: a failing page leaves [base] untouched
@@ -562,7 +567,7 @@ class OfflineEngine {
             if (e.status == 410 &&
                 currentCopyScope() &&
                 identical(s.copy, base)) {
-              _eraseNames(s, base);
+              _eraseNames(s, base, clearPrivate: true);
               await s.namesPurge;
               if (!currentCopyScope()) return;
             }
@@ -813,21 +818,32 @@ class OfflineEngine {
   /// Names go at `names_erase_at` by the server's time (G.6). When the phone
   /// does not know the server's time (never learned, too old, or the wall
   /// clock moved), they go at once: the safe side.
+  final _restoreNames = <String>{};
+
   void _checkNames(SessionState s) {
     final c = s.copy;
     if (c == null || s.dropped) return;
     final at = c.namesIncluded ? c.namesEraseAt : null;
     final remaining = clock.freshnessRemaining;
-    final toDeadline = at?.difference(serverNow());
+    // Bound offline disclosure even when a pre-upgrade copy has a long lifetime.
+    const lease = Duration(minutes: 15);
+    final age = c.syncedAt == null ? lease : _now().difference(c.syncedAt!);
+    final budget = age.isNegative ? Duration.zero : lease - age;
+    final deadline = at?.difference(serverNow());
+    final toDeadline =
+        deadline == null || deadline < budget ? deadline : budget;
     final left = toDeadline == null || remaining == null
         ? Duration.zero
         : remaining < toDeadline
             ? remaining
             : toDeadline;
     if (left <= Duration.zero) {
+      if (at != null && (remaining == null || budget <= Duration.zero)) {
+        _restoreNames.add('${s.orgId}|${s.sessionId}');
+      }
       s.namesTimer?.cancel();
       s.namesTimer = null;
-      _eraseNames(s, c);
+      _eraseNames(s, c, clearPrivate: budget <= Duration.zero);
       return;
     }
     if (s.namesTimer == null && !_closed) {
@@ -838,9 +854,10 @@ class OfflineEngine {
     }
   }
 
-  void _eraseNames(SessionState s, SessionCopy c, {bool wasNamed = false}) {
-    if (s.namesPurged && !c.namesIncluded && !wasNamed) return;
-    final changed = c.eraseNames();
+  void _eraseNames(SessionState s, SessionCopy c,
+      {bool wasNamed = false, bool clearPrivate = false}) {
+    if (s.namesPurged && !c.namesIncluded && !wasNamed && !clearPrivate) return;
+    final changed = c.eraseNames(clearPrivate: clearPrivate);
     if (changed || wasNamed) {
       s.namesRevision++;
       s.namesPurged = false;
@@ -1387,6 +1404,31 @@ class OfflineEngine {
     }
   }
 
+  // An exit keeps the first admission and removes only confirmed local marks.
+  // Never discard an unsent record, even if a refresh races the exit.
+  Future<void> exitConfirmed(
+      String org, String sessionId, String ticketId, String code) async {
+    final identity = _sessionIdentity(org);
+    try {
+      if (!await usable) return;
+      final s = await _open(org, sessionId, identity);
+      _requireSessionIdentity(org, identity);
+      final copy = s.copy;
+      final t = copy?.tickets[ticketId];
+      final own = s.ownEntryAtTicket(ticketId);
+      s.overlay.removeWhere((o) =>
+          (o.ticketId == ticketId || (o.ticketId == null && o.code == code)) &&
+          !s.isQueued(o.scanId));
+      if (copy != null && t != null && copy.session.exitEnabled) {
+        copy.upsert(t.copyWith(
+            inside: false, enteredAt: t.enteredAt ?? t.firstEntry?.at ?? own));
+      }
+      store.save(s);
+    } catch (_) {
+      // The confirmed server response remains authoritative. Sync follows.
+    }
+  }
+
   /// The server ACCEPTED the undo of the entry [targetScanId] (or of the
   /// own entries of [ticketId]): they leave the overlay, and the copy's
   /// entry is taken back only when it is this phone's own one (its time is
@@ -1717,6 +1759,40 @@ class OfflineEngine {
   /// With [closePass], or when a closed pass waited for them, the close is
   /// tried again: it finishes (the tokens and files of [org] go, V.1) only
   /// when nothing is left.
+  Future<void> retryRejected(String org, Iterable<String> scanIds) async {
+    final identity = _sessionIdentity(org);
+    if (!await usable || _erasing.containsKey(org)) return;
+    final ids = scanIds.toSet();
+    for (final s in await store.allOf(org)) {
+      _requireSessionIdentity(org, identity);
+      if (s.revoked || s.discardPending || s.unreadable) continue;
+      final moved = <RejectedScan>[];
+      final known = {for (final q in s.queue) q.scanId};
+      for (final r in s.rejected) {
+        if (!ids.contains(r.scanId) ||
+            r.record['scan_id'] is! String ||
+            r.scanId.isEmpty ||
+            !known.add(r.scanId) ||
+            r.record['kind'] == 'exit') continue;
+        // Submit the exact original payload and idempotency key.
+        s.queue.add(QueuedScan(
+            seq: s.nextSeq++,
+            record: r.record,
+            sessionId: s.sessionId,
+            phoneAdmitted: r.phoneAdmitted,
+            code: r.code,
+            ticketNumber: r.ticketNumber,
+            ticketId: r.record['ticket_id'] as String?));
+        moved.add(r);
+      }
+      if (moved.isEmpty) continue;
+      s.rejected.removeWhere(moved.contains);
+      if (!await store.persistQueue(s)) throw StateError('queue not saved');
+    }
+    _requireSessionIdentity(org, identity);
+    await uploadOrg(org);
+  }
+
   Future<void> clearNotAccepted(String org,
       {required Iterable<String> scanIds, bool closePass = false}) async {
     final identity = _sessionIdentity(org);
@@ -1765,10 +1841,25 @@ class OfflineEngine {
     final s = await open(org, sessionId);
     final c = s.copy;
     if (c == null) return null;
-    final entered = c.tickets.keys
-        .where((id) => s.effectiveTicket(id)?.enteredAt != null)
-        .length;
-    return ScanCounters(sessionId, c.tickets.length, entered);
+    final entries = s.indexedEntries();
+    final visits = {for (final v in VisitStatus.values) v: 0};
+    for (final t in c.tickets.values) {
+      final status = switch (t.state) {
+        'refunded' => VisitStatus.refunded,
+        'cancelled' => VisitStatus.cancelled,
+        _ => entries.containsKey(t.ticketId) ||
+                t.usedWith(exitEnabled: c.session.exitEnabled)
+            ? VisitStatus.inside
+            : t.enteredAt != null
+                ? VisitStatus.exited
+                : VisitStatus.notEntered,
+      };
+      visits[status] = visits[status]! + 1;
+    }
+    final entered = visits[VisitStatus.inside]! + visits[VisitStatus.exited]!;
+    return ScanCounters(
+        sessionId, entered + visits[VisitStatus.notEntered]!, entered,
+        visits: visits);
   }
 
   bool uploading(String org) => _uploading.contains(org);
@@ -1786,12 +1877,17 @@ class OfflineEngine {
     final c = s.copy;
     if (s.unreadable || c == null || _copyIsObsolete(s)) return null;
     final exit = c.session.exitEnabled;
+    final entries = s.indexedEntries();
+    final ownById = <String, List<OwnEntry>>{};
+    for (final o in s.overlay) {
+      if (o.ticketId != null) (ownById[o.ticketId!] ??= []).add(o);
+    }
     final out = <GuestCopyTicket>[];
     for (final id in c.tickets.keys) {
-      final mine = s.overlay.where((o) => o.ticketId == id).toList();
+      final mine = ownById[id] ?? const <OwnEntry>[];
       // an entry whose undo still waits for the server counts: the person
       // is inside until the server accepts the undo
-      final t = s.effectiveTicket(id);
+      final t = s.effectiveTicket(id, index: entries);
       if (t == null) continue;
       final undoable = mine.any((o) => o.manual && o.undoScanId == null);
       out.add(GuestCopyTicket(
@@ -2056,6 +2152,10 @@ class OfflineEngine {
       onLink?.call(false);
       return null;
     } on ApiException catch (e) {
+      if (e.isUnconfirmed && e.status != 429) {
+        onLink?.call(false);
+        return null;
+      }
       if (e.status == 429) {
         _holdUntil['up|$org'] = clock.elapsed + (e.retryAfter ?? defaultRetry);
       } else if (e.isServerError) {

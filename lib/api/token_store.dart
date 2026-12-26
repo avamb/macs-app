@@ -309,6 +309,7 @@ class SecureTokenStore implements TokenStore {
   /// locked (a phone in a pocket at the door) can still be written, and the
   /// tokens and offline keys never move to another phone with a backup.
   static const defaultStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: false),
     iOptions: IOSOptions(
         accessibility: KeychainAccessibility.first_unlock_this_device),
   );

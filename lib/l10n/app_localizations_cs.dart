@@ -141,6 +141,13 @@ class AppLocalizationsCs extends AppLocalizations {
   String get guestsTitle => 'Seznam hostů';
 
   @override
+  String get multipleCodes =>
+      'V záběru jsou různé kódy. Nic se nezapsalo. Nechte v záběru jednu vstupenku a zkuste to znovu.';
+
+  @override
+  String get privateTicketSearch => 'Číslo vstupenky nebo čárový kód';
+
+  @override
   String get guestsSearchHint => 'Jméno, objednávka nebo číslo vstupenky';
 
   @override
@@ -151,6 +158,12 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get guestsEmpty => 'Žádní hosté.';
+
+  @override
+  String get guestInside => 'Uvnitř';
+
+  @override
+  String get guestExited => 'Odešel';
 
   @override
   String get guestEntered => 'Vstoupil';
@@ -341,6 +354,29 @@ class AppLocalizationsCs extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Vstup nebyl zaznamenán. Požádejte hosta, aby počkal. Po otevření vstupenku znovu zkontrolujte. Pokud už mělo být otevřeno, kontaktujte pořadatele a obnovte údaje.';
+
+  @override
+  String get entryHelpTitle => 'Jak kontrolovat vstupenky';
+
+  @override
+  String get entryHelpBody =>
+      'Ověřte název a datum akce. Naskenujte kód nebo vyhledejte hosta a označte příchod. Vpusťte ho až po potvrzení vstupu. Režim kontroly vstup nezaznamenává.';
+
+  @override
+  String get venueClock => 'Místní čas místa konání';
+
+  @override
+  String get defaultRule => 'Standardně hodinu před začátkem';
+
+  @override
+  String get entryDefault => 'Výchozí čas vstupu';
+
+  @override
+  String get entryScheduled => 'Otevření vstupu';
+
+  @override
   String get reasonGateNotOpenNoTime => 'Vchod ještě není otevřen';
 
   @override
@@ -506,6 +542,39 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanModeTitle => 'Režim skenování';
 
   @override
+  String get entryMode => 'Vstup';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Každá vstupenka se počítá jednou. Odchod počet nesnižuje.';
+
+  @override
+  String get entryExitHint => 'Klepněte na akci a vyberte Vstup nebo Odchod.';
+
+  @override
+  String get exitMode => 'Odchod';
+
+  @override
+  String get exitOnline => 'Odchod · Pouze online';
+
+  @override
+  String get exitHint =>
+      'Při odchodu načtěte vstupenku. Potvrzený odchod umožní nový vstup. Pro vstup přepněte režim zpět.';
+
+  @override
+  String get exitDone => 'Odchod zaznamenán. Lze znovu vstoupit';
+
+  @override
+  String get exitDenied => 'Odchod zamítnut';
+
+  @override
+  String get exitUnknown => 'Odchod nepotvrzen';
+
+  @override
+  String get exitRetry =>
+      'Zkontrolujte připojení, synchronizujte vstupy a znovu načtěte vstupenku v režimu Odchod.';
+
+  @override
   String get scanModeInstant => 'Okamžitý';
 
   @override
@@ -541,10 +610,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanManualButton => 'Zadat kód';
 
   @override
-  String get scanManualTitle => 'Zadejte kód nebo číslo vstupenky';
+  String get scanManualTitle => 'Zadejte kód ze vstupenky';
 
   @override
-  String get scanManualField => 'Kód nebo číslo vstupenky';
+  String get scanManualField => 'Kód vstupenky';
 
   @override
   String get scanManualSubmit => 'Zkontrolovat';
@@ -587,6 +656,21 @@ class AppLocalizationsCs extends AppLocalizations {
   String get reasonExitDisabled => 'Východ není pro toto představení zapnutý';
 
   @override
+  String get refundPending =>
+      'Probíhá vrácení peněz. Nepouštějte hosta dovnitř. Kontaktujte pořadatele.';
+
+  @override
+  String get nonAdmitting =>
+      'Toto je kód zboží. Požádejte o vstupenku na akci.';
+
+  @override
+  String get pairAfterScan =>
+      'Zavřete akci a znovu otevřete odkaz pro připojení jiné organizace.';
+
+  @override
+  String get retryRejected => 'Odeslat znovu';
+
+  @override
   String get reasonNotInside => 'S touto vstupenkou ještě nikdo nevstoupil';
 
   @override
@@ -607,10 +691,11 @@ class AppLocalizationsCs extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'Skenování je pro tuto propustku vypnuté. Pokud přístup stále potřebujete, obraťte se na pořadatele.';
+      'Platnost průkazu vypršela nebo ho pořadatel deaktivoval. Skenování je zastaveno. Požádejte pořadatele o prodloužení platnosti nebo o nový průkaz. Pro opětovné připojení otevřete odkaz od pořadatele nebo zadejte osmimístný kód.';
 
   @override
-  String get passClosedBanner => 'Propustka je uzavřena. Skenování je vypnuté.';
+  String get passClosedBanner =>
+      'Platnost průkazu vypršela nebo byl deaktivován. Požádejte pořadatele o prodloužení nebo o nový průkaz.';
 
   @override
   String undoLast(String label) {

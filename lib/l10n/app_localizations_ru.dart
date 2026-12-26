@@ -143,6 +143,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get guestsTitle => 'Список гостей';
 
   @override
+  String get multipleCodes =>
+      'В кадре разные коды. Ничего не отмечено. Оставьте в кадре один билет и повторите попытку.';
+
+  @override
+  String get privateTicketSearch => 'Номер билета или штрихкод';
+
+  @override
   String get guestsSearchHint => 'Имя, номер заказа или билета';
 
   @override
@@ -153,6 +160,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get guestsEmpty => 'Гостей не найдено.';
+
+  @override
+  String get guestInside => 'Внутри';
+
+  @override
+  String get guestExited => 'Вышел';
 
   @override
   String get guestEntered => 'Вошёл';
@@ -344,6 +357,29 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get entryWait =>
+      'Проход не засчитан. Пока не пропускайте гостя. После открытия проверьте билет ещё раз. Если вход уже должен быть открыт, свяжитесь с организатором и обновите данные сеанса.';
+
+  @override
+  String get entryHelpTitle => 'Как проверять билеты';
+
+  @override
+  String get entryHelpBody =>
+      'Проверьте название и дату сеанса. Наведите камеру на код билета или найдите гостя в списке и нажмите «Отметить». Пропускайте гостя только после подтверждения прохода. В режиме «Только проверка» проход не записывается.';
+
+  @override
+  String get venueClock => 'Время площадки';
+
+  @override
+  String get defaultRule => 'Вход за час до начала по умолчанию';
+
+  @override
+  String get entryDefault => 'Вход по умолчанию';
+
+  @override
+  String get entryScheduled => 'Вход с';
+
+  @override
   String get reasonGateNotOpenNoTime => 'Вход ещё не открыт';
 
   @override
@@ -508,6 +544,40 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanModeTitle => 'Режим сканирования';
 
   @override
+  String get entryMode => 'Вход';
+
+  @override
+  String get uniqueEntriesHint =>
+      'Счётчик показывает, сколько билетов использовали хотя бы раз. При выходе он не уменьшается.';
+
+  @override
+  String get entryExitHint =>
+      'Нажмите на сеанс, чтобы выбрать «Вход» или «Выход».';
+
+  @override
+  String get exitMode => 'Выход';
+
+  @override
+  String get exitOnline => 'Выход · Только онлайн';
+
+  @override
+  String get exitHint =>
+      'Сканируйте билет, когда гость уходит. После подтверждения он сможет войти снова. Для входа вернитесь в обычный режим.';
+
+  @override
+  String get exitDone => 'Выход отмечен. Можно войти снова';
+
+  @override
+  String get exitDenied => 'Выход не отмечен';
+
+  @override
+  String get exitUnknown => 'Выход не подтверждён';
+
+  @override
+  String get exitRetry =>
+      'Проверьте связь и синхронизируйте проходы. Снова отсканируйте билет в режиме «Выход».';
+
+  @override
   String get scanModeInstant => 'Мгновенный';
 
   @override
@@ -543,10 +613,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanManualButton => 'Ввести код';
 
   @override
-  String get scanManualTitle => 'Введите код или номер билета';
+  String get scanManualTitle => 'Введите код с билета';
 
   @override
-  String get scanManualField => 'Код или номер билета';
+  String get scanManualField => 'Код с билета';
 
   @override
   String get scanManualSubmit => 'Проверить';
@@ -589,6 +659,21 @@ class AppLocalizationsRu extends AppLocalizations {
   String get reasonExitDisabled => 'Выход для этого сеанса не включён';
 
   @override
+  String get refundPending =>
+      'Идёт возврат денег. Не пропускайте гостя. Обратитесь к организатору.';
+
+  @override
+  String get nonAdmitting =>
+      'Это товар, а не входной билет. Попросите гостя показать билет на мероприятие.';
+
+  @override
+  String get pairAfterScan =>
+      'Закройте сеанс и откройте ссылку ещё раз, чтобы подключить другую организацию.';
+
+  @override
+  String get retryRejected => 'Отправить ещё раз';
+
+  @override
   String get reasonNotInside => 'Этот билет не входил';
 
   @override
@@ -609,10 +694,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get passClosedBody =>
-      'Сканирование для этого пропуска выключено. Если доступ ещё нужен, обратитесь к организатору.';
+      'Срок пропуска истёк или организатор закрыл доступ. Сканирование остановлено. Попросите организатора продлить пропуск или выдать новый. Для подключения откройте ссылку от организатора или введите код из 8 символов.';
 
   @override
-  String get passClosedBanner => 'Пропуск закрыт. Сканирование выключено.';
+  String get passClosedBanner =>
+      'Срок пропуска истёк или доступ закрыт. Попросите организатора продлить пропуск или выдать новый.';
 
   @override
   String undoLast(String label) {
