@@ -13,7 +13,7 @@ class MobileScannerEngine implements ScanEngine {
       : _controller = MobileScannerController(
           // Sample more often on iOS without shortening the multi-code guard.
           detectionTimeoutMs:
-              defaultTargetPlatform == TargetPlatform.iOS ? 150 : 250,
+              defaultTargetPlatform == TargetPlatform.iOS ? 80 : 250,
           formats: const [
             BarcodeFormat.ean13,
             BarcodeFormat.ean8,

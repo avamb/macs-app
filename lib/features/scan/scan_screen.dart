@@ -246,6 +246,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final want = _resumed && _routeCurrent && !_closed && !_manualOpen;
     if (_active == want) return;
     final first = _active == null;
+    _hideChecking();
     _active = want;
     _untilFirstRead = want ? (Stopwatch()..start()) : null;
     DiagLog.instance.add('camera', want ? 'activate' : 'deactivate');
@@ -267,6 +268,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   Future<void> _restartPreview() async {
     if (_restarting || _active != true || _busy) return;
+    _hideChecking();
     DiagLog.instance.add('camera', 'restart_button');
     _untilFirstRead = Stopwatch()..start();
     setState(() => _restarting = true);
@@ -310,10 +312,29 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _meTimer?.cancel();
     unawaited(_awake.disable());
     unawaited(_cameraQueue.whenComplete(_engine.dispose));
+    _hideChecking();
     super.dispose();
   }
 
   bool _multipleCodes = false;
+  Timer? _checkingHint;
+
+  // This timer only hides the hint. Only a fresh read can submit a code.
+  void _hideChecking() {
+    _checkingHint?.cancel();
+    _checkingHint = null;
+  }
+
+  void _updateChecking() {
+    final wasVisible = _checkingHint != null;
+    _hideChecking();
+    if (_filter.hasCandidate && !_busy) {
+      _checkingHint = Timer(_filter.maxGap, () {
+        if (mounted) setState(_hideChecking);
+      });
+    }
+    if (wasVisible != (_checkingHint != null)) setState(() {});
+  }
 
   bool get _busy =>
       _multipleCodes ||
@@ -333,8 +354,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     }
     if (_offerRestart) setState(() => _offerRestart = false);
     final code = _filter.accept(read, busy: _busy);
-    if (code != null)
+    if (code != null) {
       unawaited(_submit(code, confirmation: _filter.acceptedAfter));
+    } else {
+      _updateChecking();
+    }
   }
 
   /// Keyboard-wedge scanner: a hardware keyboard types the code and presses
@@ -379,6 +403,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       {bool typed = false, Duration? confirmation}) async {
     final elapsed = Stopwatch()..start();
     if (_busy) return;
+    _hideChecking();
     if (typed) _filter.markHeld(code, at: DateTime.now());
     final checkOnly =
         !_exitMode && ref.read(scanModeProvider) == ScanMode.checkOnly;
@@ -633,6 +658,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   void _switchDirection(bool exiting) {
     if (_exitMode == exiting) return;
+    _hideChecking();
     _filter.clear();
     _wedge.clear();
     _wedgeAt = null;
@@ -892,6 +918,32 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                       start: 0,
                       end: 0,
                       child: EntryHelp(session: session),
+                    ),
+                  if (_active == true &&
+                      _cameraError == null &&
+                      (_submitting || (_checkingHint != null && !_busy)))
+                    PositionedDirectional(
+                      start: 8,
+                      end: 8,
+                      bottom: 12,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: Material(
+                            color: const Color(0xED142942),
+                            borderRadius: BorderRadius.circular(20),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              child: Text(l.scanCheckingTicket,
+                                  key: const ValueKey('checking-ticket'),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                 ]);
                 final bottom = <Widget>[

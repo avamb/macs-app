@@ -134,6 +134,42 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 }
 
 void main() {
+  testWidgets('80 ms reads show progress but never submit before 450 ms',
+      (tester) async {
+    final engine = FakeScanEngine();
+    final scan = RecordingScan()..hold = Completer<void>();
+    await open(tester, engine: engine, scan: scan);
+    final hint = find.text('Checking ticket…');
+    for (var ms = 0; ms <= 400; ms += 80) {
+      engine.read(a, at: t0.add(Duration(milliseconds: ms)));
+      await tester.pump();
+      await tester.pump();
+      expect(hint, findsOneWidget);
+      expect(scan.codes, isEmpty);
+    }
+    engine.read(a, at: t0.add(const Duration(milliseconds: 480)));
+    await tester.pump();
+    expect(scan.codes, [a]);
+    expect(hint, findsOneWidget);
+    scan.hold!.complete();
+    await settle(tester);
+    expect(hint, findsNothing);
+    expect(find.byType(ScanResultView), findsOneWidget);
+    await tester.pump(ScanResultView.autoCloseDelay);
+  });
+
+  testWidgets('a lost code clears progress without admitting anyone',
+      (tester) async {
+    final engine = FakeScanEngine();
+    final scan = RecordingScan();
+    await open(tester, engine: engine, scan: scan);
+    engine.read(a, at: t0);
+    await settle(tester);
+    expect(find.byKey(const ValueKey('checking-ticket')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 810));
+    expect(find.byKey(const ValueKey('checking-ticket')), findsNothing);
+    expect(scan.codes, isEmpty);
+  });
   for (final exit in [false, true]) {
     testWidgets('adjacent mixed frames stop before submission, exit=$exit',
         (tester) async {
@@ -151,6 +187,7 @@ void main() {
       expect(scan.exits, isEmpty);
       final retry = find.byKey(const ValueKey('retry-single-code'));
       expect(retry, findsOneWidget);
+      expect(find.byKey(const ValueKey('checking-ticket')), findsNothing);
       await tester.tap(retry);
       await settle(tester);
       engine.read(b, times: 3, at: t0.add(const Duration(seconds: 2)));

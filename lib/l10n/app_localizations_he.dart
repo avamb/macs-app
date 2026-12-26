@@ -1195,6 +1195,9 @@ class AppLocalizationsHe extends AppLocalizations {
   String get keptRevokedClearFailed => 'הרשומות לא נמחקו.';
 
   @override
+  String get scanCheckingTicket => 'בודקים את הכרטיס…';
+
+  @override
   String get organizerPinForgotHelp =>
       'המארגן יודע את הקוד. אם הקוד נשכח, המארגן מבטל את הטלפון הזה בבוט: „בודקים“ ← המכשיר. אי אפשר לנתק את הטלפון בלי הקוד.';
 }

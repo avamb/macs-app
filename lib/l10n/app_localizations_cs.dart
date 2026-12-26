@@ -1267,6 +1267,9 @@ class AppLocalizationsCs extends AppLocalizations {
   String get keptRevokedClearFailed => 'Záznamy nebyly smazány.';
 
   @override
+  String get scanCheckingTicket => 'Kontroluji vstupenku…';
+
+  @override
   String get organizerPinForgotHelp =>
       'PIN zná organizátor. Pokud je zapomenutý, organizátor odvolá tento telefon v botu: „Kontroloři“ → zařízení. Bez PIN telefon odpojit nelze.';
 }

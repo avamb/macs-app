@@ -150,6 +150,8 @@ class ReadFilter {
   bool _within(DateTime at, DateTime held) =>
       at.difference(held).abs() < repeatWindow;
 
+  bool get hasCandidate => _firstAt != null;
+
   void resetCandidate() => _reset();
 
   void _reset() {

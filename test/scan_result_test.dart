@@ -297,7 +297,7 @@ void main() {
     expect(dismissed, 0);
     await tester.pump(const Duration(milliseconds: 200));
     expect(dismissed, 1);
-    expect(ScanResultView.autoCloseDelay, const Duration(seconds: 1));
+    expect(ScanResultView.autoCloseDelay, const Duration(milliseconds: 700));
   });
 
   testWidgets('a context change during the countdown does not extend it',
@@ -327,7 +327,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(dismissed, 0);
     await tester.pumpWidget(build(Colors.blue));
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 201));
     expect(dismissed, 1);
   });
 

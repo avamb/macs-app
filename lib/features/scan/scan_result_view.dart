@@ -50,7 +50,7 @@ class ScanResultView extends StatefulWidget {
   /// the phone's own zone.
   final String venueTimezone;
 
-  static const autoCloseDelay = Duration(seconds: 1);
+  static const autoCloseDelay = Duration(milliseconds: 700);
 
   static String wordFor(AppLocalizations l, ScanVerdict v,
           {bool checkOnly = false}) =>

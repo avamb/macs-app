@@ -1228,6 +1228,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keptRevokedClearFailed => 'The records were not deleted.';
 
   @override
+  String get scanCheckingTicket => 'Checking ticket…';
+
+  @override
   String get organizerPinForgotHelp =>
       'The organizer knows the PIN. If it is forgotten, the organizer revokes this phone in the bot: “Controllers” → the device. This phone cannot be disconnected without the PIN.';
 }

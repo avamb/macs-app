@@ -2043,6 +2043,12 @@ abstract class AppLocalizations {
   /// **'The records were not deleted.'**
   String get keptRevokedClearFailed;
 
+  /// No description provided for @scanCheckingTicket.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking ticket…'**
+  String get scanCheckingTicket;
+
   /// No description provided for @organizerPinForgotHelp.
   ///
   /// In en, this message translates to:

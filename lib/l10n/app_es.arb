@@ -378,5 +378,6 @@
   "@keptRevokedClearBody": {"placeholders": {"count": {"type": "int"}}},
   "keptRevokedClearConfirm": "Eliminar",
   "keptRevokedClearFailed": "Los registros no se eliminaron.",
+  "scanCheckingTicket": "Comprobando la entrada…",
   "organizerPinForgotHelp": "El organizador conoce el PIN. Si se olvidó, el organizador revoca este teléfono en el bot: «Controladores» → el dispositivo. Sin el PIN no se puede desconectar este teléfono."
 }

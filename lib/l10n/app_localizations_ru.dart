@@ -1270,6 +1270,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get keptRevokedClearFailed => 'Записи не удалены.';
 
   @override
+  String get scanCheckingTicket => 'Проверяем билет…';
+
+  @override
   String get organizerPinForgotHelp =>
       'PIN знает организатор. Если PIN забыт, организатор отзывает этот телефон в боте: «Контролёры» → устройство. Отвязать телефон без PIN нельзя.';
 }

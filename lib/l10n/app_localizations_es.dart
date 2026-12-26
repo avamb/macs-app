@@ -1236,6 +1236,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get keptRevokedClearFailed => 'Los registros no se eliminaron.';
 
   @override
+  String get scanCheckingTicket => 'Comprobando la entrada…';
+
+  @override
   String get organizerPinForgotHelp =>
       'El organizador conoce el PIN. Si se olvidó, el organizador revoca este teléfono en el bot: «Controladores» → el dispositivo. Sin el PIN no se puede desconectar este teléfono.';
 }

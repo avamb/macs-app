@@ -378,5 +378,6 @@
   "@keptRevokedClearBody": {"placeholders": {"count": {"type": "int"}}},
   "keptRevokedClearConfirm": "Удалить",
   "keptRevokedClearFailed": "Записи не удалены.",
+  "scanCheckingTicket": "Проверяем билет…",
   "organizerPinForgotHelp": "PIN знает организатор. Если PIN забыт, организатор отзывает этот телефон в боте: «Контролёры» → устройство. Отвязать телефон без PIN нельзя."
 }
