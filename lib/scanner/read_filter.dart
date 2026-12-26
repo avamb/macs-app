@@ -38,6 +38,9 @@ class ReadFilter {
   final Duration? stability;
   final void Function(bool sameFrame)? onConflict;
   DateTime? _firstAt;
+  // Elapsed time of the successful streak only, never a ticket value.
+  Duration? _acceptedAfter;
+  Duration? get acceptedAfter => _acceptedAfter;
 
   final int confirmations;
   final Duration repeatWindow;
@@ -53,6 +56,7 @@ class ReadFilter {
   /// flight) nothing is returned, but a code that just became a scan stays
   /// suppressed while it is still being read.
   String? accept(CodeRead read, {bool busy = false}) {
+    _acceptedAfter = null;
     if (read.ambiguous) {
       _reset();
       if (!busy) onConflict?.call(true);
@@ -97,6 +101,7 @@ class ReadFilter {
     _streakAt = at;
     if (_streak < confirmations) return null;
     if (stability != null && at.difference(_firstAt!) < stability!) return null;
+    _acceptedAfter = at.difference(_firstAt!);
     _held[value] = at;
     _reset();
     return value;

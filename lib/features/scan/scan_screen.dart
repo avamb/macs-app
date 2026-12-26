@@ -101,6 +101,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   bool _routeCurrent = true;
   bool? _active;
   bool _manualOpen = false;
+  Stopwatch? _untilFirstRead;
   bool _offerRestart = false;
   bool _restarting = false;
   Future<void> _cameraQueue = Future<void>.value();
@@ -246,6 +247,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (_active == want) return;
     final first = _active == null;
     _active = want;
+    _untilFirstRead = want ? (Stopwatch()..start()) : null;
+    DiagLog.instance.add('camera', want ? 'activate' : 'deactivate');
     _filter.resetCandidate();
     if (want) {
       unawaited(_awake.enable());
@@ -264,6 +267,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   Future<void> _restartPreview() async {
     if (_restarting || _active != true || _busy) return;
+    DiagLog.instance.add('camera', 'restart_button');
+    _untilFirstRead = Stopwatch()..start();
     setState(() => _restarting = true);
     _filter.resetCandidate();
     await _cameraCall(() async {
@@ -283,6 +288,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
           setState(() => _cameraError = null);
         }
       } catch (e) {
+        DiagLog.instance.error('camera', e);
         if (mounted) setState(() => _cameraError = '$e');
       }
     });
@@ -319,9 +325,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   void _onRead(CodeRead read) {
     if (_active != true || _restarting) return;
+    final waiting = _untilFirstRead;
+    if (waiting != null) {
+      _untilFirstRead = null;
+      DiagLog.instance
+          .add('camera', 'first_detection_ms=${waiting.elapsedMilliseconds}');
+    }
     if (_offerRestart) setState(() => _offerRestart = false);
     final code = _filter.accept(read, busy: _busy);
-    if (code != null) unawaited(_submit(code));
+    if (code != null)
+      unawaited(_submit(code, confirmation: _filter.acceptedAfter));
   }
 
   /// Keyboard-wedge scanner: a hardware keyboard types the code and presses
@@ -362,7 +375,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   /// [typed] is a code from manual entry, the keyboard wedge or the demo
   /// panel: the camera must not read it again while it is in front of the
   /// lens. A camera read was already held by [ReadFilter.accept].
-  Future<void> _submit(String code, {bool typed = false}) async {
+  Future<void> _submit(String code,
+      {bool typed = false, Duration? confirmation}) async {
+    final elapsed = Stopwatch()..start();
     if (_busy) return;
     if (typed) _filter.markHeld(code, at: DateTime.now());
     final checkOnly =
@@ -400,6 +415,20 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       return;
     }
     if (!mounted) return;
+    if (confirmation != null) {
+      final decision = elapsed.elapsed;
+      final mode = _exitMode ? 'exit' : (checkOnly ? 'check' : 'entry');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(_result, r)) return;
+        final frame = elapsed.elapsed;
+        DiagLog.instance.add(
+            'timing',
+            '$mode ${r.verdict.name} confirm_ms=${confirmation.inMilliseconds} '
+                'decision_ms=${decision.inMilliseconds} '
+                'render_ms=${(frame - decision).inMilliseconds} '
+                'total_ms=${(confirmation + frame).inMilliseconds}');
+      });
+    }
     if (ref.read(soundProvider)) {
       unawaited(
           SystemSound.play(SystemSoundType.click).catchError((Object _) {}));
@@ -550,6 +579,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
 
   Future<void> _manualEntry({String? initial}) async {
     if (_manualOpen) return;
+    DiagLog.instance.add('camera', 'manual_open');
     _manualOpen = true;
     _syncActive();
     String? text;
@@ -568,6 +598,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       // Keep input gated until the reverse transition has finished.
       await sheet?.completed;
     } finally {
+      DiagLog.instance
+          .add('camera', text == null ? 'manual_cancel' : 'manual_submit');
       _manualOpen = false;
       if (mounted) {
         _routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;

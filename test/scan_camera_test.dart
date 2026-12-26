@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:arenasoldout_macs/diagnostics/diag_log.dart';
+
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
@@ -730,6 +732,29 @@ void main() {
       e.read(a, times: 3, at: t0);
       await settle(tester);
       expect(scan.codes, [a]);
+    });
+
+    testWidgets('manual cancel and camera timings contain no ticket data',
+        (tester) async {
+      final e = FakeScanEngine();
+      final log = DiagLog.instance;
+      log.clear();
+      addTearDown(log.clear);
+      await open(tester, engine: e, scan: RecordingScan());
+      await tester.tap(find.byKey(const ValueKey('manual-entry')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      e.read(a, times: 3, at: t0);
+      await settle(tester);
+      final report = log.export();
+      expect(report, contains('manual_cancel'));
+      expect(report, contains('first_detection_ms='));
+      expect(report, contains('confirm_ms=500'));
+      expect(report, contains('decision_ms='));
+      expect(report, contains('render_ms='));
+      expect(report, contains('total_ms='));
+      expect(report, isNot(contains(a)));
     });
 
     testWidgets('the camera stops while the manual-entry sheet is open',

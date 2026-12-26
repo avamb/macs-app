@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'scan_logic.dart';
+import '../diagnostics/diag_log.dart';
 import 'scan_engine.dart';
 
 class MobileScannerEngine implements ScanEngine {
@@ -30,7 +31,19 @@ class MobileScannerEngine implements ScanEngine {
     });
   }
 
+  bool _running = false;
+  final _startup = Stopwatch()..start();
+
   void _syncTorch() {
+    final running = _controller.value.isRunning;
+    if (running != _running) {
+      _running = running;
+      DiagLog.instance.add(
+          'camera',
+          running
+              ? 'running startup_ms=${_startup.elapsedMilliseconds}'
+              : 'stopped');
+    }
     _torch.value = switch (_controller.value.torchState) {
       TorchState.off => TorchStatus.off,
       TorchState.on => TorchStatus.on,
@@ -79,7 +92,11 @@ class MobileScannerEngine implements ScanEngine {
         useAppLifecycleState: false,
         errorBuilder: (context, error) {
           scheduleMicrotask(() {
-            if (!_errors.isClosed) _errors.add(error.errorCode.name);
+            if (!_errors.isClosed) {
+              DiagLog.instance
+                  .add('camera', 'preview_error ${error.errorCode.name}');
+              _errors.add(error.errorCode.name);
+            }
           });
           return const SizedBox.shrink();
         },
@@ -100,6 +117,7 @@ class MobileScannerEngine implements ScanEngine {
   Future<void> start() async {
     if (_controller.value.isRunning || _controller.value.isStarting) return;
     try {
+      _startup.reset();
       await _controller.start();
     } on MobileScannerException catch (error) {
       if (error.errorCode != MobileScannerErrorCode.controllerInitializing &&
