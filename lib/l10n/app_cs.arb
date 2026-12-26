@@ -378,6 +378,8 @@
   "@keptRevokedClearBody": {"placeholders": {"count": {"type": "int"}}},
   "keptRevokedClearConfirm": "Smazat",
   "keptRevokedClearFailed": "Záznamy nebyly smazány.",
+  "scanReadyNext": "Připraveno ke skenování",
+  "scanRemoveTicket": "Vstupenka už byla zkontrolována. Dejte ji mimo záběr.",
   "scanCheckingTicket": "Kontroluji vstupenku…",
   "organizerPinForgotHelp": "PIN zná organizátor. Pokud je zapomenutý, organizátor odvolá tento telefon v botu: „Kontroloři“ → zařízení. Bez PIN telefon odpojit nelze."
 }

@@ -134,6 +134,84 @@ Future<void> manualEntry(WidgetTester tester, String code) async {
 }
 
 void main() {
+  for (final red in [false, true]) {
+    testWidgets(
+        'instant reset after red=$red keeps preview and requires a fresh streak',
+        (tester) async {
+      final e = FakeScanEngine();
+      final scan = RecordingScan(
+          answer: (code) => red
+              ? ScanResult(
+                  verdict: ScanVerdict.refused,
+                  reason: RefusalReason.alreadyUsed,
+                  code: code)
+              : ScanResult(verdict: ScanVerdict.admitted, code: code));
+      await open(tester, engine: e, scan: scan);
+      final starts = e.starts;
+      e.read(a, times: 3, at: t0);
+      await settle(tester);
+      e.read(a, times: 3, at: t0.add(const Duration(milliseconds: 650)));
+      await tester.pump(ScanResultView.autoCloseDelay);
+      if (red) await tester.tap(find.byType(ScanResultView));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('ready-next')), findsOneWidget);
+      e.read(a, times: 15, at: t0.add(const Duration(milliseconds: 1250)));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('held-ticket')), findsOneWidget);
+      expect(scan.codes, [a]);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('ready-next')), findsOneWidget);
+      expect(scan.codes, [a]);
+      for (final ms in [5250, 5450, 5699]) {
+        e.read(a, at: t0.add(Duration(milliseconds: ms)));
+      }
+      await settle(tester);
+      expect(scan.codes, [a]);
+      e.read(a, at: t0.add(const Duration(milliseconds: 5700)));
+      await settle(tester);
+      expect(scan.codes, [a, a]);
+      expect(e.starts, starts);
+      expect(e.stops, 0);
+      await tester.pump(ScanResultView.autoCloseDelay);
+    });
+  }
+
+  testWidgets('another ticket can start while removal hint is visible',
+      (tester) async {
+    final e = FakeScanEngine();
+    final scan = RecordingScan();
+    await open(tester, engine: e, scan: scan);
+    e.read(a, times: 3, at: t0);
+    await settle(tester);
+    await tester.pump(ScanResultView.autoCloseDelay);
+    await settle(tester);
+    e.read(a, at: t0.add(const Duration(milliseconds: 800)));
+    await settle(tester);
+    expect(find.byKey(const ValueKey('held-ticket')), findsOneWidget);
+    e.read(b, times: 3, at: t0.add(const Duration(milliseconds: 880)));
+    await settle(tester);
+    expect(scan.codes, [a, b]);
+    await tester.pump(ScanResultView.autoCloseDelay);
+  });
+
+  testWidgets('after reset a held code interrupting another code is a conflict',
+      (tester) async {
+    final e = FakeScanEngine();
+    final scan = RecordingScan();
+    await open(tester, engine: e, scan: scan);
+    e.read(a, times: 3, at: t0);
+    await settle(tester);
+    await tester.pump(ScanResultView.autoCloseDelay);
+    await settle(tester);
+    e.read(b, at: t0.add(const Duration(milliseconds: 800)));
+    e.read(a, at: t0.add(const Duration(milliseconds: 880)));
+    e.read(b, times: 5, at: t0.add(const Duration(milliseconds: 960)));
+    await settle(tester);
+    expect(scan.codes, [a]);
+    expect(find.byKey(const ValueKey('checking-ticket')), findsNothing);
+    expect(find.byKey(const ValueKey('held-ticket')), findsNothing);
+  });
+
   testWidgets('80 ms reads show progress but never submit before 450 ms',
       (tester) async {
     final engine = FakeScanEngine();
@@ -390,7 +468,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.byType(ScanResultView));
       await settle(tester);
-      e.read(a, times: 4, at: t0.add(const Duration(seconds: 1)));
+      e.read(a, times: 4, at: t0.add(const Duration(milliseconds: 999)));
       await settle(tester);
       expect(scan.codes, [a]);
       expect(find.byType(ScanResultView), findsNothing);

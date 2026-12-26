@@ -576,6 +576,8 @@
   "@keptRevokedClearBody": {"placeholders": {"count": {"type": "int"}}},
   "keptRevokedClearConfirm": "Delete",
   "keptRevokedClearFailed": "The records were not deleted.",
+  "scanReadyNext": "Ready to scan",
+  "scanRemoveTicket": "Ticket already checked. Move it out of view.",
   "scanCheckingTicket": "Checking ticket…",
   "organizerPinForgotHelp": "The organizer knows the PIN. If it is forgotten, the organizer revokes this phone in the bot: “Controllers” → the device. This phone cannot be disconnected without the PIN."
 }

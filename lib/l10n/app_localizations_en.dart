@@ -1228,6 +1228,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keptRevokedClearFailed => 'The records were not deleted.';
 
   @override
+  String get scanReadyNext => 'Ready to scan';
+
+  @override
+  String get scanRemoveTicket => 'Ticket already checked. Move it out of view.';
+
+  @override
   String get scanCheckingTicket => 'Checking ticket…';
 
   @override

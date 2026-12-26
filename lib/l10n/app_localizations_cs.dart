@@ -1267,6 +1267,13 @@ class AppLocalizationsCs extends AppLocalizations {
   String get keptRevokedClearFailed => 'Záznamy nebyly smazány.';
 
   @override
+  String get scanReadyNext => 'Připraveno ke skenování';
+
+  @override
+  String get scanRemoveTicket =>
+      'Vstupenka už byla zkontrolována. Dejte ji mimo záběr.';
+
+  @override
   String get scanCheckingTicket => 'Kontroluji vstupenku…';
 
   @override

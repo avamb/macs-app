@@ -1270,6 +1270,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get keptRevokedClearFailed => 'Записи не удалены.';
 
   @override
+  String get scanReadyNext => 'Готов к сканированию';
+
+  @override
+  String get scanRemoveTicket => 'Билет уже проверен. Уберите его из кадра.';
+
+  @override
   String get scanCheckingTicket => 'Проверяем билет…';
 
   @override

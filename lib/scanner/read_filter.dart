@@ -14,7 +14,8 @@ import 'scan_logic.dart';
 ///    more than [maxGap] after the previous one (one different read in
 ///    between, valid or not, starts the count again) - a single noisy frame
 ///    never counts;
-/// 3. the same code did not become a scan less than [repeatWindow] ago. The
+/// 3. the same code has been absent for [repeatWindow] (or [absence]
+///    after dismissal of an instant camera result). The
 ///    window slides: while the code is still held in front of the camera it
 ///    stays suppressed, even for reads that arrived while a result was shown.
 ///    A code entered by hand or by a keyboard wedge is held too (see
@@ -51,11 +52,26 @@ class ReadFilter {
   DateTime? _streakAt;
   final Map<String, DateTime> _held = {};
 
+  // Only completed instant camera scans opt into faster re-presentation.
+  // Wedge input continues to use the full repeat window.
+  static const absence = Duration(milliseconds: 500);
+  final Set<String> _instant = {};
+  String? _lastCamera;
+  bool suppressed = false;
+
+  void finishResult({required bool instant}) {
+    _reset();
+    final last = _lastCamera;
+    if (instant && last != null) _instant.add(last);
+    _lastCamera = null;
+  }
+
   /// Feeds one read. Returns the normalized code when it is a new scan,
   /// otherwise null. While [busy] (a result is on screen or a request is in
   /// flight) nothing is returned, but a code that just became a scan stays
   /// suppressed while it is still being read.
   String? accept(CodeRead read, {bool busy = false}) {
+    suppressed = false;
     _acceptedAfter = null;
     if (read.ambiguous) {
       _reset();
@@ -82,7 +98,11 @@ class ReadFilter {
     final at = read.at;
 
     final held = _held[value];
-    final recent = held != null && _within(at, held);
+    final recent = held != null &&
+        (_instant.contains(value)
+            ? at.difference(held).abs() < absence
+            : _within(at, held));
+    suppressed = !busy && recent && _instant.contains(value);
     if (busy || recent) {
       // A code that just became a scan and is still in front of the camera
       // stays suppressed. Any other code read while busy is simply dropped,
@@ -102,6 +122,9 @@ class ReadFilter {
     if (_streak < confirmations) return null;
     if (stability != null && at.difference(_firstAt!) < stability!) return null;
     _acceptedAfter = at.difference(_firstAt!);
+    _instant.removeWhere((key) => !_within(at, _held[key]!));
+    _instant.remove(value);
+    _lastCamera = value;
     _held[value] = at;
     _reset();
     return value;
@@ -112,6 +135,8 @@ class ReadFilter {
   /// [repeatWindow] of [at] are suppressed. [code] is used as given, so pass
   /// the same normalized value the screen submits.
   void markHeld(String code, {required DateTime at}) {
+    _lastCamera = null;
+    _instant.remove(code);
     _held[code] = at;
     _reset();
   }
@@ -163,6 +188,8 @@ class ReadFilter {
 
   void clear() {
     _reset();
+    _lastCamera = null;
+    _instant.clear();
     _held.clear();
   }
 }

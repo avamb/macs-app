@@ -247,6 +247,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (_active == want) return;
     final first = _active == null;
     _hideChecking();
+    _cancelHeld();
     _active = want;
     _untilFirstRead = want ? (Stopwatch()..start()) : null;
     DiagLog.instance.add('camera', want ? 'activate' : 'deactivate');
@@ -269,6 +270,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   Future<void> _restartPreview() async {
     if (_restarting || _active != true || _busy) return;
     _hideChecking();
+    _cancelHeld();
     DiagLog.instance.add('camera', 'restart_button');
     _untilFirstRead = Stopwatch()..start();
     setState(() => _restarting = true);
@@ -313,11 +315,46 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     unawaited(_awake.disable());
     unawaited(_cameraQueue.whenComplete(_engine.dispose));
     _hideChecking();
+    _cancelHeld();
     super.dispose();
   }
 
   bool _multipleCodes = false;
   Timer? _checkingHint;
+  Timer? _heldHint;
+  bool _ready = false;
+
+  void _cancelHeld() {
+    _heldHint?.cancel();
+    _heldHint = null;
+  }
+
+  void _dismissResult() {
+    final instant = !_exitMode && !_resultCheckOnly &&
+        ref.read(scanModeProvider) == ScanMode.instant;
+    _filter.finishResult(instant: instant);
+    _hideChecking();
+    _cancelHeld();
+    setState(() {
+      _result = null;
+      _ready = instant;
+    });
+    if (instant) DiagLog.instance.add('camera', 'ready');
+  }
+
+  void _updateHeld() {
+    final showing = _heldHint != null;
+    _cancelHeld();
+    if (_filter.suppressed && !_busy) {
+      if (!showing) DiagLog.instance.add('camera', 'held');
+      _heldHint = Timer(ReadFilter.absence, () {
+        if (!mounted) return;
+        setState(_cancelHeld);
+        DiagLog.instance.add('camera', 'ready');
+      });
+    }
+    if (showing != (_heldHint != null)) setState(() {});
+  }
 
   // This timer only hides the hint. Only a fresh read can submit a code.
   void _hideChecking() {
@@ -357,6 +394,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (code != null) {
       unawaited(_submit(code, confirmation: _filter.acceptedAfter));
     } else {
+      _updateHeld();
       _updateChecking();
     }
   }
@@ -404,6 +442,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final elapsed = Stopwatch()..start();
     if (_busy) return;
     _hideChecking();
+    _cancelHeld();
     if (typed) _filter.markHeld(code, at: DateTime.now());
     final checkOnly =
         !_exitMode && ref.read(scanModeProvider) == ScanMode.checkOnly;
@@ -659,6 +698,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   void _switchDirection(bool exiting) {
     if (_exitMode == exiting) return;
     _hideChecking();
+    _cancelHeld();
+    _ready = false;
     _filter.clear();
     _wedge.clear();
     _wedgeAt = null;
@@ -921,7 +962,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                     ),
                   if (_active == true &&
                       _cameraError == null &&
-                      (_submitting || (_checkingHint != null && !_busy)))
+                      (_submitting || (!_busy &&
+                          (_checkingHint != null || _heldHint != null ||
+                              (_ready && mode == ScanMode.instant && !_offerRestart)))))
                     PositionedDirectional(
                       start: 8,
                       end: 8,
@@ -934,8 +977,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 8),
-                              child: Text(l.scanCheckingTicket,
-                                  key: const ValueKey('checking-ticket'),
+                              child: Text(
+                                  _submitting || _checkingHint != null
+                                      ? l.scanCheckingTicket
+                                      : _heldHint != null
+                                          ? l.scanRemoveTicket
+                                          : l.scanReadyNext,
+                                  key: ValueKey(_submitting || _checkingHint != null
+                                      ? 'checking-ticket'
+                                      : _heldHint != null ? 'held-ticket' : 'ready-next'),
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                       color: Colors.white,
@@ -1103,7 +1153,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                 child: ScanResultView(
                   key: ObjectKey(_result),
                   result: _result!, exitMode: _exitMode,
-                  onDismiss: () => setState(() => _result = null),
+                  onDismiss: _dismissResult,
                   onDecide: _decide,
                   canSeeGuestName:
                       (!demoData || (device?.canSeeGuestNames ?? false)) &&

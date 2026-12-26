@@ -1195,6 +1195,12 @@ class AppLocalizationsHe extends AppLocalizations {
   String get keptRevokedClearFailed => 'הרשומות לא נמחקו.';
 
   @override
+  String get scanReadyNext => 'מוכן לסריקה';
+
+  @override
+  String get scanRemoveTicket => 'הכרטיס כבר נבדק. יש להרחיק אותו מהמצלמה.';
+
+  @override
   String get scanCheckingTicket => 'בודקים את הכרטיס…';
 
   @override

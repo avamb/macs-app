@@ -1236,6 +1236,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get keptRevokedClearFailed => 'Los registros no se eliminaron.';
 
   @override
+  String get scanReadyNext => 'Listo para escanear';
+
+  @override
+  String get scanRemoveTicket =>
+      'Entrada ya comprobada. Retírala del encuadre.';
+
+  @override
   String get scanCheckingTicket => 'Comprobando la entrada…';
 
   @override
