@@ -24,6 +24,18 @@ import 'not_accepted_screen.dart';
 import 'scan_result_view.dart';
 import 'scan_services.dart';
 
+// Only the latest camera value, in memory, scoped to this repository.
+// A route can be destroyed and recreated while a ticket stays in view.
+class _PreviewMemory {
+  String? session;
+  String? value;
+}
+
+final _previewMemoryProvider = Provider<_PreviewMemory>((ref) {
+  ref.watch(scanRepositoryProvider);
+  return _PreviewMemory();
+});
+
 class ScanScreen extends ConsumerStatefulWidget {
   const ScanScreen({super.key, required this.sessionId});
   final String sessionId;
@@ -41,6 +53,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   late final ScanEngine _engine;
   late final ScreenAwake _awake;
   late final SettingsOpener _settings;
+  late final _PreviewMemory _previous;
+  StreamSubscription<DateTime>? _startsSub;
   StreamSubscription<CodeRead>? _readsSub;
   StreamSubscription<String>? _errorsSub;
   late final _filter = ReadFilter(
@@ -116,6 +130,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _awake = ref.read(screenAwakeProvider);
     _settings = ref.read(settingsOpenerProvider);
     _engine = ref.read(scanEngineFactoryProvider)();
+    _previous = ref.read(_previewMemoryProvider);
+    _startsSub = _engine.previewStarts.listen((now) {
+      if (!mounted || _active != true) return;
+      final previous =
+          _previous.session == widget.sessionId ? _previous.value : null;
+      _filter.previewStarted(now, previous: previous);
+      if (previous != null) DiagLog.instance.add('camera', 'armed restart');
+    });
     _readsSub = _engine.reads.listen(_onRead);
     _errorsSub = _engine.errors.listen((m) {
       if (mounted) setState(() => _cameraError = m);
@@ -266,7 +288,6 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   Future<void> _startIfVisible() async {
     if (mounted && _active == true) {
       await _engine.start();
-      if (mounted && _active == true) _filter.previewStarted(DateTime.now());
     }
   }
 
@@ -309,6 +330,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       (scans as SessionDetach).detachSession(widget.sessionId);
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_onKey);
+    unawaited(_startsSub?.cancel());
     unawaited(_readsSub?.cancel());
     unawaited(_errorsSub?.cancel());
     unawaited(_noticeSub?.cancel());
@@ -350,9 +372,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _cancelHeld();
     if (_filter.suppressed && !_busy) {
       if (!showing) {
-        DiagLog.instance.add('camera', _filter.directionHeld
-            ? 'held switch ${_exitMode ? "exit" : "entry"}'
-            : 'held');
+        DiagLog.instance.add('camera', _filter.restartHeld
+            ? 'held restart'
+            : _filter.directionHeld
+                ? 'held switch ${_exitMode ? "exit" : "entry"}'
+                : 'held');
       }
       _heldHint = Timer(ReadFilter.absence, () {
         if (!mounted) return;
@@ -398,6 +422,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     }
     if (_offerRestart) setState(() => _offerRestart = false);
     final code = _filter.accept(read, busy: _busy);
+    if (!read.ambiguous && _filter.lastVisible != null) {
+      _previous.session = widget.sessionId;
+      _previous.value = _filter.lastVisible;
+    }
     if (code != null) {
       unawaited(_submit(code, confirmation: _filter.acceptedAfter));
     } else {
@@ -991,9 +1019,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                                   _submitting || _checkingHint != null
                                       ? l.scanCheckingTicket
                                       : _heldHint != null
-                                          ? (_filter.directionHeld
-                                              ? l.scanDirectionHeld
-                                              : l.scanRemoveTicket)
+                                          ? (_filter.restartHeld
+                                              ? l.scanRestartHeld
+                                              : _filter.directionHeld
+                                                  ? l.scanDirectionHeld
+                                                  : l.scanRemoveTicket)
                                           : l.scanReadyNext,
                                   key: ValueKey(_submitting || _checkingHint != null
                                       ? 'checking-ticket'

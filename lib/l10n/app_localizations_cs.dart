@@ -1270,6 +1270,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanReadyNext => 'Připraveno ke skenování';
 
   @override
+  String get scanRestartHeld =>
+      'Kamera je opět zapnutá. Dejte vstupenku na sekundu mimo záběr a pak ji ukažte znovu.';
+
+  @override
   String get scanDirectionHeld =>
       'Směr změněn. Dejte vstupenku na sekundu mimo záběr a pak ji ukažte znovu.';
 

@@ -1198,6 +1198,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get scanReadyNext => 'מוכן לסריקה';
 
   @override
+  String get scanRestartHeld =>
+      'המצלמה הופעלה מחדש. יש להרחיק את הכרטיס מהמצלמה לשנייה ואז להציגו שוב.';
+
+  @override
   String get scanDirectionHeld =>
       'הכיוון השתנה. יש להרחיק את הכרטיס מהמצלמה לשנייה ואז להציגו שוב.';
 

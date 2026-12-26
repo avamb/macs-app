@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 class FakeEngine implements ScanEngine {
   FakeEngine(this.id);
   @override
+  Stream<DateTime> get previewStarts => const Stream.empty();
+  @override
   final String id;
   final controller = StreamController<CodeRead>.broadcast();
   int torch = 0;

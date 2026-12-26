@@ -31,6 +31,10 @@ class MobileScannerEngine implements ScanEngine {
     });
   }
 
+  final _starts = StreamController<DateTime>.broadcast(sync: true);
+  @override
+  Stream<DateTime> get previewStarts => _starts.stream;
+
   bool _running = false;
   final _startup = Stopwatch()..start();
 
@@ -38,6 +42,7 @@ class MobileScannerEngine implements ScanEngine {
     final running = _controller.value.isRunning;
     if (running != _running) {
       _running = running;
+      if (running) _starts.add(DateTime.now());
       DiagLog.instance.add(
           'camera',
           running
@@ -129,6 +134,7 @@ class MobileScannerEngine implements ScanEngine {
   Future<void> dispose() async {
     _controller.removeListener(_syncTorch);
     await _sub?.cancel();
+    await _starts.close();
     await _reads.close();
     await _errors.close();
     await _controller.dispose();

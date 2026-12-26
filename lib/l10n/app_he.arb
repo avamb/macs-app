@@ -379,6 +379,7 @@
   "keptRevokedClearConfirm": "מחיקה",
   "keptRevokedClearFailed": "הרשומות לא נמחקו.",
   "scanReadyNext": "מוכן לסריקה",
+  "scanRestartHeld": "המצלמה הופעלה מחדש. יש להרחיק את הכרטיס מהמצלמה לשנייה ואז להציגו שוב.",
   "scanDirectionHeld": "הכיוון השתנה. יש להרחיק את הכרטיס מהמצלמה לשנייה ואז להציגו שוב.",
   "scanRemoveTicket": "הכרטיס כבר נבדק. יש להרחיק אותו מהמצלמה.",
   "scanCheckingTicket": "בודקים את הכרטיס…",

@@ -577,6 +577,7 @@
   "keptRevokedClearConfirm": "Delete",
   "keptRevokedClearFailed": "The records were not deleted.",
   "scanReadyNext": "Ready to scan",
+  "scanRestartHeld": "Camera restarted. Move the ticket out of view for a second, then show it again.",
   "scanDirectionHeld": "Direction changed. Move the ticket out of view for a second, then show it again.",
   "scanRemoveTicket": "Ticket already checked. Move it out of view.",
   "scanCheckingTicket": "Checking ticket…",

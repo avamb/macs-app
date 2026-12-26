@@ -379,6 +379,7 @@
   "keptRevokedClearConfirm": "Eliminar",
   "keptRevokedClearFailed": "Los registros no se eliminaron.",
   "scanReadyNext": "Listo para escanear",
+  "scanRestartHeld": "Cámara reactivada. Retira la entrada del encuadre un segundo y vuelve a mostrarla.",
   "scanDirectionHeld": "Cambio de dirección. Retira la entrada del encuadre un segundo y vuelve a mostrarla.",
   "scanRemoveTicket": "Entrada ya comprobada. Retírala del encuadre.",
   "scanCheckingTicket": "Comprobando la entrada…",

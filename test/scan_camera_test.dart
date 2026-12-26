@@ -818,6 +818,89 @@ void main() {
   });
 
   group('lifecycle and wakelock', () {
+    testWidgets('exit then reopening the scanner cannot admit a held ticket',
+        (tester) async {
+      final e = FakeScanEngine();
+      final scan = RecordingScan();
+      final c = await open(tester, engine: e, scan: scan, enableExit: true);
+      await chooseMode(tester, 'exit');
+      e.read(a, times: 3, at: t0);
+      await settle(tester);
+      expect(scan.exits, [a]);
+      await tester.tap(find.byType(ScanResultView));
+      await settle(tester);
+      routerOf(c).go('/sessions');
+      await tester.pumpAndSettle();
+      routerOf(c).go('/session/s1/scan');
+      await tester.pumpAndSettle();
+      final start = t0.add(const Duration(seconds: 20));
+      e.previewEvents.add(start);
+      e.read(a, format: ScanFormat.qr, times: 17, at: start);
+      await settle(tester);
+      expect(scan.codes, isEmpty);
+      expect(find.textContaining('Camera restarted'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('held-ticket')), findsNothing);
+      for (final ms in [4500, 4700, 4949]) {
+        e.read(a, at: start.add(Duration(milliseconds: ms)));
+      }
+      await settle(tester);
+      expect(scan.codes, isEmpty);
+      e.read(a, at: start.add(const Duration(milliseconds: 4950)));
+      await settle(tester);
+      expect(scan.codes, [a]);
+      expect(scan.exits, [a]);
+      await tester.pump(ScanResultView.autoCloseDelay);
+    });
+
+    testWidgets(
+        'resume blocks a partial read and lets a different ticket through',
+        (tester) async {
+      final e = FakeScanEngine();
+      final scan = RecordingScan();
+      await open(tester, engine: e, scan: scan);
+      e.read(a, at: t0);
+      await settle(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await settle(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      final start = DateTime.now();
+      e.read(a, times: 5, at: start);
+      await settle(tester);
+      expect(scan.codes, isEmpty);
+      expect(find.textContaining('Camera restarted'), findsOneWidget);
+      e.read(b, times: 3, at: start.add(const Duration(milliseconds: 1080)));
+      await settle(tester);
+      expect(scan.codes, [b]);
+      await tester.pump(ScanResultView.autoCloseDelay);
+    });
+
+    for (final restart in [true, false]) {
+      testWidgets(
+          'cancel manual input protects held code, restart button=$restart',
+          (tester) async {
+        final e = FakeScanEngine();
+        final scan = RecordingScan();
+        await open(tester, engine: e, scan: scan);
+        e.read(a, at: t0);
+        await settle(tester);
+        await tester.tap(find.byKey(const ValueKey('manual-entry')));
+        await tester.pumpAndSettle();
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        if (restart) {
+          await tester.tap(find.byKey(const ValueKey('restart-preview')));
+          await tester.pumpAndSettle();
+        }
+        e.read(a, times: 5, at: DateTime.now());
+        await settle(tester);
+        expect(scan.codes, isEmpty);
+        expect(find.textContaining('Camera restarted'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 500));
+      });
+    }
+
     testWidgets('the camera stops on pause and restarts on resume',
         (tester) async {
       final e = FakeScanEngine();

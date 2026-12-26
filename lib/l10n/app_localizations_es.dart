@@ -1239,6 +1239,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get scanReadyNext => 'Listo para escanear';
 
   @override
+  String get scanRestartHeld =>
+      'Cámara reactivada. Retira la entrada del encuadre un segundo y vuelve a mostrarla.';
+
+  @override
   String get scanDirectionHeld =>
       'Cambio de dirección. Retira la entrada del encuadre un segundo y vuelve a mostrarla.';
 

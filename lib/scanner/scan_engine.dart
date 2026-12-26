@@ -48,6 +48,9 @@ abstract class ScanEngine {
   /// Every read the engine reports (repeats included).
   Stream<CodeRead> get reads;
 
+  /// Fires when the preview actually runs, including automatic starts.
+  Stream<DateTime> get previewStarts;
+
   /// Errors the camera or decoder raised (permission denied and so on).
   Stream<String> get errors;
 

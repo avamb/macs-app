@@ -63,9 +63,13 @@ class ReadFilter {
   // Never transfer a partial confirmation streak across a direction change.
   String? _visible;
   DateTime? _visibleAt;
-  String? _directionCode;
-  DateTime? _directionAt;
+  String? _guardCode;
+  DateTime? _guardAt;
+  bool _restart = false;
+  bool _awaitFirst = false;
   bool directionHeld = false;
+  bool get restartHeld => directionHeld && _restart;
+  String? get lastVisible => _visible;
 
   void changeDirection(DateTime now, {bool fromMenu = false}) {
     final visible = _visible;
@@ -75,13 +79,23 @@ class ReadFilter {
     if (visible == null ||
         seen == null ||
         (!fromMenu && now.difference(seen) >= absence)) return;
-    _visible = _directionCode = visible;
-    _visibleAt = _directionAt = now;
+    _visible = _guardCode = visible;
+    _visibleAt = _guardAt = now;
   }
 
   // Time spent restarting the preview is not evidence of removal.
-  void previewStarted(DateTime now) {
-    if (_directionCode != null) _directionAt = now;
+  void previewStarted(DateTime now, {String? previous}) {
+    _reset();
+    _awaitFirst = previous != null;
+    if (previous != null) {
+      // Keep a switch warning if the direction changed via the mode sheet.
+      _restart = _guardCode != previous ||
+          _restart ||
+          (_guardAt != null && now.difference(_guardAt!) >= absence);
+      _visible = _guardCode = previous;
+      _visibleAt = now;
+    }
+    if (_guardCode != null) _guardAt = now;
   }
 
   void finishResult({required bool instant}) {
@@ -111,12 +125,18 @@ class ReadFilter {
     }
     // Refresh before conflict handling so a mixed streak still triggers
     // the usual warning and cannot release the old ticket.
-    if (_directionAt != null && read.at.difference(_directionAt!) >= absence) {
-      _directionAt = null;
-      _directionCode = null;
+    // Slow autofocus can delay the first decode well beyond 500 ms.
+    // The first sighting of the old ticket cannot prove it was removed.
+    if (_awaitFirst && value.isNotEmpty) {
+      _awaitFirst = false;
+      if (value == _guardCode) _guardAt = read.at;
     }
-    final blocked = value == _directionCode;
-    if (blocked && read.at.isAfter(_directionAt!)) _directionAt = read.at;
+    if (_guardAt != null && read.at.difference(_guardAt!) >= absence) {
+      _guardAt = null;
+      _guardCode = null;
+    }
+    final blocked = value == _guardCode;
+    if (blocked && read.at.isAfter(_guardAt!)) _guardAt = read.at;
     if (!busy &&
         stability != null &&
         _streakAt != null &&
@@ -233,9 +253,10 @@ class ReadFilter {
     _reset();
     _lastCamera = null;
     _instant.clear();
-    _visible = _directionCode = null;
-    _visibleAt = _directionAt = null;
+    _visible = _guardCode = null;
+    _visibleAt = _guardAt = null;
     directionHeld = suppressed = false;
+    _restart = _awaitFirst = false;
     _held.clear();
   }
 }

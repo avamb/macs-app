@@ -379,6 +379,7 @@
   "keptRevokedClearConfirm": "Удалить",
   "keptRevokedClearFailed": "Записи не удалены.",
   "scanReadyNext": "Готов к сканированию",
+  "scanRestartHeld": "Камера снова включена. Уберите билет из кадра на секунду, затем покажите снова.",
   "scanDirectionHeld": "Направление изменено. Уберите билет из кадра на секунду, затем покажите снова.",
   "scanRemoveTicket": "Билет уже проверен. Уберите его из кадра.",
   "scanCheckingTicket": "Проверяем билет…",

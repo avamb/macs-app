@@ -14,6 +14,21 @@ void main() {
   final t0 = DateTime(2026, 11, 28, 12);
   final a = ean('210000100001');
   final b = ean('210000100002');
+  test('delayed autofocus cannot accept the first held ticket on restart', () {
+    final filter = ReadFilter(
+        confirmations: 3, stability: const Duration(milliseconds: 450));
+    CodeRead read(int ms) =>
+        CodeRead(a, ScanFormat.qr, t0.add(Duration(milliseconds: ms)));
+    filter.previewStarted(t0, previous: a);
+    for (final ms in [2500, 2750, 3000, 3499]) {
+      expect(filter.accept(read(ms)), isNull);
+      expect(filter.restartHeld, isTrue);
+    }
+    expect(filter.accept(read(4000)), isNull);
+    expect(filter.accept(read(4290)), isNull);
+    expect(filter.accept(read(4450)), a);
+  });
+
   test('a slow preview restart is not a gap after a direction change', () {
     final filter = ReadFilter(
         confirmations: 3, stability: const Duration(milliseconds: 450));

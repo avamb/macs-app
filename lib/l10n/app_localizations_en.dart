@@ -1231,6 +1231,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scanReadyNext => 'Ready to scan';
 
   @override
+  String get scanRestartHeld =>
+      'Camera restarted. Move the ticket out of view for a second, then show it again.';
+
+  @override
   String get scanDirectionHeld =>
       'Direction changed. Move the ticket out of view for a second, then show it again.';
 
