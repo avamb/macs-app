@@ -209,12 +209,12 @@ void main() {
         engine: e,
         overrides: [scanRepositoryProvider.overrideWithValue(scan)]);
 
-    // The sheet is opened, and in the same instant, before the next frame
-    // shows it, a camera read gets through and starts a request.
-    await tester.tap(find.byKey(const ValueKey('manual-entry')));
+    // A read already submitted before the button is rebuilt can still
+    // overlap manual entry. Reads after the tap are blocked immediately.
     final cam = ean('210000100009');
     e.read(cam, times: 8, at: fixedNow);
     await tester.idle();
+    await tester.tap(find.byKey(const ValueKey('manual-entry')));
     await tester.pumpAndSettle();
     expect(scan.codes, [cam], reason: 'the camera read is in flight');
     await tester.enterText(find.byKey(const ValueKey('manual-field')), '777');

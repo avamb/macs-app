@@ -103,6 +103,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   bool _resumed = true;
   bool _routeCurrent = true;
   bool? _active;
+  bool _manualOpen = false;
+  bool _offerRestart = false;
+  bool _restarting = false;
+  Future<void> _cameraQueue = Future<void>.value();
   String? _cameraError;
 
   final StringBuffer _wedge = StringBuffer();
@@ -241,7 +245,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   /// the current one and the app is in the foreground.
   void _syncActive() {
     _syncTimers();
-    final want = _resumed && _routeCurrent && !_closed;
+    final want = _resumed && _routeCurrent && !_closed && !_manualOpen;
     if (_active == want) return;
     final first = _active == null;
     _active = want;
@@ -249,23 +253,43 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (want) {
       unawaited(_awake.enable());
       // The preview starts the camera itself the first time.
-      if (!first) unawaited(_cameraCall(_engine.start));
+      if (!first) unawaited(_cameraCall(_startIfVisible));
     } else {
       unawaited(_awake.disable());
-      unawaited(_cameraCall(_engine.stop));
+      final temporary = _manualOpen && _resumed && !_closed;
+      unawaited(_cameraCall(() => _engine.stop(temporary: temporary)));
       _wedge.clear();
     }
   }
 
-  Future<void> _cameraCall(Future<void> Function() call) async {
-    try {
-      await call();
-      if (mounted && _cameraError != null) {
-        setState(() => _cameraError = null);
+  Future<void> _startIfVisible() async {
+    if (mounted && _active == true) await _engine.start();
+  }
+
+  Future<void> _restartPreview() async {
+    if (_restarting || _active != true || _busy) return;
+    setState(() => _restarting = true);
+    _filter.resetCandidate();
+    await _cameraCall(() async {
+      await _engine.stop();
+      await _startIfVisible();
+    });
+    if (mounted) setState(() => _restarting = false);
+  }
+
+  // Never start while the previous native camera operation is unfinished.
+  Future<void> _cameraCall(Future<void> Function() call) {
+    return _cameraQueue = _cameraQueue.then((_) async {
+      if (!mounted) return;
+      try {
+        await call();
+        if (mounted && _cameraError != null) {
+          setState(() => _cameraError = null);
+        }
+      } catch (e) {
+        if (mounted) setState(() => _cameraError = '$e');
       }
-    } catch (e) {
-      if (mounted) setState(() => _cameraError = '$e');
-    }
+    });
   }
 
   @override
@@ -283,7 +307,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _countersTimer?.cancel();
     _meTimer?.cancel();
     unawaited(_awake.disable());
-    unawaited(_engine.dispose());
+    unawaited(_cameraQueue.whenComplete(_engine.dispose));
     super.dispose();
   }
 
@@ -299,7 +323,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       _undoing;
 
   void _onRead(CodeRead read) {
-    if (_active != true) return;
+    if (_active != true || _restarting) return;
+    if (_offerRestart) setState(() => _offerRestart = false);
     final code = _filter.accept(read, busy: _busy);
     if (code != null) unawaited(_submit(code));
   }
@@ -592,12 +617,26 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _manualEntry({String? initial}) async {
-    final text = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => _ManualEntrySheet(initial: initial ?? _heldManual ?? ''),
-    );
+    if (_manualOpen) return;
+    _manualOpen = true;
+    _syncActive();
+    String? text;
+    try {
+      text = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) =>
+            _ManualEntrySheet(initial: initial ?? _heldManual ?? ''),
+      );
+    } finally {
+      _manualOpen = false;
+      if (mounted) {
+        _routeCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+        _syncActive();
+        setState(() => _offerRestart = text == null || text.trim().isEmpty);
+      }
+    }
     final code = text == null ? '' : normalizeCode(text);
     if (code.isEmpty || !mounted) return;
     if (_busy) {
@@ -860,10 +899,21 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                         error: _cameraError!,
                         canOpenSettings: _settings.available,
                         onOpenSettings: _settings.open,
-                        onRetry: () => _cameraCall(_engine.start),
+                        onRetry: () => _cameraCall(_startIfVisible),
                       );
                 final camera = Stack(fit: StackFit.expand, children: [
                   preview,
+                  if (_offerRestart && _cameraError == null && !_busy)
+                    PositionedDirectional(
+                      bottom: 8,
+                      end: 8,
+                      child: IconButton.filledTonal(
+                        key: const ValueKey('restart-preview'),
+                        tooltip: l.scanCameraRetry,
+                        icon: const Icon(Icons.restart_alt),
+                        onPressed: _restarting ? null : _restartPreview,
+                      ),
+                    ),
                   if (session != null &&
                       !session.isCancelled &&
                       _cameraError == null)

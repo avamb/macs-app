@@ -10,6 +10,9 @@ import 'scan_engine.dart';
 class MobileScannerEngine implements ScanEngine {
   MobileScannerEngine()
       : _controller = MobileScannerController(
+          // Sample more often on iOS without shortening the multi-code guard.
+          detectionTimeoutMs:
+              defaultTargetPlatform == TargetPlatform.iOS ? 150 : 250,
           formats: const [
             BarcodeFormat.ean13,
             BarcodeFormat.ean8,
@@ -89,7 +92,14 @@ class MobileScannerEngine implements ScanEngine {
   Future<void> toggleTorch() => _controller.toggleTorch();
 
   @override
-  Future<void> stop() => _controller.stop();
+  Future<void> stop({bool temporary = false}) {
+    // pause releases the iOS capture session but preserves the preview texture
+    // while the keyboard sheet covers this route.
+    if (temporary && defaultTargetPlatform == TargetPlatform.iOS) {
+      return _controller.pause();
+    }
+    return _controller.stop();
+  }
 
   @override
   Future<void> start() async {
