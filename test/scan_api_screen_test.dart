@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:arenasoldout_macs/data/memory_repositories.dart';
 import 'package:arenasoldout_macs/data/providers.dart';
 import 'package:arenasoldout_macs/data/repositories.dart';
@@ -19,14 +17,11 @@ class ScriptedScan implements ScanRepository {
   /// Thrown by the next submits (the first one is used, then dropped).
   final List<Object> submitErrors = [];
   Object? decideError;
-  Object? undoError;
   ScanResult result = const ScanResult(verdict: ScanVerdict.admitted);
   LastAdmission? last;
   final submits = <String>[];
-  int undone = 0;
   final undoIds = <String>[];
   int counterReads = 0;
-  Completer<void>? undoHold;
 
   @override
   Future<ScanResult> submit(String sessionId, String code,
@@ -55,10 +50,6 @@ class ScriptedScan implements ScanRepository {
   @override
   Future<void> undoLast(String sessionId, String scanId) async {
     undoIds.add(scanId);
-    if (undoHold != null) await undoHold!.future;
-    if (undoError != null) throw undoError!;
-    undone++;
-    last = null;
   }
 
   @override
@@ -134,60 +125,28 @@ void main() {
     });
   });
 
-  group('undo', () {
+  group('last admission', () {
     LastAdmission last() => LastAdmission(label: 'A-1001', at: fixedNow);
 
-    testWidgets('the strip names the ticket; confirming undoes it',
+    testWidgets('last admission is read only',
         (tester) async {
       final scan = ScriptedScan(last: last());
       await open(tester, scan);
-      expect(key('undo-strip'), findsOneWidget);
+      expect(key('last-admission'), findsOneWidget);
       expect(find.text('Last: A-1001 admitted'), findsOneWidget);
 
-      await tester.tap(key('undo-button'));
-      await tester.pumpAndSettle();
-      expect(key('undo-confirm'), findsOneWidget);
-      expect(scan.undone, 0, reason: 'asks first');
-      await tester.tap(key('undo-confirm-cancel'));
-      await tester.pumpAndSettle();
-      expect(scan.undone, 0);
-
-      await tester.tap(key('undo-button'));
-      await tester.pumpAndSettle();
-      await tester.tap(key('undo-confirm-yes'));
-      await tester.pumpAndSettle();
-      expect(scan.undone, 1);
-      expect(find.text('Entry undone.'), findsOneWidget);
-      expect(key('undo-strip'), findsNothing);
+      expect(key('undo-button'), findsNothing);
+      expect(scan.undoIds, isEmpty);
     });
-
-    for (final e in {
-      UndoRefusal.tooLate: 'Too late to undo this entry.',
-      UndoRefusal.notYours: 'This entry was made by another controller.',
-      UndoRefusal.nothingToUndo: 'Nothing to undo.',
-      UndoRefusal.other: 'Could not undo this entry.',
-    }.entries) {
-      testWidgets('the server says ${e.key.name}: a plain message',
-          (tester) async {
-        final scan = ScriptedScan(last: last())
-          ..undoError = UndoRefusedException(e.key);
-        await open(tester, scan);
-        await tester.tap(key('undo-button'));
-        await tester.pumpAndSettle();
-        await tester.tap(key('undo-confirm-yes'));
-        await tester.pumpAndSettle();
-        expect(find.text(e.value), findsOneWidget);
-        expect(find.byType(ScanResultView), findsNothing);
-      });
-    }
 
     testWidgets('a scan made on this phone brings the strip', (tester) async {
       final scan = ScriptedScan();
       await open(tester, scan);
-      expect(key('undo-strip'), findsNothing);
+      expect(key('last-admission'), findsNothing);
       scan.last = last();
       await manual(tester, 'ABC');
-      expect(key('undo-strip'), findsOneWidget);
+      expect(key('last-admission'), findsOneWidget);
+      expect(key('undo-button'), findsNothing);
     });
   });
 
@@ -270,21 +229,13 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('undo strip, confirmation and each answer', (tester) async {
+      testWidgets('read only admission label', (tester) async {
         final scan = ScriptedScan(
-            last: LastAdmission(label: 'A-1001-LONG-NUMBER', at: fixedNow))
-          ..undoError = const UndoRefusedException(UndoRefusal.notYours);
+            last: LastAdmission(label: 'A-1001-LONG-NUMBER', at: fixedNow));
         await open(tester, scan, locale: locale, textScale: 1.6);
-        expect(key('undo-strip'), findsOneWidget);
+        expect(key('last-admission'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(key('undo-button'));
-        await tester.pumpAndSettle();
-        expect(key('undo-confirm'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.tap(key('undo-confirm-yes'));
-        await tester.pumpAndSettle();
-        expect(key('undo-message'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+        expect(key('undo-button'), findsNothing);
       });
 
       testWidgets('override message', (tester) async {

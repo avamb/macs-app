@@ -60,7 +60,7 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
     super.dispose();
   }
 
-  /// Guests whose mark or undo is on its way: a second tap does nothing.
+  /// Guests whose mark is on its way: a second tap does nothing.
   final Set<String> _busy = {};
 
   bool _freshNames = false;
@@ -145,61 +145,6 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
     if (!mounted) return;
     _refresh();
     _say(msg);
-  }
-
-  Future<void> _undo(Guest g) async {
-    if (_busy.contains(g.ticketId)) return;
-    final l = AppLocalizations.of(context);
-    final namesRevision = guestNamesRevisionProvider(widget.sessionId);
-    final initialRevision = ref.read(namesRevision);
-    _busy.add(g.ticketId);
-    try {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => Consumer(
-            builder: (context, ref, _) => AlertDialog(
-                  key: const ValueKey('undo-mark-confirm'),
-                  title: Text(l.undoConfirmTitle),
-                  content: Text(l.undoConfirmBody(_who(l, g,
-                      allowName: ref.watch(namesRevision) == initialRevision))),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(false),
-                      child: Text(l.cancel),
-                    ),
-                    FilledButton(
-                      key: const ValueKey('undo-mark-yes'),
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                      child: Text(l.undoConfirmYes),
-                    ),
-                  ],
-                )),
-      );
-      if (ok != true || !mounted) return;
-      String msg;
-      try {
-        await ref
-            .read(guestsRepositoryProvider)
-            .undoMark(widget.sessionId, g.ticketId);
-        msg = l.undoDone;
-      } on UndoRefusedException catch (e) {
-        msg = switch (e.refusal) {
-          UndoRefusal.tooLate => l.undoTooLate,
-          UndoRefusal.notYours => l.undoNotYours,
-          UndoRefusal.nothingToUndo => l.undoNothing,
-          UndoRefusal.other => l.undoOther,
-        };
-      } on EntryNotRecordedException {
-        msg = l.undoNotRecorded;
-      } catch (_) {
-        msg = l.undoOther;
-      }
-      if (!mounted) return;
-      _refresh();
-      _say(msg);
-    } finally {
-      _busy.remove(g.ticketId);
-    }
   }
 
   @override
@@ -303,7 +248,6 @@ class _GuestsScreenState extends ConsumerState<GuestsScreen> {
                           guest: shown[i],
                           zone: zone,
                           onMark: () => unawaited(_mark(shown[i])),
-                          onUndo: () => unawaited(_undo(shown[i])),
                         ),
                       ),
               ),
@@ -351,12 +295,10 @@ class _GuestTile extends StatelessWidget {
       {super.key,
       required this.guest,
       required this.zone,
-      required this.onMark,
-      required this.onUndo});
+      required this.onMark});
   final Guest guest;
   final String zone;
   final VoidCallback onMark;
-  final VoidCallback onUndo;
 
   @override
   Widget build(BuildContext context) {
@@ -449,13 +391,6 @@ class _GuestTile extends StatelessWidget {
                   style: FilledButton.styleFrom(minimumSize: Tokens.minTouch),
                   onPressed: onMark,
                   child: Text(l.markEntered)),
-            ],
-            if (guest.isActive && guest.entered && guest.undoable) ...[
-              const SizedBox(height: 8),
-              OutlinedButton(
-                  style: OutlinedButton.styleFrom(minimumSize: Tokens.minTouch),
-                  onPressed: onUndo,
-                  child: Text(l.undoMark)),
             ],
           ],
         ),

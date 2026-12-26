@@ -61,7 +61,7 @@ abstract class ScanEngine {
   Future<void> toggleTorch();
 
   /// Releases the camera (app went to the background).
-  Future<void> stop({bool temporary = false});
+  Future<void> stop();
 
   /// Starts the camera again after [stop] (app came back to the foreground).
   Future<void> start();

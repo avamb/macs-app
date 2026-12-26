@@ -513,7 +513,7 @@ void main() {
       expect(repo.marked, isEmpty);
     });
 
-    testWidgets('search, filters, manual mark and undo', (tester) async {
+    testWidgets('search, filters, manual mark without undo', (tester) async {
       final repo = _FakeGuests([
         guest('a', 'Anna Novak'),
         guest('b', 'Hana Levi', vip: true),
@@ -542,7 +542,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Eva Svobodova'), findsNothing);
 
-      // mark: 48 dp target, then the snack and the undo button
+      // mark: 48 dp target, then the snack
       final mark = find.widgetWithText(FilledButton, 'Mark as entered').first;
       expect(tester.getSize(mark).height, greaterThanOrEqualTo(48));
       await tester.tap(mark);
@@ -552,14 +552,7 @@ void main() {
 
       await tester.tap(find.text('Not entered').first); // filter off
       await tester.pumpAndSettle();
-      final undo = find.widgetWithText(OutlinedButton, 'Undo mark');
-      expect(undo, findsOneWidget);
-      expect(tester.getSize(undo).height, greaterThanOrEqualTo(48));
-      await tester.tap(undo);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('undo-mark-yes')));
-      await tester.pumpAndSettle();
-      expect(repo.unmarked, ['a']);
+      expect(repo.unmarked, isEmpty);
       expect(find.widgetWithText(OutlinedButton, 'Undo mark'), findsNothing);
     });
 
@@ -576,7 +569,7 @@ void main() {
       expect(find.text('Ticket N-a'), findsOneWidget);
     });
 
-    testWidgets('erasure hides an open list and dialog while reloading',
+    testWidgets('erasure hides an open list while reloading',
         (tester) async {
       final repo = _FakeGuests([
         guest('a', 'Anna Novak', entered: true, undoable: true),
@@ -585,8 +578,7 @@ void main() {
           device: organizer,
           go: '/session/s1/guests',
           overrides: [guestsRepositoryProvider.overrideWithValue(repo)]);
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Undo mark'));
-      await tester.pumpAndSettle();
+      expect(find.text('Undo mark'), findsNothing);
       expect(find.textContaining('Anna Novak'), findsWidgets);
 
       final cleaned = Completer<GuestListing>();
@@ -595,15 +587,15 @@ void main() {
       await tester.pump();
       expect(
           find.textContaining('Anna Novak', skipOffstage: false), findsNothing);
-      expect(find.textContaining('Ticket N-a'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
       cleaned.complete(GuestListing([
         guest('a', '', entered: true, undoable: true),
       ], namesIncluded: false));
-      await tester.tap(find.byKey(const ValueKey('undo-mark-yes')));
       await tester.pumpAndSettle();
       expect(find.text('Ticket N-a'), findsOneWidget);
-      expect(repo.unmarked, ['a']);
+      expect(find.text('Undo mark'), findsNothing);
+      expect(repo.unmarked, isEmpty);
     });
 
     testWidgets(

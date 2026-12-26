@@ -211,13 +211,13 @@ void main() {
     expect(scan.exits, [a]);
   });
 
-  testWidgets('camera preview survives switching to exit while Undo is visible',
+  testWidgets('camera preview survives switching to exit after admission',
       (tester) async {
     final scan = RecordingScan()..last = LastAdmission(label: '180', at: t0);
     await open(tester, engine: FakeScanEngine(), scan: scan, enableExit: true);
     final preview = find.byKey(const ValueKey('fake-preview'));
     final original = tester.element(preview);
-    expect(find.text('Undo'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
     for (final direction in ['exit', 'entry', 'exit']) {
       await tester.tap(find.byKey(ValueKey('direction-$direction')));
       await settle(tester);
@@ -685,9 +685,9 @@ void main() {
     });
 
     testWidgets(
-        'cancel waits for camera pause, then scanning works without typing',
+        'cancel waits for camera stop, then scanning works without typing',
         (tester) async {
-      final e = FakeScanEngine()..holdPause = Completer<void>();
+      final e = FakeScanEngine()..holdStop = Completer<void>();
       final scan = RecordingScan();
       await open(tester, engine: e, scan: scan);
       await tester.tap(find.byKey(const ValueKey('manual-entry')));
@@ -700,7 +700,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(e.starts, 0);
       expect(scan.codes, isEmpty);
-      e.holdPause!.complete();
+      e.holdStop!.complete();
       await tester.pumpAndSettle();
       expect(e.starts, 1);
       await tester.tap(find.byKey(const ValueKey('restart-preview')));
@@ -712,6 +712,26 @@ void main() {
       expect(find.byKey(const ValueKey('restart-preview')), findsNothing);
     });
 
+    testWidgets('discarding typed text twice resumes scanning automatically',
+        (tester) async {
+      final e = FakeScanEngine();
+      final scan = RecordingScan();
+      await open(tester, engine: e, scan: scan);
+      for (var cycle = 1; cycle <= 2; cycle++) {
+        await tester.tap(find.byKey(const ValueKey('manual-entry')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const ValueKey('manual-field')), b);
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        expect(e.stops, cycle);
+        expect(e.starts, cycle);
+        expect(scan.codes, isEmpty);
+      }
+      e.read(a, times: 3, at: t0);
+      await settle(tester);
+      expect(scan.codes, [a]);
+    });
+
     testWidgets('the camera stops while the manual-entry sheet is open',
         (tester) async {
       final e = FakeScanEngine();
@@ -721,7 +741,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(e.stops, 1);
       await tester.tapAt(const Offset(10, 10)); // barrier: close the sheet
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(e.starts, 0, reason: 'sheet is still closing');
+      e.read(b, times: 3, at: t0);
       await tester.pumpAndSettle();
+      expect(scan.codes, isEmpty);
       expect(e.starts, 1);
       e.read(a, times: 3, at: t0);
       await settle(tester);

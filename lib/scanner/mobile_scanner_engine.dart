@@ -92,14 +92,9 @@ class MobileScannerEngine implements ScanEngine {
   Future<void> toggleTorch() => _controller.toggleTorch();
 
   @override
-  Future<void> stop({bool temporary = false}) {
-    // pause releases the iOS capture session but preserves the preview texture
-    // while the keyboard sheet covers this route.
-    if (temporary && defaultTargetPlatform == TargetPlatform.iOS) {
-      return _controller.pause();
-    }
-    return _controller.stop();
-  }
+  // Recreate the preview on return. Reusing the paused texture can
+  // leave a black preview after manual entry on iOS.
+  Future<void> stop() => _controller.stop();
 
   @override
   Future<void> start() async {

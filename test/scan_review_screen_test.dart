@@ -6,13 +6,12 @@ import 'package:arenasoldout_macs/data/repositories.dart';
 import 'package:arenasoldout_macs/domain/models.dart';
 import 'package:arenasoldout_macs/features/scan/scan_result_view.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_scan_engine.dart';
 import 'helpers.dart';
-import 'scan_api_screen_test.dart' show ScriptedScan, manual, manualEnabled;
+import 'scan_api_screen_test.dart' show ScriptedScan, manual;
 
 /// A device repository the test can move: `refresh` counts and may switch the
 /// device to what the test says `me` now answers.
@@ -84,51 +83,12 @@ LastAdmission last(String id) =>
     LastAdmission(label: 'A-1001', at: fixedNow, scanId: id);
 
 void main() {
-  group('(1) undo is exactly what was confirmed', () {
-    testWidgets('camera, wedge and manual input are ignored under the dialog',
-        (tester) async {
-      final scan = ScriptedScan(last: last('scan-A'));
-      final engine = (await open(tester, scan)).engine;
-      await tester.tap(key('undo-button'));
-      await tester.pumpAndSettle();
-      expect(key('undo-confirm'), findsOneWidget);
-
-      engine.read('2100001000011', times: 4, at: DateTime.now());
-      await tester.pump(const Duration(milliseconds: 100));
-      for (final ch in '1234567'.split('')) {
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.digit1, character: ch);
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.digit1);
-      }
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(manualEnabled(tester), isFalse);
-      expect(scan.submits, isEmpty);
-
-      await tester.tap(key('undo-confirm-yes'));
-      await tester.pumpAndSettle();
-      expect(scan.undoIds, ['scan-A'], reason: 'the id shown in the strip');
-    });
-
-    testWidgets('a second tap does not send undo twice', (tester) async {
-      final scan = ScriptedScan(last: last('scan-A'))
-        ..undoHold = Completer<void>();
-      await open(tester, scan);
-      await tester.tap(key('undo-button'));
-      await tester.pumpAndSettle();
-      await tester.tap(key('undo-confirm-yes'));
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(scan.undoIds, hasLength(1));
-
-      await tester.tap(key('undo-button'), warnIfMissed: false);
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(key('undo-confirm'), findsNothing, reason: 'no second dialog');
-
-      scan.undoHold!.complete();
-      await tester.pumpAndSettle();
-      expect(scan.undoIds, hasLength(1));
-      expect(scan.undone, 1);
-    });
+  testWidgets('a recent admission cannot be undone', (tester) async {
+    final scan = ScriptedScan(last: last('scan-A'));
+    await open(tester, scan);
+    expect(key('last-admission'), findsOneWidget);
+    expect(key('undo-button'), findsNothing);
+    expect(scan.undoIds, isEmpty);
   });
 
   group('(3) the closed state follows the device', () {

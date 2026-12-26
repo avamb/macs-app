@@ -71,12 +71,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   /// that said so with 403), and goes back when the pass is back.
   bool _deviceClosed = false;
 
-  /// The last entry admitted on this phone, offered for "Undo".
+  /// The last entry admitted on this phone, shown for reference.
   LastAdmission? _last;
   Timer? _lastTimer;
-
-  /// The undo confirmation or request is open: input is ignored meanwhile.
-  bool _undoing = false;
 
   /// Counters re-read while the screen is visible and the pass open.
   Timer? _countersTimer;
@@ -256,8 +253,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       if (!first) unawaited(_cameraCall(_startIfVisible));
     } else {
       unawaited(_awake.disable());
-      final temporary = _manualOpen && _resumed && !_closed;
-      unawaited(_cameraCall(() => _engine.stop(temporary: temporary)));
+      unawaited(_cameraCall(_engine.stop));
       _wedge.clear();
     }
   }
@@ -319,8 +315,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       _submitting ||
       _result != null ||
       _notConfirmed ||
-      _closed ||
-      _undoing;
+      _closed;
 
   void _onRead(CodeRead read) {
     if (_active != true || _restarting) return;
@@ -442,69 +437,6 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
       ..showSnackBar(SnackBar(key: key, content: Text(text)));
   }
 
-  Future<void> _undo() async {
-    final last = _last;
-    if (last == null || _undoing || _busy) return;
-    final l = AppLocalizations.of(context);
-    // From the tap on: the dialog and the request are "busy" (camera, wedge
-    // and manual input are ignored) and a second tap does nothing.
-    setState(() => _undoing = true);
-    try {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          key: const ValueKey('undo-confirm'),
-          title: Text(l.undoConfirmTitle),
-          content: Text(l.undoConfirmBody(last.label)),
-          actions: [
-            TextButton(
-              key: const ValueKey('undo-confirm-cancel'),
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l.cancel),
-            ),
-            FilledButton(
-              key: const ValueKey('undo-confirm-yes'),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(l.undoConfirmYes),
-            ),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
-      String? msg;
-      try {
-        // exactly the entry shown in the strip the person confirmed
-        await ref
-            .read(scanRepositoryProvider)
-            .undoLast(widget.sessionId, last.scanId);
-        msg = l.undoDone;
-      } on UndoRefusedException catch (e) {
-        msg = switch (e.refusal) {
-          UndoRefusal.tooLate => l.undoTooLate,
-          UndoRefusal.notYours => l.undoNotYours,
-          UndoRefusal.nothingToUndo => l.undoNothing,
-          UndoRefusal.other => l.undoOther,
-        };
-      } on PassClosedException {
-        _onPassClosed();
-        return;
-      } on EntryNotRecordedException {
-        // the undo was not stored: the entry still counts, the strip stays
-        msg = l.undoNotRecorded;
-      } catch (_) {
-        // no answer: the strip stays, the person can try again
-        msg = l.undoOther;
-      }
-      if (!mounted) return;
-      ref.invalidate(scanStatusProvider(widget.sessionId));
-      setState(_refreshLast);
-      _message(msg, key: const ValueKey('undo-message'));
-    } finally {
-      _undoing = false;
-      if (mounted) setState(() {});
-    }
-  }
-
   Future<void> _decide(bool admit) async {
     final code = _result?.code;
     if (code == null || _deciding) return;
@@ -621,14 +553,20 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     _manualOpen = true;
     _syncActive();
     String? text;
+    ModalRoute<String>? sheet;
     try {
       text = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        builder: (_) =>
-            _ManualEntrySheet(initial: initial ?? _heldManual ?? ''),
+        builder: (sheetContext) {
+          sheet = ModalRoute.of<String>(sheetContext);
+          return _ManualEntrySheet(initial: initial ?? _heldManual ?? '');
+        },
       );
+      // pop returns before the keyboard sheet has left the overlay.
+      // Keep input gated until the reverse transition has finished.
+      await sheet?.completed;
     } finally {
       _manualOpen = false;
       if (mounted) {
@@ -738,7 +676,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final guestsOpen = guestListVisible(device);
     final now = ref.watch(clockProvider)();
     final last = _last;
-    final showUndo = !_exitMode &&
+    final showLast = !_exitMode &&
         last != null &&
         now.difference(last.at) < LastAdmission.window;
 
@@ -925,10 +863,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                     ),
                 ]);
                 final bottom = <Widget>[
-                  if (showUndo)
+                  if (showLast)
                     Material(
                       color: surface,
-                      child: _UndoStrip(label: last.label, onUndo: _undo),
+                      child: _LastAdmissionStrip(label: last.label),
                     ),
                   Material(
                     color: surface,
@@ -1022,7 +960,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                       child: Column(
                         children: [
                           ...top,
-                          // Keep the scanner mounted when the exit banner replaces Undo.
+                          // Keep the scanner mounted across direction changes.
                           Expanded(
                               key: const ValueKey('camera-column-slot'),
                               child: ConstrainedBox(
@@ -1144,32 +1082,18 @@ class _PassClosedView extends StatelessWidget {
   }
 }
 
-/// "Last: <ticket> admitted - Undo" for the last entry made on this phone.
-class _UndoStrip extends StatelessWidget {
-  const _UndoStrip({required this.label, required this.onUndo});
+class _LastAdmissionStrip extends StatelessWidget {
+  const _LastAdmissionStrip({required this.label});
   final String label;
-  final VoidCallback onUndo;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return Padding(
-      key: const ValueKey('undo-strip'),
+      key: const ValueKey('last-admission'),
       padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(l.undoLast(label),
-                style: Theme.of(context).textTheme.titleMedium),
-          ),
-          TextButton(
-            key: const ValueKey('undo-button'),
-            style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
-            onPressed: onUndo,
-            child: Text(l.undoButton),
-          ),
-        ],
-      ),
+      child: Text(l.undoLast(label),
+          style: Theme.of(context).textTheme.titleMedium),
     );
   }
 }
