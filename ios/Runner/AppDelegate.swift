@@ -5,10 +5,33 @@ import Flutter
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
+  // Cover visitor details before iOS captures the app switcher snapshot.
+  private var privacyCover: UIView?
+
+  @objc private func coverSnapshot(_ notification: Notification) {
+    if let window = window, privacyCover == nil {
+      let cover = UIView(frame: window.bounds)
+      cover.backgroundColor = .systemBackground
+      cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      cover.isUserInteractionEnabled = false
+      window.addSubview(cover)
+      privacyCover = cover
+    }
+  }
+
+  @objc private func uncoverSnapshot(_ notification: Notification) {
+    privacyCover?.removeFromSuperview()
+    privacyCover = nil
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    NotificationCenter.default.addObserver(self, selector: #selector(coverSnapshot(_:)),
+      name: UIApplication.willResignActiveNotification, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(uncoverSnapshot(_:)),
+      name: UIApplication.didBecomeActiveNotification, object: nil)
     GeneratedPluginRegistrant.register(with: self)
     if let registrar = registrar(forPlugin: "ArenaSystemCrypto") {
       SystemCrypto.register(registrar.messenger())

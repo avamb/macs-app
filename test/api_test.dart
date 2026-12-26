@@ -302,6 +302,10 @@ void main() {
         () {
       expect(
           pairCodeFromUri(
+              Uri.parse('https://api.arenasoldout.com/scan/pair#abcd%202345')),
+          'ABCD2345');
+      expect(
+          pairCodeFromUri(
               Uri.parse('https://api.arenasoldout.com/scan/pair#abcd-2345')),
           'ABCD2345');
       expect(
@@ -309,6 +313,9 @@ void main() {
               Uri.parse('https://API.arenasoldout.com/scan/pair/#ABCD2345')),
           'ABCD2345');
       for (final bad in [
+        'https://api.arenasoldout.com/scan/pair?code=OTHER#ABCD2345',
+        'https://user@api.arenasoldout.com/scan/pair#ABCD2345',
+        'https://api.arenasoldout.com/scan/pair#%FF',
         'https://api.arenasoldout.com/other#ABCD2345',
         'https://api.arenasoldout.com/scan/pair',
         'https://api.arenasoldout.com/x/scan/pair#ABCD2345',
