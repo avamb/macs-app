@@ -55,7 +55,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="${pairLinkHost}" android:pathPrefix="/scan/pair" />
+                <data android:scheme="https" android:host="${pairLinkHost}" android:path="/scan/pair" />
+                <data android:path="/scan/pair/" />
             </intent-filter>
 
         </activity>

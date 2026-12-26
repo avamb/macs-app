@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'api/api_client.dart';
+import 'api/server_clock.dart';
 import 'api/token_store.dart';
 import 'app.dart';
 import 'data/providers.dart';
@@ -29,7 +30,11 @@ Future<void> main() async {
   final overrides = <Override>[];
   if (!kDemoBuild) {
     // The browser has no secure storage: the web build keeps tokens in memory.
+    final clock = ServerClock(store: kIsWeb ? null : SecureClockOffsetStore());
+    await clock.restore();
+    overrides.add(serverClockProvider.overrideWithValue(clock));
     final client = ApiClient(
+      tokenClock: () => clock.estimate(DateTime.now()),
       baseUrl: kApiBaseUrl,
       http: http.Client(),
       store: kIsWeb ? MemoryTokenStore() : SecureTokenStore(),

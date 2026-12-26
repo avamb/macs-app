@@ -123,6 +123,7 @@ class _ScanTestScreenState extends State<ScanTestScreen>
   }
 
   void _onRead(CodeRead r) {
+    if (r.ambiguous) return;
     final value = normalizeCode(r.value);
     if (!_suppressor.accept(value, r.at)) {
       _stats.addSuppressed();

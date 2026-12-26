@@ -124,6 +124,18 @@ final reasons = <RefusalReason, (ScanResult, String, IconData)>{
     'This ticket has not entered',
     Icons.login,
   ),
+  RefusalReason.refundPending: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.refundPending),
+    'Refund in progress. Do not admit. Contact the organizer.',
+    Icons.hourglass_top,
+  ),
+  RefusalReason.nonAdmitting: (
+    const ScanResult(
+        verdict: ScanVerdict.refused, reason: RefusalReason.nonAdmitting),
+    'This code is for merchandise. Ask for the event admission ticket.',
+    Icons.shopping_bag,
+  ),
   RefusalReason.undoTooLate: (
     const ScanResult(
         verdict: ScanVerdict.refused, reason: RefusalReason.undoTooLate),
@@ -285,7 +297,7 @@ void main() {
     expect(dismissed, 0);
     await tester.pump(const Duration(milliseconds: 200));
     expect(dismissed, 1);
-    expect(ScanResultView.autoCloseDelay, const Duration(milliseconds: 2500));
+    expect(ScanResultView.autoCloseDelay, const Duration(milliseconds: 700));
   });
 
   testWidgets('a context change during the countdown does not extend it',
@@ -312,10 +324,10 @@ void main() {
           ),
         );
     await tester.pumpWidget(build(Colors.red));
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(dismissed, 0);
     await tester.pumpWidget(build(Colors.blue));
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 201));
     expect(dismissed, 1);
   });
 

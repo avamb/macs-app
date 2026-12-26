@@ -59,7 +59,8 @@ class FakeServer {
   Map<String, dynamic> session = {
     'start_at': '2026-12-05T19:00:00Z',
     'end_at': '2026-12-05T22:00:00Z',
-    'doors_open_at': null,
+    // Other scenarios exercise an already-open entrance at 17:00.
+    'doors_open_at': '2026-12-05T16:00:00Z',
     'status': 'scheduled',
     'exit_enabled': false,
   };
@@ -80,6 +81,7 @@ class FakeServer {
   final List<http.Response> changesErrors = [];
   final List<http.Response> copyErrors = [];
   Completer<void>? copyGate;
+  String? alternateBody;
   int? scansStatus;
   String scansCode = 'scanner_app.scan_failed';
   int scansFailTimes = 0;
@@ -194,6 +196,8 @@ class FakeServer {
       scanBatches.add(recs);
       if (scansFailTimes > 0) {
         scansFailTimes--;
+        if (alternateBody != null)
+          return http.Response(alternateBody!, scansStatus ?? 500);
         return error(scansStatus ?? 500, scansCode);
       }
       return _json(200, {
@@ -364,6 +368,29 @@ class Rig {
 }
 
 void main() {
+  test(
+      'large unchanged copy renews its terms without rewriting tickets and survives restart',
+      () async {
+    final r = await (Rig(pageLimit: 2000)..server.pageSize = 1000)
+        .ready(tickets: [for (var i = 0; i < 1000; i++) tk('t$i')]);
+    addTearDown(r.close);
+    await r.store.flush();
+    final name = offlineFileName('o1', 's1');
+    final before = r.files.files[name]!;
+    r.phone = r.phone.add(const Duration(minutes: 1));
+    await r.engine.syncSession('o1', 's1');
+    await r.engine.idle;
+    await r.store.flush();
+    expect(r.files.files[name], same(before));
+    expect(r.files.files['$name.terms'], isNotNull);
+    final reopened =
+        OfflineStore(files: r.files, keys: r.keys, sealer: Sealer());
+    final saved = (await reopened.state('o1', 's1')).copy!;
+    expect(saved.syncedAt, r.copy.syncedAt);
+    expect(saved.validUntil, r.copy.validUntil);
+    expect(saved.tickets.length, 1000);
+  });
+
   group('matching (G.4)', () {
     CopyIndex build(List<(String, String, CodeSource, bool)> codes) {
       final i = CopyIndex();
@@ -583,6 +610,45 @@ void main() {
       await r.close();
     });
 
+    test('retry restores the shown scan once and keeps its original id',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      r.server.offline = true;
+      await r.repo.submit('s1', 'CODE-t1');
+      final state = r.store.peek('o1', 's1')!;
+      final q = state.queue.removeLast();
+      state.rejected.add(RejectedScan(
+          record: q.record,
+          reason: 'bad_response',
+          at: r.phone,
+          code: q.code,
+          phoneAdmitted: q.phoneAdmitted));
+      await r.repo.retryRejected([q.scanId]);
+      await r.repo.retryRejected([q.scanId]);
+      expect(state.queue.single.record, q.record);
+      expect(state.rejected, isEmpty);
+    });
+
+    test('online exit records a server result without a local admission',
+        () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      final result = await r.repo.recordExit('s1', 'CODE-t1');
+      expect(result.verdict, ScanVerdict.admitted);
+      expect(result.decidedByPhone, isFalse);
+      expect(r.store.peek('o1', 's1')!.queue, isEmpty);
+    });
+
+    test('a disconnected exit never admits locally or queues a scan', () async {
+      final r = await Rig().ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      r.server.offline = true;
+      await expectLater(r.repo.recordExit('s1', 'CODE-t1'),
+          throwsA(isA<ScanNotConfirmedException>()));
+      expect(r.store.peek('o1', 's1')!.queue, isEmpty);
+    });
+
     test('404 session_not_found erases that copy, the queue stays', () async {
       final r = await Rig().ready(tickets: [tk('t1')]);
       r.server.offline = true;
@@ -688,6 +754,23 @@ void main() {
         expect(res.decidedByPhone, isTrue);
         expect(r.engine.findQueued('o1', res.scanId!), isNotNull);
       }
+      await r.close();
+    });
+
+    test('missing opening time defaults to one hour before the session',
+        () async {
+      final r = await rig([
+        tk('t1')
+      ], session: {
+        'start_at': '2026-12-05T19:00:00Z',
+        'end_at': '2026-12-05T22:00:00Z',
+        'doors_open_at': null,
+        'status': 'scheduled',
+        'exit_enabled': false,
+      });
+      final res = await r.repo.submit('s1', 'CODE-t1');
+      expect(res.reason, RefusalReason.gateNotOpen);
+      expect(res.opensAt, DateTime.utc(2026, 12, 5, 18));
       await r.close();
     });
 
@@ -1258,6 +1341,24 @@ void main() {
   });
 
   group('names (G.6)', () {
+    test('offline privacy lease clears names and notes but retains tickets',
+        () async {
+      final r = Rig();
+      addTearDown(r.close);
+      r.server
+        ..namesIncluded = true
+        ..namesEraseAt = _t0.add(const Duration(hours: 2));
+      await r.ready(
+          tickets: [tk('t1', holder: 'Jane')..['message'] = 'personal note']);
+      expect(r.copy.tickets['t1']!.holderName, 'Jane');
+      r.server.offline = true;
+      r.phone = _t0.add(const Duration(minutes: 16));
+      await r.engine.open('o1', 's1');
+      expect(r.copy.tickets['t1']!.holderName, isNull);
+      expect(r.copy.tickets['t1']!.message, isNull);
+      expect(r.copy.namesIncluded, isFalse);
+    });
+
     test(
         'erased at names_erase_at on the next open, offline, in memory and '
         'in the file', () async {

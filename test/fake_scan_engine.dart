@@ -14,6 +14,9 @@ class FakeScanEngine implements ScanEngine {
   final readController = StreamController<CodeRead>.broadcast();
   final errorStream = StreamController<String>.broadcast();
   final ValueNotifier<TorchStatus> torch;
+  final previewEvents = StreamController<DateTime>.broadcast(sync: true);
+  @override
+  Stream<DateTime> get previewStarts => previewEvents.stream;
   int starts = 0;
   int stops = 0;
   int torchToggles = 0;
@@ -37,10 +40,16 @@ class FakeScanEngine implements ScanEngine {
   Future<void> start() async {
     starts++;
     if (startError != null) throw startError!;
+    previewEvents.add(DateTime.now());
   }
 
   @override
-  Future<void> stop() async => stops++;
+  Future<void> stop() async {
+    stops++;
+    if (holdStop != null) await holdStop!.future;
+  }
+
+  Completer<void>? holdStop;
   @override
   Future<void> dispose() async {
     disposed = true;

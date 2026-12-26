@@ -77,6 +77,8 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
   }
 
   Future<void> _submit() async {
+    if (_controller.text.trim().isEmpty &&
+        ref.read(revokedNoticeProvider)?.passEnded == true) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -159,26 +161,60 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    child: SvgPicture.asset(
-                      'assets/brand/arena-logo.svg',
-                      height: 48,
-                      colorFilter:
-                          ColorFilter.mode(scheme.primary, BlendMode.srcIn),
-                      semanticsLabel: l.appTitle,
+                  Row(children: [
+                    Expanded(
+                        child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: SvgPicture.asset(
+                                'assets/brand/arena-logo.svg',
+                                height: 40,
+                                colorFilter: ColorFilter.mode(
+                                    scheme.primary, BlendMode.srcIn),
+                                semanticsLabel: l.appTitle))),
+                    const SizedBox(width: 12),
+                    PopupMenuButton<String>(
+                      key: const ValueKey('pair-language'),
+                      tooltip: l.settingsLanguage,
+                      enabled: !_busy,
+                      initialValue:
+                          ref.watch(localeProvider)?.languageCode ?? 'system',
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                            value: 'system', child: Text(l.languageSystem)),
+                        for (final e in languageNames.entries)
+                          PopupMenuItem(value: e.key, child: Text(e.value)),
+                      ],
+                      onSelected: (v) => ref
+                          .read(localeProvider.notifier)
+                          .set(v == 'system' ? null : Locale(v)),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.language),
+                            const SizedBox(width: 6),
+                            Text(Localizations.localeOf(context)
+                                .languageCode
+                                .toUpperCase()),
+                            const Icon(Icons.arrow_drop_down),
+                          ])),
                     ),
-                  ),
-                  const SizedBox(height: 32),
-                  Text(l.pairTitle,
+                  ]),
+                  const SizedBox(height: 24),
+                  Text(
+                      revoked?.passEnded == true
+                          ? l.passClosedTitle
+                          : l.pairTitle,
                       style: Theme.of(context).textTheme.headlineSmall),
                   const SizedBox(height: 8),
-                  Text(l.pairSubtitle),
+                  if (revoked?.passEnded != true) Text(l.pairSubtitle),
                   if (revoked != null) ...[
                     const SizedBox(height: 16),
                     Text(
-                        revoked.orgName.trim().isEmpty
-                            ? l.pairRevoked
-                            : l.pairRevokedBy(revoked.orgName),
+                        revoked.passEnded
+                            ? l.passClosedBody
+                            : revoked.orgName.trim().isEmpty
+                                ? l.pairRevoked
+                                : l.pairRevokedBy(revoked.orgName),
                         style: TextStyle(color: scheme.error)),
                   ],
                   const KeptAfterRevocationPanel(),
@@ -200,13 +236,16 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   const SizedBox(height: 24),
                   TextField(
                     controller: _controller,
+                    onChanged: revoked?.passEnded == true
+                        ? (_) => setState(() => _error = null)
+                        : null,
                     autocorrect: false,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       labelText: l.pairFieldLabel,
                       errorText:
                           _error == null ? null : pairErrorText(l, _error!),
-                      errorMaxLines: 3,
+                      errorMaxLines: 6,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -220,7 +259,11 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
-                    onPressed: _busy ? null : _submit,
+                    onPressed: _busy ||
+                            (revoked?.passEnded == true &&
+                                _controller.text.trim().isEmpty)
+                        ? null
+                        : _submit,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(l.pairButton),
@@ -287,7 +330,7 @@ Future<bool> confirmUnsentScans(BuildContext context, int count) async {
         TextButton(
             key: const ValueKey('repair-anyway'),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l.confirm)),
+            child: Text(l.keptContinue)),
       ],
     ),
   );

@@ -52,6 +52,7 @@ class CopyTicket {
     this.vip = false,
     this.message,
     this.state = 'active',
+    this.refundedAt,
     this.enteredAt,
     this.inside = false,
     this.firstEntry,
@@ -82,6 +83,7 @@ class CopyTicket {
       vip: j['vip'] == true,
       message: _str(j['message']),
       state: state == 'refunded' || state == 'cancelled' ? state! : 'active',
+      refundedAt: _time(j['refunded_at']),
       enteredAt: _time(j['entered_at']),
       inside: j['inside'] == true,
       firstEntry: FirstEntry.fromJson(j['first_entry']),
@@ -100,6 +102,7 @@ class CopyTicket {
 
   /// `active`, `refunded` or `cancelled`.
   final String state;
+  final DateTime? refundedAt;
   final DateTime? enteredAt;
   final bool inside;
   final FirstEntry? firstEntry;
@@ -117,6 +120,7 @@ class CopyTicket {
     FirstEntry? firstEntry,
     bool clearEntry = false,
     bool clearName = false,
+    bool clearPrivate = false,
   }) =>
       CopyTicket(
         ticketId: ticketId,
@@ -125,8 +129,9 @@ class CopyTicket {
         tierId: tierId,
         seat: seat,
         vip: vip,
-        message: message,
+        message: clearPrivate ? null : message,
         state: state,
+        refundedAt: refundedAt,
         enteredAt: clearEntry ? null : (enteredAt ?? this.enteredAt),
         inside: clearEntry ? false : (inside ?? this.inside),
         firstEntry: clearEntry ? null : (firstEntry ?? this.firstEntry),
@@ -143,6 +148,7 @@ class CopyTicket {
         'vip': vip,
         'message': message,
         'state': state,
+        'refunded_at': refundedAt?.toUtc().toIso8601String(),
         'entered_at': enteredAt?.toUtc().toIso8601String(),
         'inside': inside,
         'first_entry': firstEntry?.toJson(),
@@ -243,6 +249,8 @@ class SessionCopy {
   }
 
   final String sessionId;
+  // Clones share a revision until any ticket or guest name changes.
+  Object ticketRevision = Object();
   String cursor;
   DateTime validUntil;
   DateTime? namesEraseAt;
@@ -276,7 +284,9 @@ class SessionCopy {
         categories: Map.of(categories),
         samples: List.of(samples),
         tickets: Map.of(tickets),
-      )..syncedAt = syncedAt;
+      )
+        ..syncedAt = syncedAt
+        ..ticketRevision = ticketRevision;
 
   void _indexTicket(CopyTicket t) {
     for (final c in t.codes) {
@@ -287,6 +297,7 @@ class SessionCopy {
   /// Replaces the record of a ticket whole, with its codes. A name is kept
   /// only while the copy carries names.
   void upsert(CopyTicket t) {
+    ticketRevision = Object();
     final stored =
         namesIncluded || t.holderName == null ? t : t.copyWith(clearName: true);
     if (tickets.containsKey(t.ticketId)) index.removeTicket(t.ticketId);
@@ -295,6 +306,7 @@ class SessionCopy {
   }
 
   void remove(String ticketId) {
+    ticketRevision = Object();
     if (tickets.remove(ticketId) != null) index.removeTicket(ticketId);
   }
 
@@ -305,6 +317,7 @@ class SessionCopy {
 
   /// The phone's own entry, at once.
   void markEntered(String ticketId, DateTime at) {
+    ticketRevision = Object();
     final t = tickets[ticketId];
     if (t == null) return;
     tickets[ticketId] = t.copyWith(
@@ -315,25 +328,29 @@ class SessionCopy {
   }
 
   void unmarkEntered(String ticketId) {
+    ticketRevision = Object();
     final t = tickets[ticketId];
     if (t == null) return;
     tickets[ticketId] = t.copyWith(clearEntry: true);
   }
 
   /// Names go at [namesEraseAt] (G.6); returns whether anything changed.
-  bool eraseNames() {
+  bool eraseNames({bool clearPrivate = false}) {
     var changed = namesIncluded;
     namesIncluded = false;
     for (final e in tickets.entries.toList()) {
-      if (e.value.holderName != null) {
-        tickets[e.key] = e.value.copyWith(clearName: true);
+      if (e.value.holderName != null ||
+          (clearPrivate && e.value.message != null)) {
+        tickets[e.key] =
+            e.value.copyWith(clearName: true, clearPrivate: clearPrivate);
         changed = true;
       }
     }
+    if (changed) ticketRevision = Object();
     return changed;
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson({bool includeTickets = true}) => {
         'session_id': sessionId,
         'cursor': cursor,
         'valid_until': validUntil.toUtc().toIso8601String(),
@@ -348,7 +365,8 @@ class SessionCopy {
             {'tier_id': e.key, 'name': e.value}
         ],
         'samples': samples,
-        'tickets': [for (final t in tickets.values) t.toJson()],
+        if (includeTickets)
+          'tickets': [for (final t in tickets.values) t.toJson()],
       };
 
   String encode() => jsonEncode(toJson());

@@ -85,6 +85,16 @@ class _FailingScan implements ScanRepository {
 const _loadErrorText = 'Could not load. Check the connection and try again.';
 
 void main() {
+  testWidgets('language before connecting', (tester) async {
+    final c = await pumpApp(tester);
+    await tester.tap(find.byKey(const ValueKey('pair-language')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Русский').last);
+    await tester.pumpAndSettle();
+    expect(c.read(localeProvider), const Locale('ru'));
+    expect(find.text('Привяжите телефон'), findsOneWidget);
+  });
+
   testWidgets('demo codes are hidden on the pairing screen without DEMO',
       (tester) async {
     await pumpApp(tester);

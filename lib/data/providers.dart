@@ -267,7 +267,8 @@ final sessionsClockProvider = Provider<DateTime Function()>((ref) {
 /// Why the phone is on the pairing screen after the server revoked the
 /// organization in use.
 class RevokedInfo {
-  const RevokedInfo(this.orgName);
+  const RevokedInfo(this.orgName, {this.passEnded = false});
+  final bool passEnded;
 
   /// May be empty when the name was never known.
   final String orgName;
@@ -388,7 +389,11 @@ class DeviceController extends Notifier<DeviceInfo?> {
     final sub = repo.changes.listen((c) {
       state = c.device;
       ref.read(_pairedOrganizationsRevision.notifier).state++;
-      if (c.revoked) {
+      if (c.passEnded) {
+        ref
+            .read(revokedNoticeProvider.notifier)
+            .set(const RevokedInfo('', passEnded: true));
+      } else if (c.revoked) {
         ref
             .read(revokedNoticeProvider.notifier)
             .set(RevokedInfo(c.revokedOrgName ?? ''));
@@ -676,11 +681,45 @@ class DeviceController extends Notifier<DeviceInfo?> {
 final deviceProvider =
     NotifierProvider<DeviceController, DeviceInfo?>(DeviceController.new);
 
+/// Language names are shown in their own language on purpose.
+const languageNames = {
+  'en': 'English',
+  'ru': 'Русский',
+  'es': 'Español',
+  'he': 'עברית',
+  'cs': 'Čeština',
+};
+
 /// null means "follow the system language".
 class LocaleController extends Notifier<Locale?> {
+  static const _key = 'scanner_language';
+  bool _touched = false;
   @override
-  Locale? build() => null;
-  void set(Locale? value) => state = value;
+  Locale? build() {
+    if (!kIsWeb) {
+      unawaited(() async {
+        try {
+          final code = await SecureTokenStore.defaultStorage.read(key: _key);
+          if (!_touched && languageNames.containsKey(code))
+            state = Locale(code!);
+        } catch (_) {}
+      }());
+    }
+    return null;
+  }
+
+  void set(Locale? value) {
+    _touched = true;
+    state = value;
+    if (!kIsWeb) {
+      unawaited(() async {
+        try {
+          await SecureTokenStore.defaultStorage
+              .write(key: _key, value: value?.languageCode);
+        } catch (_) {}
+      }());
+    }
+  }
 }
 
 final localeProvider =

@@ -38,6 +38,66 @@ void main() {
       return (r, ApiGuestsRepository(r.client, r.engine, r.repo));
     }
 
+    test(
+        'separates inside, exited, unused and refunded without inflating attendance',
+        () async {
+      final r = Rig();
+      r.server.session['exit_enabled'] = true;
+      await r.ready(tickets: [
+        tk('one', enteredAt: r.phone, inside: true),
+        tk('two', enteredAt: r.phone, inside: false),
+        tk('three'),
+        tk('four', state: 'refunded', enteredAt: r.phone, inside: true)
+          ..['refunded_at'] = r.phone.toUtc().toIso8601String(),
+        tk('five', state: 'cancelled'),
+      ]);
+      addTearDown(r.close);
+      final g = ApiGuestsRepository(r.client, r.engine, r.repo);
+      final list = (await g.listing('s1')).guests;
+      for (final item in {
+        'one': VisitStatus.inside,
+        'two': VisitStatus.exited,
+        'three': VisitStatus.notEntered,
+        'four': VisitStatus.refunded,
+        'five': VisitStatus.cancelled
+      }.entries) {
+        expect(filterGuests(list, visit: item.value).single.ticketId, item.key);
+      }
+      expect(list.firstWhere((g) => g.ticketId == "four").refundedAt,
+          r.phone.toUtc());
+      final counts = (await r.engine.copyCounters('o1', 's1'))!;
+      expect(counts.visits.values, everyElement(1));
+      expect(counts.total, 3);
+      expect(counts.entered, 2);
+      final summary = await ApiSessionsRepository(
+              r.client, MemorySessionsCacheStore(),
+              offline: r.engine)
+          .summary('s1');
+      expect(summary.visits, counts.visits);
+      expect(summary.total, 3);
+      expect(summary.entered, 2);
+    });
+
+    test(
+        'an online exit clears the local mark without undoing admission history',
+        () async {
+      final r = Rig();
+      r.server.session['exit_enabled'] = true;
+      await r.ready(tickets: [tk('t1')]);
+      addTearDown(r.close);
+      final g = ApiGuestsRepository(r.client, r.engine, r.repo);
+      await r.repo.submit('s1', 'CODE-t1');
+      expect((await g.listing('s1')).guests.single.visitStatus,
+          VisitStatus.inside);
+      await r.repo.recordExit('s1', 'CODE-t1');
+      await r.engine.idle;
+      expect((await g.listing('s1')).guests.single.visitStatus,
+          VisitStatus.exited);
+      await r.repo.submit('s1', 'CODE-t1');
+      expect((await g.listing('s1')).guests.single.visitStatus,
+          VisitStatus.inside);
+    });
+
     test('every ticket: numbers, category, seat, VIP, entered with time/gate',
         () async {
       final (r, g) = await rig();
@@ -437,7 +497,23 @@ void main() {
           enteredGate: entered ? 'Door A' : null,
         );
 
-    testWidgets('search, filters, manual mark and undo', (tester) async {
+    testWidgets('manual refusal explains when the doors open', (tester) async {
+      final repo = _FakeGuests([guest('a', 'Anna Novak')])
+        ..refusal = MarkRefusedException('doors_not_open',
+            opensAt: DateTime(2027, 3, 20, 18));
+      await pumpApp(tester,
+          device: organizer,
+          size: const Size(360, 4000),
+          go: '/session/s1/guests',
+          overrides: [guestsRepositoryProvider.overrideWithValue(repo)]);
+      await tester.tap(find.text('Mark as entered'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Entrance is not open yet'), findsOneWidget);
+      expect(find.textContaining('2027'), findsOneWidget);
+      expect(repo.marked, isEmpty);
+    });
+
+    testWidgets('search, filters, manual mark without undo', (tester) async {
       final repo = _FakeGuests([
         guest('a', 'Anna Novak'),
         guest('b', 'Hana Levi', vip: true),
@@ -466,7 +542,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Eva Svobodova'), findsNothing);
 
-      // mark: 48 dp target, then the snack and the undo button
+      // mark: 48 dp target, then the snack
       final mark = find.widgetWithText(FilledButton, 'Mark as entered').first;
       expect(tester.getSize(mark).height, greaterThanOrEqualTo(48));
       await tester.tap(mark);
@@ -476,14 +552,7 @@ void main() {
 
       await tester.tap(find.text('Not entered').first); // filter off
       await tester.pumpAndSettle();
-      final undo = find.widgetWithText(OutlinedButton, 'Undo mark');
-      expect(undo, findsOneWidget);
-      expect(tester.getSize(undo).height, greaterThanOrEqualTo(48));
-      await tester.tap(undo);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('undo-mark-yes')));
-      await tester.pumpAndSettle();
-      expect(repo.unmarked, ['a']);
+      expect(repo.unmarked, isEmpty);
       expect(find.widgetWithText(OutlinedButton, 'Undo mark'), findsNothing);
     });
 
@@ -500,7 +569,7 @@ void main() {
       expect(find.text('Ticket N-a'), findsOneWidget);
     });
 
-    testWidgets('erasure hides an open list and dialog while reloading',
+    testWidgets('erasure hides an open list while reloading',
         (tester) async {
       final repo = _FakeGuests([
         guest('a', 'Anna Novak', entered: true, undoable: true),
@@ -509,8 +578,7 @@ void main() {
           device: organizer,
           go: '/session/s1/guests',
           overrides: [guestsRepositoryProvider.overrideWithValue(repo)]);
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Undo mark'));
-      await tester.pumpAndSettle();
+      expect(find.text('Undo mark'), findsNothing);
       expect(find.textContaining('Anna Novak'), findsWidgets);
 
       final cleaned = Completer<GuestListing>();
@@ -519,15 +587,15 @@ void main() {
       await tester.pump();
       expect(
           find.textContaining('Anna Novak', skipOffstage: false), findsNothing);
-      expect(find.textContaining('Ticket N-a'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
       cleaned.complete(GuestListing([
         guest('a', '', entered: true, undoable: true),
       ], namesIncluded: false));
-      await tester.tap(find.byKey(const ValueKey('undo-mark-yes')));
       await tester.pumpAndSettle();
       expect(find.text('Ticket N-a'), findsOneWidget);
-      expect(repo.unmarked, ['a']);
+      expect(find.text('Undo mark'), findsNothing);
+      expect(repo.unmarked, isEmpty);
     });
 
     testWidgets(
@@ -603,6 +671,7 @@ class _FakeGuests implements GuestsRepository {
   List<Guest> guests;
   Future<GuestListing>? delayedListing;
   final bool names;
+  MarkRefusedException? refusal;
   final marked = <String>[];
   final unmarked = <String>[];
 
@@ -616,6 +685,7 @@ class _FakeGuests implements GuestsRepository {
 
   @override
   Future<void> markEntered(String sessionId, String ticketId) async {
+    if (refusal != null) throw refusal!;
     marked.add(ticketId);
     guests = [
       for (final g in guests)

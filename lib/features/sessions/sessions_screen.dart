@@ -227,6 +227,12 @@ class _SessionList extends StatelessWidget {
               itemCount: items.length,
               itemBuilder: (context, i) {
                 final s = items[i];
+                final opening = venueWall(
+                    s.doorsOpenAt ??
+                        s.startsAt.subtract(const Duration(hours: 1)),
+                    s.venueTimezone);
+                final openingLabel =
+                    s.doorsOpenAt == null ? l.entryDefault : l.entryScheduled;
                 final when = formatDateTime(
                     context, venueWall(s.startsAt, s.venueTimezone));
                 return Card(
@@ -236,7 +242,9 @@ class _SessionList extends StatelessWidget {
                     title: Text(s.name),
                     subtitle: Text(
                       '$when · ${s.venue}\n'
-                      '${s.isCancelled ? l.sessionCancelled : l.sessionEnteredOfTotal(s.entered, s.total)}',
+                      '${s.isCancelled ? l.sessionCancelled : l.sessionEnteredOfTotal(s.entered, s.total)}'
+                      '${s.isCancelled ? "" : "\n$openingLabel · ${formatDateTime(context, opening)}"}'
+                      '${s.exitEnabled && !s.isCancelled ? "\n${l.entryExitHint}" : ""}',
                       style: s.isCancelled
                           ? TextStyle(
                               color: Theme.of(context).colorScheme.error)

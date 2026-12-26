@@ -108,6 +108,7 @@ class ApiClient implements OrganizerPinStore {
     required TokenStore store,
     DateTime Function()? now,
     this.timeout = const Duration(seconds: 15),
+    this.tokenClock,
     this.refreshLeeway = const Duration(minutes: 5),
     this.storeTimeout = const Duration(seconds: 5),
     this.writeAttempts = 3,
@@ -125,6 +126,7 @@ class ApiClient implements OrganizerPinStore {
   final Duration timeout;
 
   /// The access token is renewed when it has less than this left.
+  final DateTime Function()? tokenClock;
   final Duration refreshLeeway;
 
   /// For one read or write of the secure storage.
@@ -1566,7 +1568,8 @@ class ApiClient implements OrganizerPinStore {
     }
 
     var tokens = forRequest(initial);
-    if (tokens.accessExpiresAt.difference(_now()) <= refreshLeeway) {
+    if (tokens.accessExpiresAt.difference(tokenClock?.call() ?? _now()) <=
+        refreshLeeway) {
       try {
         tokens = await _refresh(org, tokens);
       } on DeviceRevokedException {
@@ -1577,7 +1580,8 @@ class ApiClient implements OrganizerPinStore {
         // Network, 5xx, 429, a broken answer: the old token still works
         // until it ends, so the request goes with it.
         final still = forRequest(_state.orgs[org]);
-        if (!still.accessExpiresAt.isAfter(_now())) rethrow;
+        if (!still.accessExpiresAt.isAfter(tokenClock?.call() ?? _now()))
+          rethrow;
         tokens = still;
       }
     }

@@ -41,7 +41,9 @@ class PairException implements Exception {
 
 /// The device changed behind the UI's back (a revocation, a refreshed `me`).
 class DeviceChange {
-  const DeviceChange(this.device, {this.revoked = false, this.revokedOrgName});
+  const DeviceChange(this.device,
+      {this.revoked = false, this.revokedOrgName, this.passEnded = false});
+  final bool passEnded;
   final DeviceInfo? device;
 
   /// The server revoked the device that was in use: show the reason.
@@ -155,6 +157,10 @@ abstract class SessionsRepository {
   Future<SessionSummary> summary(String sessionId);
 }
 
+abstract interface class OnlineExitRepository {
+  Future<ScanResult> recordExit(String sessionId, String code);
+}
+
 abstract class ScanRepository {
   /// Records a scan of [code] and answers with the verdict. With [checkOnly]
   /// the ticket is judged exactly as for an entry, but nothing is marked as
@@ -199,6 +205,10 @@ abstract class ScanNoticeSource {
 
 /// A scan repository that keeps the scans the server did not accept
 /// (spec 69, V.3) until the person deletes them.
+abstract interface class RejectedRetry {
+  Future<void> retryRejected(Iterable<String> scanIds);
+}
+
 abstract class NotAcceptedSource {
   /// The scans of the organization in use the server did not accept, oldest
   /// first.
@@ -215,7 +225,8 @@ abstract class NotAcceptedSource {
 /// A manual mark the server (or the phone's own check) did not take: the
 /// ticket is already in, cancelled, refunded or not in this session.
 class MarkRefusedException implements Exception {
-  const MarkRefusedException(this.reason);
+  const MarkRefusedException(this.reason, {this.opensAt});
+  final DateTime? opensAt;
 
   /// The server's `reason`, or null for a refusal without one.
   final String? reason;

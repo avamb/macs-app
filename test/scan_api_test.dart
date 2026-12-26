@@ -961,6 +961,25 @@ void main() {
       expect(parseSession(raw).venueTimezone, '');
     });
 
+    test('refund timestamp reaches the refusal without replacing entry time',
+        () {
+      for (final stamp in [null, '2026-12-25T15:29:26Z']) {
+        final result = ScanAnswer.fromBody({
+          'results': [
+            {
+              'scan_id': 'x',
+              'verdict': 'refused',
+              'reason': 'refunded',
+              if (stamp != null) 'refunded_at': stamp,
+            }
+          ]
+        }, 'x')
+            .toResult(code: 'c');
+        expect(result.refundedAt, stamp == null ? null : DateTime.parse(stamp));
+        expect(result.enteredAt, isNull);
+      }
+    });
+
     test('time_suspect and order_not_entered reach the result', () {
       final a = ScanAnswer.fromBody({
         'results': [

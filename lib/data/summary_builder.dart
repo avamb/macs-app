@@ -14,13 +14,25 @@ const kSummaryRecent = 20;
 SessionSummary summaryFromCopy(GuestCopyView view,
     {int recent = kSummaryRecent}) {
   var entered = 0;
+  final visits = {for (final v in VisitStatus.values) v: 0};
   final cats = <String, ({int entered, int total})>{};
   final gates = <String, int>{};
   final latest = <RecentScan>[];
   for (final g in view.tickets) {
     final t = g.ticket;
     final at = t.firstEntry?.at ?? t.enteredAt;
-    final isIn = t.enteredAt != null;
+    final isIn = t.enteredAt != null || t.inside;
+    final status = switch (t.state) {
+      'refunded' => VisitStatus.refunded,
+      'cancelled' => VisitStatus.cancelled,
+      _ => !isIn
+          ? VisitStatus.notEntered
+          : view.exitEnabled && !t.inside
+              ? VisitStatus.exited
+              : VisitStatus.inside,
+    };
+    visits[status] = visits[status]! + 1;
+    if (t.state != 'active') continue;
     final c = cats[g.category] ?? (entered: 0, total: 0);
     cats[g.category] =
         (entered: c.entered + (isIn ? 1 : 0), total: c.total + 1);
@@ -63,7 +75,10 @@ SessionSummary summaryFromCopy(GuestCopyView view,
     });
   return SessionSummary(
     entered: entered,
-    total: view.tickets.length,
+    visits: visits,
+    total: view.tickets.length -
+        visits[VisitStatus.cancelled]! -
+        visits[VisitStatus.refunded]!,
     byCategory: [
       for (final k in catKeys)
         SummaryRow(label: k, entered: cats[k]!.entered, total: cats[k]!.total),

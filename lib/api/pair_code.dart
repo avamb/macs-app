@@ -27,7 +27,9 @@ bool isValidPairCode(String code) =>
 /// Another scheme (the old `arenasoldout://`), another host, another path or
 /// a code in the query string is refused.
 String? pairCodeFromUri(Uri uri, {String? host}) {
-  if (uri.scheme.toLowerCase() != 'https') return null;
+  if (uri.scheme.toLowerCase() != 'https' ||
+      uri.hasQuery ||
+      uri.userInfo.isNotEmpty) return null;
   if (uri.host.toLowerCase() != (host ?? kPairLinkHost).toLowerCase()) {
     return null;
   }
@@ -36,8 +38,14 @@ String? pairCodeFromUri(Uri uri, {String? host}) {
       ? uri.path.substring(0, uri.path.length - 1)
       : uri.path;
   if (path != kPairPath) return null;
-  final code = normalizePairCode(uri.fragment);
-  return isValidPairCode(code) ? code : null;
+  try {
+    final code = normalizePairCode(Uri.decodeComponent(uri.fragment));
+    return isValidPairCode(code) ? code : null;
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
 }
 
 /// What a person typed or pasted into the field: a bare code, or a whole

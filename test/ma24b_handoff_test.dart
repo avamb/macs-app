@@ -674,7 +674,9 @@ void main() {
 
   test('required nullable admission fields distinguish null from missing',
       () async {
-    final r = await Rig().ready(tickets: [tk('t1')]);
+    final r = Rig();
+    r.server.session['doors_open_at'] = null;
+    await r.ready(tickets: [tk('t1')]);
     final cursor = r.copy.cursor;
     r.server.changes.add({
       'session': {...r.server.session}..remove('doors_open_at')

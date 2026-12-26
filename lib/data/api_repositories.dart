@@ -115,8 +115,12 @@ class ApiDeviceRepository implements DeviceRepository {
   void orgWiped(String org) {
     _closedSeen.remove(org);
     if (hasPendingUnpair) return;
+    final wasController = _current?.role == DeviceRole.controller;
     _current = _fromState();
-    if (!_changes.isClosed) _changes.add(DeviceChange(_current));
+    if (!_changes.isClosed) {
+      _changes.add(
+          DeviceChange(_current, passEnded: wasController && _current == null));
+    }
   }
 
   @override
@@ -887,6 +891,8 @@ typedef _ScanBinding = ({String org, String pairingId, int generation});
 class ApiScanRepository
     implements
         ScanRepository,
+        OnlineExitRepository,
+        RejectedRetry,
         ScanNoticeSource,
         NotAcceptedSource,
         SessionDetach {
@@ -1121,7 +1127,7 @@ class ApiScanRepository
         _requireBinding(binding);
         throw const PassClosedException();
       }
-      if (e.isServerError) {
+      if (e.isServerError || e.isUnconfirmed) {
         _failed();
         throw const ScanNotConfirmedException();
       }
@@ -1217,6 +1223,37 @@ class ApiScanRepository
   }
 
   @override
+  Future<ScanResult> recordExit(String sessionId, String code) async {
+    final binding = _captureBinding();
+    if (await _mustDecideLocally(binding, sessionId, code)) {
+      throw const ScanNotConfirmedException();
+    }
+    _requireBinding(binding);
+    final key = 'exit|$sessionId|$code';
+    final pending = _pendingFor(key, {
+      'kind': 'exit',
+      'session_ids': [sessionId],
+      'code': code,
+    });
+    // Exits must never use the offline admission or decision queue.
+    final answer = await _send(key, pending, binding);
+    _requireBinding(binding);
+    if (answer.admitted != answer.marked)
+      throw const ScanNotConfirmedException();
+    if (answer.marked) {
+      _last = null;
+      _marks.remove('$sessionId|${answer.ticket?['ticket_id']}');
+      final ticket = answer.ticket?['ticket_id'];
+      if (ticket is String) {
+        await _offline?.exitConfirmed(binding.org, sessionId, ticket, code);
+        _requireBinding(binding);
+      }
+      unawaited(_offline?.syncSession(binding.org, sessionId, again: true));
+    }
+    return answer.toResult(code: code);
+  }
+
+  @override
   Future<ScanResult> submit(String sessionId, String code,
       {bool checkOnly = false}) async {
     final binding = _captureBinding();
@@ -1294,6 +1331,7 @@ class ApiScanRepository
     if (target == null) {
       throw StateError('no scan of this code to decide on');
     }
+    if (admit) _last = null;
     final decision = admit ? 'admit' : 'deny';
     final key = 'override|$sessionId|$target|$decision';
     final fields = {
@@ -1361,6 +1399,7 @@ class ApiScanRepository
   /// [MarkRefusedException] when the server did not take it.
   Future<void> markManual(String sessionId, String ticketId) async {
     final binding = _captureBinding();
+    _last = null;
     final key = 'manual|$sessionId|$ticketId';
     final fields = {
       'kind': 'manual',
@@ -1400,12 +1439,13 @@ class ApiScanRepository
     _requireBinding(binding);
     if (a == null) {
       final d = refusal;
-      if (d != null) throw MarkRefusedException(d.wireReason);
+      if (d != null)
+        throw MarkRefusedException(d.wireReason, opensAt: d.opensAt);
       _marks['$sessionId|$ticketId'] = _ManualMark(madeId!, _now());
       _bumpEntered(sessionId, 1);
       return;
     }
-    if (!a.admitted) throw MarkRefusedException(a.reason);
+    if (!a.admitted) throw MarkRefusedException(a.reason, opensAt: a.opensAt);
     _marks['$sessionId|$ticketId'] = _ManualMark(a.scanId, _now());
     if (a.marked && e != null) {
       await e.markLocal(org, sessionId, ticketId, true,
@@ -1575,6 +1615,7 @@ class ApiScanRepository
     var offlineOff = false;
     var unreadable = 0;
     var copyExpired = false;
+    ScanCounters? localCounts;
     if (e != null && org != null) {
       offlineOff = !await e.usable;
       try {
@@ -1586,10 +1627,12 @@ class ApiScanRepository
       notAccepted = await e.notAccepted(org);
       setAside = await e.setAsideQueues(org);
       syncing = e.uploading(org) && unsynced > 0;
-      c ??= await e.copyCounters(org, sessionId);
+      localCounts = await e.copyCounters(org, sessionId);
+      c ??= localCounts;
       copyExpired = await e.hasExpiredCopy(org, sessionId);
     }
     return ScanStatus(
+      visits: copyExpired ? const {} : localCounts?.visits ?? const {},
       entered: c?.entered ?? 0,
       total: c?.total ?? 0,
       connection: !_online
@@ -1614,6 +1657,13 @@ class ApiScanRepository
     final e = _offline;
     if (org == null || e == null) return const [];
     return e.notAcceptedList(org);
+  }
+
+  @override
+  Future<void> retryRejected(Iterable<String> scanIds) async {
+    final binding = _captureBinding();
+    await _offline?.retryRejected(binding.org, scanIds);
+    _requireBinding(binding);
   }
 
   @override
@@ -1668,25 +1718,38 @@ class ApiGuestsRepository implements GuestsRepository {
       return const GuestListing([], namesIncluded: false, hasCopy: false);
     }
     final guests = <Guest>[
-      for (final g in view.tickets) _guestOf(sessionId, g, view.namesIncluded),
+      for (final g in view.tickets)
+        _guestOf(sessionId, g, view.namesIncluded, view.exitEnabled),
     ]..sort((a, b) => a.displayNumber.compareTo(b.displayNumber));
     return GuestListing(guests, namesIncluded: view.namesIncluded);
   }
 
-  Guest _guestOf(String sessionId, GuestCopyTicket g, bool names) {
+  Guest _guestOf(
+      String sessionId, GuestCopyTicket g, bool names, bool exitEnabled) {
     final t = g.ticket;
-    final entered = t.enteredAt != null;
+    final exited = exitEnabled && t.enteredAt != null && !t.inside;
+    final entered = t.usedWith(exitEnabled: exitEnabled);
     final at = t.firstEntry?.at ?? t.enteredAt;
     return Guest(
       ticketId: t.ticketId,
       number: t.number.isEmpty ? null : t.number,
-      code: '',
-      orderNo: t.orderNumber ?? '',
+      code: names
+          ? ''
+          : t.codes
+                  .where((c) =>
+                      !c.revoked &&
+                      RegExp(r'^[A-Za-z0-9_-]{4,48}$').hasMatch(c.code))
+                  .map((c) => c.code)
+                  .firstOrNull ??
+              '',
+      orderNo: names ? t.orderNumber ?? '' : '',
       name: names ? (t.holderName ?? '') : '',
       category: g.category,
       seat: t.seat,
       vip: t.vip,
       entered: entered,
+      exited: exited,
+      refundedAt: t.refundedAt,
       enteredAt: at,
       enteredGate: t.firstEntry?.gate,
       enteredBy: t.firstEntry?.controllerName,
