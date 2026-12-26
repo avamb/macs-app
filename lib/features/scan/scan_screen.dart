@@ -264,7 +264,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
   }
 
   Future<void> _startIfVisible() async {
-    if (mounted && _active == true) await _engine.start();
+    if (mounted && _active == true) {
+      await _engine.start();
+      if (mounted && _active == true) _filter.previewStarted(DateTime.now());
+    }
   }
 
   Future<void> _restartPreview() async {
@@ -346,7 +349,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     final showing = _heldHint != null;
     _cancelHeld();
     if (_filter.suppressed && !_busy) {
-      if (!showing) DiagLog.instance.add('camera', 'held');
+      if (!showing) {
+        DiagLog.instance.add('camera', _filter.directionHeld
+            ? 'held switch ${_exitMode ? "exit" : "entry"}'
+            : 'held');
+      }
       _heldHint = Timer(ReadFilter.absence, () {
         if (!mounted) return;
         setState(_cancelHeld);
@@ -695,12 +702,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     await _submit(code, typed: true);
   }
 
-  void _switchDirection(bool exiting) {
+  void _switchDirection(bool exiting, {bool fromMenu = false}) {
     if (_exitMode == exiting) return;
     _hideChecking();
     _cancelHeld();
     _ready = false;
-    _filter.clear();
+    _filter.changeDirection(DateTime.now(), fromMenu: fromMenu);
+    DiagLog.instance.add('camera', exiting ? 'switch exit' : 'switch entry');
     _wedge.clear();
     _wedgeAt = null;
     _exitMode = exiting;
@@ -731,7 +739,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
     if (!mounted) return;
     setState(() {
       _choosingMode = false;
-      if (picked != null) _switchDirection(picked == ScanMode.exit);
+      if (picked != null) {
+        _switchDirection(picked == ScanMode.exit, fromMenu: true);
+      }
     });
     if (picked != null && !_exitMode)
       ref.read(scanModeProvider.notifier).set(picked);
@@ -981,7 +991,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen>
                                   _submitting || _checkingHint != null
                                       ? l.scanCheckingTicket
                                       : _heldHint != null
-                                          ? l.scanRemoveTicket
+                                          ? (_filter.directionHeld
+                                              ? l.scanDirectionHeld
+                                              : l.scanRemoveTicket)
                                           : l.scanReadyNext,
                                   key: ValueKey(_submitting || _checkingHint != null
                                       ? 'checking-ticket'

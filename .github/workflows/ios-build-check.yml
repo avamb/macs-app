@@ -25,9 +25,9 @@ jobs:
           xcodebuild -version
           flutter config --no-analytics
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign --no-pub --build-name=2.0.1 --build-number=36 --dart-define=APP_VERSION=2.0.1+36
+          flutter build ios --release --no-codesign --no-pub --build-name=2.0.1 --build-number=37 --dart-define=APP_VERSION=2.0.1+37
           app=build/ios/iphoneos/Runner.app
           test -x "$app/Runner"
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = 2.0.1
-          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 36
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = 37
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = com.arenasoldout.macs

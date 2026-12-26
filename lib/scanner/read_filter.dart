@@ -59,6 +59,31 @@ class ReadFilter {
   String? _lastCamera;
   bool suppressed = false;
 
+  // Remember camera sightings even during a result or before confirmation.
+  // Never transfer a partial confirmation streak across a direction change.
+  String? _visible;
+  DateTime? _visibleAt;
+  String? _directionCode;
+  DateTime? _directionAt;
+  bool directionHeld = false;
+
+  void changeDirection(DateTime now, {bool fromMenu = false}) {
+    final visible = _visible;
+    final seen = _visibleAt;
+    clear();
+    // Opening the bottom sheet can pause the preview.
+    if (visible == null ||
+        seen == null ||
+        (!fromMenu && now.difference(seen) >= absence)) return;
+    _visible = _directionCode = visible;
+    _visibleAt = _directionAt = now;
+  }
+
+  // Time spent restarting the preview is not evidence of removal.
+  void previewStarted(DateTime now) {
+    if (_directionCode != null) _directionAt = now;
+  }
+
   void finishResult({required bool instant}) {
     _reset();
     final last = _lastCamera;
@@ -72,6 +97,7 @@ class ReadFilter {
   /// suppressed while it is still being read.
   String? accept(CodeRead read, {bool busy = false}) {
     suppressed = false;
+    directionHeld = false;
     _acceptedAfter = null;
     if (read.ambiguous) {
       _reset();
@@ -79,6 +105,18 @@ class ReadFilter {
       return null;
     }
     final value = _valueOf(read);
+    if (value.isNotEmpty) {
+      _visible = value;
+      _visibleAt = read.at;
+    }
+    // Refresh before conflict handling so a mixed streak still triggers
+    // the usual warning and cannot release the old ticket.
+    if (_directionAt != null && read.at.difference(_directionAt!) >= absence) {
+      _directionAt = null;
+      _directionCode = null;
+    }
+    final blocked = value == _directionCode;
+    if (blocked && read.at.isAfter(_directionAt!)) _directionAt = read.at;
     if (!busy &&
         stability != null &&
         _streakAt != null &&
@@ -86,6 +124,11 @@ class ReadFilter {
         value != _streakCode) {
       _reset();
       onConflict?.call(false);
+      return null;
+    }
+    if (blocked) {
+      _reset();
+      directionHeld = suppressed = !busy;
       return null;
     }
     final cls = _classOf(value, read.format);
@@ -190,6 +233,9 @@ class ReadFilter {
     _reset();
     _lastCamera = null;
     _instant.clear();
+    _visible = _directionCode = null;
+    _visibleAt = _directionAt = null;
+    directionHeld = suppressed = false;
     _held.clear();
   }
 }

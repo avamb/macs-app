@@ -2049,6 +2049,12 @@ abstract class AppLocalizations {
   /// **'Ready to scan'**
   String get scanReadyNext;
 
+  /// No description provided for @scanDirectionHeld.
+  ///
+  /// In en, this message translates to:
+  /// **'Direction changed. Move the ticket out of view for a second, then show it again.'**
+  String get scanDirectionHeld;
+
   /// No description provided for @scanRemoveTicket.
   ///
   /// In en, this message translates to:

@@ -303,29 +303,89 @@ void main() {
     });
   }
 
+  for (final exit in [true, false]) {
+    testWidgets('held QR cannot reverse a scan until removed, exit=$exit',
+        (tester) async {
+      final scan = RecordingScan();
+      final engine = FakeScanEngine();
+      await open(tester, engine: engine, scan: scan, enableExit: true);
+      if (!exit) await chooseMode(tester, 'exit');
+      final now = DateTime.now();
+      engine.read(a,
+          times: 3, at: now.subtract(const Duration(milliseconds: 500)));
+      await settle(tester);
+      await tester.tap(find.byType(ScanResultView));
+      await settle(tester);
+      await tester.tap(
+          find.byKey(ValueKey(exit ? 'direction-exit' : 'direction-entry')));
+      await settle(tester);
+      final start = DateTime.now();
+      engine.read(a, format: ScanFormat.qr, times: 16, at: start);
+      await settle(tester);
+      expect(find.textContaining('Direction changed'), findsOneWidget);
+      expect(exit ? scan.exits : scan.codes, isEmpty);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('held-ticket')), findsNothing);
+      for (final ms in [4250, 4450, 4699]) {
+        engine.read(a, at: start.add(Duration(milliseconds: ms)));
+      }
+      await settle(tester);
+      expect(exit ? scan.exits : scan.codes, isEmpty);
+      engine.read(a, at: start.add(const Duration(milliseconds: 4700)));
+      await settle(tester);
+      expect(scan.codes, [a]);
+      expect(scan.exits, [a]);
+      await tester.pump(ScanResultView.autoCloseDelay);
+    });
+  }
+
   testWidgets(
-      'direction change accepts the same QR immediately even at capacity',
+      'menu protects partial read but another ticket starts immediately',
       (tester) async {
     final scan = RecordingScan();
     final engine = FakeScanEngine();
     await open(tester, engine: engine, scan: scan, enableExit: true);
-    engine.read(a, times: 3, at: t0);
+    engine.read(a, at: DateTime.now());
+    await settle(tester);
+    await chooseMode(tester, 'exit');
+    final start = DateTime.now();
+    engine.read(a, times: 4, at: start);
+    await settle(tester);
+    expect(scan.exits, isEmpty);
+    expect(find.textContaining('Direction changed'), findsOneWidget);
+    engine.read(b, times: 3, at: start.add(const Duration(milliseconds: 830)));
+    await settle(tester);
+    expect(scan.exits, [b]);
+    expect(scan.codes, isEmpty);
+  });
+
+  testWidgets('red result followed by rapid double switch keeps ticket blocked',
+      (tester) async {
+    final scan = RecordingScan(
+        answer: (code) => ScanResult(
+            verdict: ScanVerdict.refused,
+            reason: RefusalReason.alreadyUsed,
+            code: code));
+    final engine = FakeScanEngine();
+    await open(tester, engine: engine, scan: scan, enableExit: true);
+    engine.read(a,
+        times: 3,
+        at: DateTime.now().subtract(const Duration(milliseconds: 500)));
+    await settle(tester);
+    engine.read(a, at: DateTime.now());
     await settle(tester);
     await tester.tap(find.byType(ScanResultView));
     await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('direction-exit')));
+    for (final direction in ['exit', 'entry']) {
+      await tester.tap(find.byKey(ValueKey('direction-$direction')));
+      await settle(tester);
+    }
+    engine.read(a, times: 5, at: DateTime.now());
     await settle(tester);
-    engine.read(a, times: 4, at: t0.add(const Duration(milliseconds: 500)));
-    await settle(tester);
-    expect(scan.exits, [a]);
-    await tester.tap(find.byType(ScanResultView));
-    await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('direction-entry')));
-    await settle(tester);
-    engine.read(a, times: 4, at: t0.add(const Duration(seconds: 1)));
-    await settle(tester);
-    expect(scan.codes, [a, a]);
-    expect(scan.exits, [a]);
+    expect(scan.codes, [a]);
+    expect(scan.exits, isEmpty);
+    expect(find.textContaining('Direction changed'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
   testWidgets('camera preview survives switching to exit after admission',

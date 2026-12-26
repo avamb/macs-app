@@ -379,6 +379,7 @@
   "keptRevokedClearConfirm": "מחיקה",
   "keptRevokedClearFailed": "הרשומות לא נמחקו.",
   "scanReadyNext": "מוכן לסריקה",
+  "scanDirectionHeld": "הכיוון השתנה. יש להרחיק את הכרטיס מהמצלמה לשנייה ואז להציגו שוב.",
   "scanRemoveTicket": "הכרטיס כבר נבדק. יש להרחיק אותו מהמצלמה.",
   "scanCheckingTicket": "בודקים את הכרטיס…",
   "organizerPinForgotHelp": "המארגן יודע את הקוד. אם הקוד נשכח, המארגן מבטל את הטלפון הזה בבוט: „בודקים“ ← המכשיר. אי אפשר לנתק את הטלפון בלי הקוד."

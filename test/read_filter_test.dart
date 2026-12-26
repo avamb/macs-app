@@ -14,6 +14,37 @@ void main() {
   final t0 = DateTime(2026, 11, 28, 12);
   final a = ean('210000100001');
   final b = ean('210000100002');
+  test('a slow preview restart is not a gap after a direction change', () {
+    final filter = ReadFilter(
+        confirmations: 3, stability: const Duration(milliseconds: 450));
+    CodeRead read(int ms) =>
+        CodeRead(a, ScanFormat.qr, t0.add(Duration(milliseconds: ms)));
+    filter.accept(read(0));
+    filter.changeDirection(read(2000).at, fromMenu: true);
+    filter.previewStarted(read(3600).at);
+    for (final ms in [3800, 4050, 4300, 4799]) {
+      expect(filter.accept(read(ms)), isNull);
+      expect(filter.directionHeld, isTrue);
+    }
+    expect(filter.accept(read(5299)), isNull);
+    expect(filter.directionHeld, isFalse);
+    expect(filter.accept(read(5549)), isNull);
+    expect(filter.accept(read(5749)), a);
+  });
+
+  test('a code gone before switching starts a fresh confirmation', () {
+    final filter = ReadFilter(
+        confirmations: 3, stability: const Duration(milliseconds: 450));
+    CodeRead read(int ms) =>
+        CodeRead(a, ScanFormat.qr, t0.add(Duration(milliseconds: ms)));
+    filter.accept(read(0));
+    filter.changeDirection(read(600).at);
+    expect(filter.accept(read(620)), isNull);
+    expect(filter.directionHeld, isFalse);
+    expect(filter.accept(read(899)), isNull);
+    expect(filter.accept(read(1070)), a);
+  });
+
   test('guard waits for stable reads and records only conflict type', () {
     final events = <bool>[];
     final filter = ReadFilter(

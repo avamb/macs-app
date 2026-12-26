@@ -1273,6 +1273,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get scanReadyNext => 'Готов к сканированию';
 
   @override
+  String get scanDirectionHeld =>
+      'Направление изменено. Уберите билет из кадра на секунду, затем покажите снова.';
+
+  @override
   String get scanRemoveTicket => 'Билет уже проверен. Уберите его из кадра.';
 
   @override

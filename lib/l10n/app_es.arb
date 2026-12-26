@@ -379,6 +379,7 @@
   "keptRevokedClearConfirm": "Eliminar",
   "keptRevokedClearFailed": "Los registros no se eliminaron.",
   "scanReadyNext": "Listo para escanear",
+  "scanDirectionHeld": "Cambio de dirección. Retira la entrada del encuadre un segundo y vuelve a mostrarla.",
   "scanRemoveTicket": "Entrada ya comprobada. Retírala del encuadre.",
   "scanCheckingTicket": "Comprobando la entrada…",
   "organizerPinForgotHelp": "El organizador conoce el PIN. Si se olvidó, el organizador revoca este teléfono en el bot: «Controladores» → el dispositivo. Sin el PIN no se puede desconectar este teléfono."

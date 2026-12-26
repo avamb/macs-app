@@ -1270,6 +1270,10 @@ class AppLocalizationsCs extends AppLocalizations {
   String get scanReadyNext => 'Připraveno ke skenování';
 
   @override
+  String get scanDirectionHeld =>
+      'Směr změněn. Dejte vstupenku na sekundu mimo záběr a pak ji ukažte znovu.';
+
+  @override
   String get scanRemoveTicket =>
       'Vstupenka už byla zkontrolována. Dejte ji mimo záběr.';
 
